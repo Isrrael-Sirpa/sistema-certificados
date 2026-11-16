@@ -131,7 +131,8 @@ class CertificateSnapshotService
             : null;
 
         // 7. Normalizar esquema y congelar elementos dinámicos de lienzo (Base64 y textos interpolados)
-        $schema = $this->templateEngine->normalizeSchema($schema, $template->orientation);
+        $paperFormat = $template->configuration['page']['paper_format'] ?? 'a4';
+        $schema = $this->templateEngine->normalizeSchema($schema, $template->orientation, $paperFormat);
 
         if (! empty($schema['elements']) && is_array($schema['elements'])) {
             foreach ($schema['elements'] as &$el) {
@@ -141,7 +142,7 @@ class CertificateSnapshotService
                         $el['asset_base64'] = $this->assetManager->getAssetBase64($ref);
                     }
                 } elseif (in_array($el['type'] ?? '', TemplateEngineService::TEXT_ELEMENT_TYPES, true) && ! empty($el['content'])) {
-                    $el['resolved_content'] = $this->templateEngine->interpolate($el['content'], $context);
+                    $el['resolved_content'] = $this->templateEngine->interpolateElement($el, $context);
                 }
             }
             unset($el);
@@ -167,6 +168,7 @@ class CertificateSnapshotService
             'template_name' => $template->name,
             'template_version' => $template->current_version,
             'orientation' => $template->orientation,
+            'paper_format' => $schema['page']['paper_format'],
             'design_schema' => $schema,
             'resolved_body_text' => $resolvedBodyText,
             'signatures' => $signatures,

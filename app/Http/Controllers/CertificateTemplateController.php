@@ -36,7 +36,7 @@ class CertificateTemplateController extends Controller
         $user = $request->user();
         $query = CertificateTemplate::select([
             'id', 'name', 'slug', 'category', 'organizational_unit_id', 'description',
-            'orientation', 'view_path', 'background_image', 'current_version',
+            'orientation', 'view_path', 'background_image', 'configuration', 'current_version',
             'is_active', 'is_default', 'created_by_user_id',
         ])->with(['createdBy', 'organizationalUnit'])->withCount('certificates');
 
@@ -62,6 +62,15 @@ class CertificateTemplateController extends Controller
             $query->where('orientation', $orientation);
         }
 
+        if ($paperFormat = $request->input('paper_format')) {
+            $query->where(function ($paperQuery) use ($paperFormat): void {
+                $paperQuery->where('configuration->page->paper_format', $paperFormat);
+                if ($paperFormat === 'a4') {
+                    $paperQuery->orWhereNull('configuration->page->paper_format');
+                }
+            });
+        }
+
         $templates = $query->orderBy('is_default', 'desc')->orderBy('name')->paginate(9)->withQueryString();
         $designs = CertificateTemplate::whereKey($templates->getCollection()->modelKeys())
             ->get(['id', 'configuration'])->keyBy('id');
@@ -71,19 +80,23 @@ class CertificateTemplateController extends Controller
         $categories = ['institucional', 'seminario', 'capacitacion', 'reconocimiento', 'disertante', 'aprobacion', 'academica'];
         $units = OrganizationalUnit::active()->orderBy('type')->orderBy('name')->get();
 
-        return view('templates.index', compact('templates', 'categories', 'units'));
+        $paperFormats = $this->templateEngine->paperFormats();
+
+        return view('templates.index', compact('templates', 'categories', 'units', 'paperFormats'));
     }
 
     public function create(Request $request)
     {
         $categories = ['institucional', 'seminario', 'capacitacion', 'reconocimiento', 'disertante', 'aprobacion', 'academica'];
         $initialTemplates = $this->templateEngine->getInitialTemplateDefinitions();
-        $existingTemplates = CertificateTemplate::active()->select('id', 'name', 'category', 'orientation', 'current_version', 'organizational_unit_id')
+        $existingTemplates = CertificateTemplate::active()->select('id', 'name', 'category', 'orientation', 'configuration', 'current_version', 'organizational_unit_id')
             ->when($request->user()->isUnitScoped(), fn ($query) => $query->forUnit($request->user()->organizational_unit_id))
             ->orderBy('name')->get();
         $units = OrganizationalUnit::active()->orderBy('name')->get();
 
-        return view('templates.create', compact('categories', 'initialTemplates', 'existingTemplates', 'units'));
+        $paperFormats = $this->templateEngine->paperFormats();
+
+        return view('templates.create', compact('categories', 'initialTemplates', 'existingTemplates', 'paperFormats', 'units'));
     }
 
     public function store(Request $request)
@@ -92,6 +105,7 @@ class CertificateTemplateController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'category' => ['required', 'string', 'max:60'],
             'orientation' => ['required', 'string', 'in:landscape,portrait'],
+            'paper_format' => ['nullable', 'string', Rule::in(array_keys($this->templateEngine->paperFormats()))],
             'description' => ['nullable', 'string', 'max:255'],
             'creation_mode' => ['nullable', 'string', 'in:predefined,blank,duplicate'],
             'base_template_slug' => ['required_if:creation_mode,predefined', 'nullable', Rule::in(collect($this->templateEngine->getInitialTemplateDefinitions())->pluck('slug')->all())],
@@ -103,12 +117,20 @@ class CertificateTemplateController extends Controller
         $mode = $validated['creation_mode'] ?? 'predefined';
         $configuration = [];
         $description = $validated['description'] ?? null;
+        $sourceTemplate = null;
+        $orientation = $validated['orientation'];
+
+        if ($mode === 'duplicate' && ! empty($validated['source_template_id'])) {
+            $sourceTemplate = CertificateTemplate::findOrFail($validated['source_template_id']);
+        }
+
+        $paperFormat = $validated['paper_format'] ?? ($sourceTemplate?->configuration['page']['paper_format'] ?? 'a4');
 
         if ($mode === 'blank' || ($validated['base_template_slug'] ?? '') === 'blank') {
-            $configuration = $this->templateEngine->createBlankSchema($validated['orientation']);
+            $configuration = $this->templateEngine->createBlankSchema($validated['orientation'], $paperFormat);
             $description = $description ?? 'Plantilla creada en lienzo en blanco';
         } elseif ($mode === 'duplicate' && ! empty($validated['source_template_id'])) {
-            $source = CertificateTemplate::findOrFail($validated['source_template_id']);
+            $source = $sourceTemplate ?? CertificateTemplate::findOrFail($validated['source_template_id']);
             abort_unless($source->is_active && ($source->organizational_unit_id === null || $request->user()->canAccessOrganizationalUnit($source->organizational_unit_id)), 403, 'No puede duplicar una plantilla privada de otra unidad.');
             $configuration = $source->configuration ?? [];
             $description = $description ?? "Duplicada a partir de {$source->name}";
@@ -118,11 +140,13 @@ class CertificateTemplateController extends Controller
             $baseDef = $initialDefs->firstWhere('slug', $validated['base_template_slug'] ?? 'institucional-clasica')
                 ?? $initialDefs->first();
             $configuration = $baseDef['configuration'] ?? [];
+            $orientation = $baseDef['orientation'] ?? $orientation;
+            $paperFormat = 'letter';
             $description = $description ?? ($baseDef['description'] ?? '');
         }
 
-        // Always ensure normalized schema with elements
-        $configuration = $this->layoutService->improve($this->templateEngine->normalizeSchema($configuration, $validated['orientation']), $validated['orientation']);
+        $configuration = $this->templateEngine->normalizeSchema($configuration, $orientation, $paperFormat);
+        $configuration['layout_version'] ??= CertificateLayoutService::VERSION;
 
         $unitId = $request->user()->isUnitScoped()
             ? $request->user()->organizational_unit_id
@@ -133,7 +157,7 @@ class CertificateTemplateController extends Controller
             'slug' => $slug,
             'category' => $validated['category'],
             'organizational_unit_id' => $unitId,
-            'orientation' => $validated['orientation'],
+            'orientation' => $orientation,
             'description' => $description,
             'view_path' => 'certificates.templates.engine',
             'configuration' => $configuration,
@@ -146,7 +170,7 @@ class CertificateTemplateController extends Controller
         $template->versions()->create([
             'version_number' => 1,
             'name' => 'Versión 1.0 (Inicial)',
-            'orientation' => $template->orientation,
+            'orientation' => $orientation,
             'design_schema' => $configuration,
             'change_summary' => 'Creación inicial de la plantilla',
             'created_by_user_id' => $request->user()->id,
@@ -175,13 +199,24 @@ class CertificateTemplateController extends Controller
         $decoratives = InstitutionalAsset::active()->ofType(InstitutionalAsset::TYPE_DECORATIVE)->get();
         $allAssets = InstitutionalAsset::active()->get();
 
-        $schema = $this->templateEngine->normalizeSchema($template->configuration ?? [], $template->orientation);
+        $schema = $this->templateEngine->normalizeSchema(
+            $template->configuration ?? [],
+            $template->orientation,
+            $template->configuration['page']['paper_format'] ?? 'a4',
+        );
         $certificateTypes = CertificateType::where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'code', 'name', 'has_score', 'score_scale', 'min_passing_score', 'validity_mode', 'default_validity_years']);
         $layoutPresets = ['landscape' => $this->layoutService->presets('landscape'), 'portrait' => $this->layoutService->presets('portrait')];
 
-        return view('templates.designer', compact('template', 'logos', 'signatures', 'stamps', 'watermarks', 'backgrounds', 'decoratives', 'allAssets', 'schema', 'certificateTypes', 'layoutPresets'));
+        $paperFormats = $this->templateEngine->paperFormats();
+        $returnActivity = null;
+        if ($request->filled('activity_id')) {
+            $returnActivity = Activity::findOrFail($request->integer('activity_id'));
+            abort_unless($request->user()->canAccessOrganizationalUnit($returnActivity->organizational_unit_id), 403);
+        }
+
+        return view('templates.designer', compact('template', 'logos', 'signatures', 'stamps', 'watermarks', 'backgrounds', 'decoratives', 'allAssets', 'schema', 'certificateTypes', 'layoutPresets', 'paperFormats', 'returnActivity'));
     }
 
     /**
@@ -202,11 +237,13 @@ class CertificateTemplateController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'category' => ['required', 'string', 'max:60'],
             'orientation' => ['required', 'string', 'in:landscape,portrait'],
+            'paper_format' => ['nullable', 'string', Rule::in(array_keys($this->templateEngine->paperFormats()))],
             'description' => ['nullable', 'string', 'max:255'],
             'schema' => ['nullable', 'array'],
             'schema_json' => ['nullable', 'string'],
             'change_summary' => ['nullable', 'string', 'max:255'],
             'create_new_version' => ['nullable', 'boolean'],
+            'return_activity_id' => ['nullable', 'integer', 'exists:activities,id'],
         ]);
 
         $schema = [];
@@ -216,7 +253,8 @@ class CertificateTemplateController extends Controller
             $schema = $validated['schema'];
         }
 
-        $schema = $this->templateEngine->normalizeSchema($schema, $validated['orientation']);
+        $paperFormat = $validated['paper_format'] ?? ($schema['page']['paper_format'] ?? $template->configuration['page']['paper_format'] ?? 'a4');
+        $schema = $this->templateEngine->normalizeSchema($schema, $validated['orientation'], $paperFormat);
         $schema['layout_version'] = CertificateLayoutService::VERSION;
 
         $newVersionNumber = $template->current_version;
@@ -253,6 +291,14 @@ class CertificateTemplateController extends Controller
             "Plantilla '{$template->name}' actualizada a versión {$newVersionNumber}.0",
             $template
         );
+
+        if (! empty($validated['return_activity_id'])) {
+            $returnActivity = Activity::findOrFail($validated['return_activity_id']);
+            abort_unless($request->user()->canAccessOrganizationalUnit($returnActivity->organizational_unit_id), 403);
+
+            return redirect()->route('activities.certificate-preview', ['activity' => $returnActivity, 'template_id' => $template->id])
+                ->with('success', 'Diseño de la plantilla guardado. Puede generar una nueva vista previa.');
+        }
 
         return back()->with('success', "Diseño de la plantilla guardado exitosamente (Versión {$newVersionNumber}.0).");
     }
@@ -431,7 +477,8 @@ class CertificateTemplateController extends Controller
     {
         $schema = $request->input('schema') ? json_decode($request->input('schema'), true) : ($template->configuration ?? []);
         $orientation = $request->input('orientation', $template->orientation ?? 'landscape');
-        $schema = $this->templateEngine->normalizeSchema($schema, $orientation);
+        $paperFormat = $request->input('paper_format', $schema['page']['paper_format'] ?? $template->configuration['page']['paper_format'] ?? 'a4');
+        $schema = $this->templateEngine->normalizeSchema($schema, $orientation, $paperFormat);
 
         $sampleCertificate = (object) $this->createSampleCertificateData($template, $schema);
         $qrService = app(QRCodeService::class);
@@ -473,6 +520,7 @@ class CertificateTemplateController extends Controller
             'schema' => $schema,
             'certificate' => $sampleCertificate,
             'orientation' => $orientation,
+            'paper_format' => $paperFormat,
             'qr_base64' => $qrBase64,
         ]);
     }

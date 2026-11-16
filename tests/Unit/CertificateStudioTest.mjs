@@ -121,6 +121,44 @@ test('la inserción reconoce variables heredadas y no mueve ni desbloquea bloque
     assert.equal(studio.isDirty, false);
 });
 
+test('el editor conserva exactamente las llaves y nombres de las variables existentes', () => {
+    const source = 'A nombre: {{ beneficiario.nombre }} y código {{dato.legacy}}';
+    const { studio } = createStudio();
+    const segments = studio.tokenSegments(source);
+    const editor = { childNodes: segments.map(segment => segment.type === 'variable'
+        ? { nodeType: 1, dataset: { templateToken: segment.value }, childNodes: [] }
+        : { nodeType: 3, nodeValue: segment.value }) };
+
+    assert.deepEqual(JSON.parse(JSON.stringify(segments.map(segment => segment.value))), ['A nombre: ', '{{ beneficiario.nombre }}', ' y código ', '{{dato.legacy}}']);
+    assert.equal(studio.serializeTokenEditor(editor), source);
+});
+
+test('reemplazar una selección que contiene una variable protegida se cancela', () => {
+    const { studio, window } = createStudio();
+    const token = {};
+    const range = { collapsed: false, intersectsNode: node => node === token };
+    studio.$refs.tokenEditor = { querySelectorAll: () => [token] };
+    window.getSelection = () => ({ rangeCount: 1, getRangeAt: () => range });
+    let prevented = false;
+
+    studio.protectTemplateTokens({ inputType: 'insertText', preventDefault() { prevented = true; } });
+
+    assert.equal(prevented, true);
+});
+
+test('el nuevo bloque de firma manuscrita no selecciona ni guarda imágenes de firma', () => {
+    const { studio } = createStudio({ assets: { signatures: [{ id: 9, category: 'signature', url: '/firma.png' }] } });
+
+    studio.addSignatureBlock();
+
+    assert.equal(studio.selectedElement.type, 'signature_block');
+    assert.equal(studio.selectedElement.manual_signature, true);
+    assert.equal(studio.selectedElement.content, 'Nombre de la autoridad');
+    assert.equal(studio.selectedElement.subtitle, 'Cargo de la autoridad');
+    assert.equal('asset_id' in studio.selectedElement, false);
+    assert.equal('asset_url' in studio.selectedElement, false);
+});
+
 test('un lienzo ocupado muestra aviso y no superpone automáticamente un bloque académico', () => {
     const { studio } = createStudio({ initialElements: [element({ x: 0, y: 0, width: 100, height: 100 })] });
     studio.addCertificateField('qualification');
@@ -156,19 +194,26 @@ test('el formulario guarda la regla de visibilidad y nunca guarda los ejemplos d
 });
 
 const controllerPath = new URL('../../resources/views/templates/studio-controller.blade.php', import.meta.url);
+const paperFormats = {
+    a4: { name: 'A4', width_mm: 210, height_mm: 297 },
+    letter: { name: 'Carta', width_mm: 215.9, height_mm: 279.4 },
+    oficio: { name: 'Oficio', width_mm: 216, height_mm: 330 },
+    legal: { name: 'Legal', width_mm: 215.9, height_mm: 355.6 },
+};
 
-for (const orientation of ['landscape', 'portrait']) {
+for (const [paperFormat, paper] of Object.entries(paperFormats)) {
+  for (const orientation of ['landscape', 'portrait']) {
     test(`ampliar el QR a 40 mm en ${orientation} conserva su proporción y permite deshacer`, () => {
         const qr = element({ id: 'qr', type: 'qr', x: 75, y: 65, width: 12, height: 18 });
-        const { studio } = createStudio({ orientation, initialElements: [qr, element()] });
+        const { studio } = createStudio({ orientation, paperFormat, paperFormats, initialSchema: { page: { paper_format: paperFormat, orientation, width_mm: paper.width_mm, height_mm: paper.height_mm } }, initialElements: [qr, element()] });
         studio.selectElement('qr');
         const original = studio.serializeDocument();
 
         studio.resizeQr(40);
 
         assert.equal(studio.qrSizeMm(), 40);
-        const pageWidth = orientation === 'portrait' ? 210 : 297;
-        const pageHeight = orientation === 'portrait' ? 297 : 210;
+        const pageWidth = orientation === 'portrait' ? paper.width_mm : paper.height_mm;
+        const pageHeight = orientation === 'portrait' ? paper.height_mm : paper.width_mm;
         assert.ok(Math.abs(studio.selectedElement.width * pageWidth / 100 - 40) < .04);
         assert.ok(Math.abs(studio.selectedElement.height * pageHeight / 100 * .7 - 40) < .04);
         assertInsideSheet(studio.selectedElement);
@@ -179,6 +224,7 @@ for (const orientation of ['landscape', 'portrait']) {
         studio.redo();
         assert.equal(studio.qrSizeMm(), 40);
     });
+}
 }
 
 test('el QR nuevo mide 32 mm y su tamaño personalizado viaja en el formulario de la plantilla', () => {
@@ -259,18 +305,118 @@ test('el ajuste de un texto largo respeta el tamaño mínimo y no modifica la pl
     assert.equal(studio.fittedFontSize(studio.elements[0]), 28);
 });
 
-test('autoajustar usa la composición A4 y conserva los bloques bloqueados', () => {
+test('autoajustar conserva geometría y estilos editados en vez de recuperar posiciones de preset', () => {
     const fixed = element({ id: 'fixed', is_locked: true });
-    const { studio } = createStudio({ initialElements: [fixed, element({ id: 'el_beneficiary_name' })], layoutPresets: { portrait: { beneficiary: [10, 42, 80, 8.5, 26, 20] } } });
+    const edited = element({ id: 'el_beneficiary_name', x: 23, y: 57, width: 48, height: 6, styles: { font_size: 19, fit_text: false } });
+    const { studio } = createStudio({ initialElements: [fixed, edited], layoutPresets: { portrait: { beneficiary: [10, 42, 80, 8.5, 26, 20] } } });
     const original = studio.serializeDocument();
     studio.autoAdaptLayout('portrait');
     assert.equal(studio.elements[0].x, fixed.x);
     assert.equal(studio.elements[0].y, fixed.y);
-    assert.equal(studio.elements[1].y, 42);
-    assert.equal(studio.elements[1].styles.font_size, 26);
-    assert.equal(studio.elements[1].styles.fit_text, true);
+    assert.equal(studio.elements[1].x, 23);
+    assert.equal(studio.elements[1].y, 57);
+    assert.equal(studio.elements[1].width, 48);
+    assert.equal(studio.elements[1].height, 6);
+    assert.equal(studio.elements[1].styles.font_size, 19);
+    assert.equal(studio.elements[1].styles.fit_text, false);
     studio.undo();
     assert.equal(studio.serializeDocument(), original);
+});
+
+test('autoajustar organiza por función los elementos nuevos de un lienzo en blanco', () => {
+    const { studio } = createStudio({
+        initialSchema: { layout_profile: 'blank', page: { paper_format: 'letter', orientation: 'portrait', width_mm: 215.9, height_mm: 279.4 } },
+        initialElements: [], paperFormat: 'letter', paperFormats, orientation: 'portrait',
+    });
+    const additions = [
+        element({ id: 'logo-a', type: 'logo', x: 8, y: 8, width: 12, height: 12 }),
+        element({ id: 'logo-b', type: 'logo', x: 8, y: 8, width: 12, height: 12 }),
+        element({ id: 'institution', type: 'text', content: 'UNIVERSIDAD MAYOR DE SAN ANDRÉS', width: 70, height: 5 }),
+        element({ id: 'certificate-title', type: 'certificate_type', content: '{{certificado.tipo}}', width: 80, height: 8 }),
+        element({ id: 'recipient', type: 'beneficiary_name', content: '{{beneficiario.nombre}}', width: 80, height: 8 }),
+        element({ id: 'activity', type: 'body_text', content: 'Por su participación en {{actividad.nombre}}', width: 80, height: 12 }),
+        element({ id: 'photo', type: 'image', x: 8, y: 8, width: 18, height: 22 }),
+        element({ id: 'signature-a', type: 'signature_block', x: 35, y: 74, width: 30, height: 12 }),
+        element({ id: 'signature-b', type: 'signature_block', x: 35, y: 74, width: 30, height: 12 }),
+        element({ id: 'qr', type: 'qr', x: 82, y: 72, width: 10, height: 10 }),
+    ];
+    additions.forEach(item => studio.insertElement(item));
+
+    studio.autoAdaptLayout();
+
+    const byId = Object.fromEntries(studio.elements.map(item => [item.id, item]));
+    assert.ok(byId['logo-a'].y < 10 && byId['logo-b'].y < 10);
+    assert.ok(byId.photo.x > 70 && byId.photo.y < 25);
+    assert.ok(byId.institution.y < byId['certificate-title'].y);
+    assert.ok(byId['certificate-title'].y < byId.recipient.y);
+    assert.ok(byId.recipient.y < byId.activity.y);
+    assert.ok(byId['signature-a'].y > 70 && byId['signature-b'].y > 70);
+    assert.ok(byId.qr.x > 75 && byId.qr.y > 75);
+    for (const item of studio.elements) { assertInsideSheet(item); }
+    assertNoOverlaps([byId['signature-a'], byId['signature-b'], byId.qr]);
+});
+
+test('autoajustar conserva las composiciones predefinidas y solo acomoda elementos agregados', () => {
+    const original = element({ id: 'preset-title', x: 23, y: 29, width: 48, height: 8 });
+    const { studio } = createStudio({ initialSchema: { preset_revision: 3, layout_profile: 'predefined' }, initialElements: [original] });
+    const originalState = JSON.stringify(studio.elements[0]);
+
+    studio.autoAdaptLayout();
+    assert.equal(JSON.stringify(studio.elements[0]), originalState);
+    assert.equal(studio.isDirty, false);
+
+    const newQr = element({ id: 'new-qr', type: 'qr', x: 10, y: 20, width: 10, height: 10 });
+    studio.insertElement(newQr);
+    studio.autoAdaptLayout();
+
+    assert.equal(JSON.stringify(studio.elements[0]), originalState);
+    assert.ok(studio.elements[1].x > 75 && studio.elements[1].y > 75);
+    assertInsideSheet(studio.elements[1]);
+});
+
+test('autoajustar respeta la posición manual asignada a un elemento nuevo', () => {
+    const { studio } = createStudio({ initialSchema: { layout_profile: 'blank' }, initialElements: [] });
+    const title = element({ id: 'manual-title', type: 'text', x: 10, y: 40, width: 70, height: 8 });
+    studio.insertElement(title);
+    title.x = 18;
+    title.y = 32;
+    studio.markElementGeometryManual(title);
+
+    studio.autoAdaptLayout();
+
+    assert.equal(title.x, 18);
+    assert.equal(title.y, 32);
+});
+
+test('autoajustar conserva una posición manual superpuesta y avisa cuando no puede despejarla', () => {
+    const fixed = element({ id: 'fixed-title', x: 18, y: 32, width: 70, height: 8, is_locked: true });
+    const { studio } = createStudio({ initialElements: [fixed] });
+    const manual = element({ id: 'manual-title', type: 'text', x: 18, y: 32, width: 70, height: 8, styles: { font_size: 19, color: '#123456' } });
+    studio.insertElement(manual);
+    studio.markElementGeometryManual(manual);
+    const original = JSON.stringify({ x: manual.x, y: manual.y, width: manual.width, height: manual.height, styles: manual.styles });
+
+    studio.autoAdaptLayout();
+
+    assert.equal(JSON.stringify({ x: manual.x, y: manual.y, width: manual.width, height: manual.height, styles: manual.styles }), original);
+    assert.match(studio.previewNotice, /posiciones manuales/);
+});
+
+test('autoajustar despeja textos superpuestos con el espacio disponible del papel actual', () => {
+    const first = element({ id: 'first-text', type: 'text', x: 35, y: 38, width: 30, height: 8 });
+    const second = element({ id: 'second-text', type: 'text', x: 35, y: 38, width: 30, height: 8 });
+    const { studio } = createStudio({ paperFormat: 'legal', paperFormats, orientation: 'portrait', initialSchema: { layout_profile: 'blank', page: { paper_format: 'legal', orientation: 'portrait', width_mm: paperFormats.legal.width_mm, height_mm: paperFormats.legal.height_mm } }, initialElements: [] });
+    studio.insertElement(first);
+    studio.insertElement(second);
+
+    studio.autoAdaptLayout('portrait');
+
+    assert.equal(studio.orientation, 'portrait');
+    assertInsideSheet(studio.elements[0]);
+    assertInsideSheet(studio.elements[1]);
+    assertNoOverlaps(studio.elements);
+    assert.equal(studio.elements[1].width, second.width);
+    assert.equal(studio.elements[1].height, second.height);
 });
 
 function createTimers() {
@@ -817,7 +963,7 @@ test('guardar conserva estilos canónicos y actualiza la hoja sin modificar el m
     }
     assert.equal(schema.elements[1].styles.object_fit, 'cover');
     assert.equal(Object.hasOwn(schema.elements[1], 'object_fit'), false);
-    assert.deepEqual(schema.page, { orientation: 'portrait', width_mm: 210, height_mm: 297, bleed_mm: 3, print_note: 'Conservar' });
+    assert.deepEqual(schema.page, { paper_format: 'a4', orientation: 'portrait', width_mm: 210, height_mm: 297, bleed_mm: 3, print_note: 'Conservar' });
     assert.equal(studio.serializeDocument(), before);
     assert.equal(studio.elements[0].font_size, 44);
     assert.equal(studio.elements[1].object_fit, 'contain');
@@ -962,15 +1108,17 @@ test('los atajos de flechas y deshacer/rehacer mantienen el historial del elemen
     assert.equal(studio.elements[0].x, 12);
 });
 
-for (const orientation of ['landscape', 'portrait']) {
+for (const [paperFormat, paper] of Object.entries(paperFormats)) {
+  for (const orientation of ['landscape', 'portrait']) {
     for (const count of [1, 2, 3, 8]) {
-        test(`adaptar ${orientation} distribuye ${count} firmas y logos sin superponer ni desbordar`, () => {
+        test(`adaptar ${paperFormat} ${orientation} distribuye ${count} firmas y logos sin superponer ni desbordar`, () => {
             const items = [];
             for (let i = 0; i < count; i++) {
                 items.push(element({ id: `sig-${i}`, type: 'signature' }));
                 items.push(element({ id: `logo-${i}`, type: 'logo' }));
             }
-            const { studio } = createStudio({ initialElements: items });
+            const { studio } = createStudio({ paperFormat, paperFormats, orientation, initialSchema: { layout_profile: 'blank', page: { paper_format: paperFormat, orientation, width_mm: paper.width_mm, height_mm: paper.height_mm } }, initialElements: [] });
+            items.forEach(item => studio.insertElement(item));
 
             studio.autoAdaptLayout(orientation);
 
@@ -981,10 +1129,12 @@ for (const orientation of ['landscape', 'portrait']) {
         });
     }
 }
+}
 
 test('adaptar conserva la geometría de elementos bloqueados', () => {
     const locked = element({ id: 'locked', type: 'signature', is_locked: true, x: 40, y: 70, width: 20, height: 15 });
-    const { studio } = createStudio({ initialElements: [locked, element({ id: 'free', type: 'signature' })] });
+    const { studio } = createStudio({ initialSchema: { layout_profile: 'blank' }, initialElements: [locked] });
+    studio.insertElement(element({ id: 'free', type: 'signature' }));
     const original = JSON.stringify(studio.elements[0]);
 
     studio.autoAdaptLayout('portrait');
@@ -1088,4 +1238,22 @@ test('beforeunload protege un documento sucio y destroy retira listeners y obser
     studio.destroy();
     assert.equal(window.listenerCount, 0);
     assert.ok(observers.every(observer => observer.disconnected));
+});
+
+test('cambiar papel y orientaciÃ³n conserva la geometrÃ­a hasta que el usuario ejecuta autoajustar', () => {
+    const original = element({ styles: { font_size: 19, color: '#123456' }, x: 18, y: 24, width: 31, height: 12 });
+    const { studio } = createStudio({
+        orientation: 'landscape', paperFormat: 'a4', paperFormats,
+        initialSchema: { page: { paper_format: 'a4', orientation: 'landscape', width_mm: 297, height_mm: 210 } },
+        initialElements: [original],
+    });
+
+    studio.paperFormat = 'legal';
+    studio.orientation = 'portrait';
+    const actualGeometry = (({ x, y, width, height, styles }) => ({ x, y, width, height, styles }))(studio.elements[0]);
+    const originalGeometry = (({ x, y, width, height, styles }) => ({ x, y, width, height, styles }))(original);
+    assert.deepEqual(JSON.parse(JSON.stringify(actualGeometry)), JSON.parse(JSON.stringify(originalGeometry)));
+    assert.equal(studio.pageWidthMm, 215.9);
+    assert.equal(studio.pageHeightMm, 355.6);
+    assert.deepEqual(JSON.parse(JSON.stringify(studio.buildSchemaForSubmission().page)), { paper_format: 'legal', orientation: 'portrait', width_mm: 215.9, height_mm: 355.6 });
 });

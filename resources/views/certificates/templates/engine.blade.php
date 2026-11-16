@@ -1,6 +1,10 @@
 @if(($schema['layout_version'] ?? 1) >= 2)
     @include('certificates.templates.canvas', ['font_metrics' => $font_metrics ?? null])
 @else
+@php
+    $paperWidth = (float) ($schema['page']['width_mm'] ?? (($orientation ?? 'landscape') === 'portrait' ? 210 : 297));
+    $paperHeight = (float) ($schema['page']['height_mm'] ?? (($orientation ?? 'landscape') === 'portrait' ? 297 : 210));
+@endphp
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -9,7 +13,7 @@
     <style>
         @page {
             margin: 0;
-            size: a4 {{ $orientation ?? 'landscape' }};
+            size: {{ $paperWidth }}mm {{ $paperHeight }}mm;
         }
         * {
             box-sizing: border-box;
@@ -31,13 +35,8 @@
             position: absolute;
             top: 7mm;
             left: 7mm;
-            @if(($orientation ?? 'landscape') === 'portrait')
-                width: 196mm;
-                height: 283mm;
-            @else
-                width: 283mm;
-                height: 196mm;
-            @endif
+            width: {{ $paperWidth - 14 }}mm;
+            height: {{ $paperHeight - 14 }}mm;
             @if(($schema['border_style'] ?? '') === 'ornamental-double')
                 border: 3px double {{ $schema['secondary_color'] ?? '#d4af37' }};
             @elseif(($schema['border_style'] ?? '') === 'gold-filigree')
@@ -54,13 +53,8 @@
             position: absolute;
             top: 10mm;
             left: 10mm;
-            @if(($orientation ?? 'landscape') === 'portrait')
-                width: 190mm;
-                height: 277mm;
-            @else
-                width: 277mm;
-                height: 190mm;
-            @endif
+            width: {{ $paperWidth - 20 }}mm;
+            height: {{ $paperHeight - 20 }}mm;
             @if(($schema['border_style'] ?? '') === 'ornamental-double')
                 border: 1px solid {{ $schema['primary_color'] ?? '#024966' }};
             @elseif(($schema['border_style'] ?? '') === 'gold-filigree')
@@ -404,11 +398,22 @@
                             <div style="height: 32px;"></div>
                         @endif
                         <div style="width: 80%; border-top: 1px solid #334155; margin: 2px auto 3px auto;"></div>
-                        <div style="font-size: 10px; font-weight: bold; color: #0f172a; line-height: 1.2;">{{ $el['authority_name'] ?? '' }}</div>
-                        <div style="font-size: 8.5px; color: #64748b; line-height: 1.2;">{{ $el['authority_title'] ?? '' }}</div>
+                        <div style="overflow-wrap: break-word; word-wrap: break-word; font-size: 10px; font-weight: bold; color: #0f172a; line-height: 1.2;">{{ $el['authority_name'] ?? '' }}</div>
+                        <div style="overflow-wrap: break-word; word-wrap: break-word; font-size: 8.5px; color: #64748b; line-height: 1.2;">{{ $el['authority_title'] ?? '' }}</div>
                         @if(!empty($el['institution']))
                             <div style="font-size: 8px; color: #94a3b8;">{{ $el['institution'] }}</div>
                         @endif
+                    </div>
+                @elseif($el['type'] === 'signature_block' && !empty($el['manual_signature']))
+                    @php
+                        $signatureStyles = $el['styles'] ?? [];
+                        $signatureLineWidth = max(20, min(100, (float) ($signatureStyles['signature_line_width'] ?? 88)));
+                        $signatureLineThickness = max(0.2, min(3, (float) ($signatureStyles['signature_line_thickness'] ?? 0.7)));
+                    @endphp
+                    <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; text-align: center;">
+                        <div style="width: {{ $signatureLineWidth }}%; border-top: {{ $signatureLineThickness }}pt solid {{ $signatureStyles['signature_line_color'] ?? '#024966' }}; margin: 2px auto 3px auto;"></div>
+                        <div style="overflow-wrap: break-word; word-wrap: break-word; font-size: {{ $signatureStyles['signature_name_size'] ?? 11.5 }}px; font-weight: bold; color: #0f172a; line-height: 1.2;">{{ $el['content'] ?? '' }}</div>
+                        <div style="overflow-wrap: break-word; word-wrap: break-word; font-size: {{ $signatureStyles['signature_title_size'] ?? 9.5 }}px; color: #64748b; line-height: 1.2;">{{ $el['subtitle'] ?? '' }}</div>
                     </div>
                 @elseif($el['type'] === 'stamp')
                     <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 0.95 }}; text-align: center;">

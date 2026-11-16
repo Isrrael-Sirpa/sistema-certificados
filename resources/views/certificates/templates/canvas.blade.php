@@ -1,8 +1,9 @@
 @php
     $portrait = ($orientation ?? 'landscape') === 'portrait';
-    $paperWidth = $portrait ? 210 : 297;
-    $paperHeight = $portrait ? 297 : 210;
-    $unit = ($paperWidth * 72 / 25.4) / ($portrait ? 580 : 820);
+    $paperWidth = (float) ($schema['page']['width_mm'] ?? ($portrait ? 210 : 297));
+    $paperHeight = (float) ($schema['page']['height_mm'] ?? ($portrait ? 297 : 210));
+    $canvasWidth = $paperWidth * 820 / 297;
+    $unit = ($paperWidth * 72 / 25.4) / $canvasWidth;
     $primary = $schema['primary_color'] ?? '#110b51';
     $secondary = $schema['secondary_color'] ?? '#efb43c';
     $baseFont = $schema['font_family'] ?? 'DejaVu Serif';
@@ -62,6 +63,7 @@
         .signature .rule { width: 88%; margin: 2pt auto 3pt; border-top: .7pt solid {{ $primary }}; }
         .signature .name { font-weight: bold; line-height: 1.15; }
         .signature .position { font-size: {{ 9.5 * $unit }}pt; line-height: 1.2; color: #475569; }
+        .signature .name, .signature .position { overflow-wrap: break-word; word-wrap: break-word; }
         .signature .institution { font-size: {{ 8 * $unit }}pt; line-height: 1.2; color: #64748b; }
         .verification { overflow: hidden; text-align: center; color: {{ $primary }}; }
         .verification .qr-image { height: 70%; }
@@ -100,15 +102,23 @@
             </div>
         @elseif(in_array($type, ['signature', 'signature_block'], true))
             @php
+                $manualSignature = !empty($element['manual_signature']);
                 $name = $element['content'] ?? $element['authority_name'] ?? $element['name'] ?? '';
-                $nameStyles = array_merge($styles, ['font_weight' => 'bold', 'font_size' => $styles['font_size'] ?? 11.5, 'min_font_size' => 9]);
+                $nameStyles = array_merge($styles, ['font_weight' => 'bold', 'font_size' => $manualSignature ? ($styles['signature_name_size'] ?? 11.5) : ($styles['font_size'] ?? 11.5), 'min_font_size' => 9]);
                 $nameSize = $fitFont($name, $nameStyles, $width * 72 / 25.4, $height * .25 * 72 / 25.4);
+                $signatureLineWidth = $manualSignature ? max(20, min(100, (float) ($styles['signature_line_width'] ?? 88))) : 88;
+                $signatureLineColor = $manualSignature ? ($styles['signature_line_color'] ?? $primary) : $primary;
+                $signatureLineThickness = $manualSignature ? max(.2, min(3, (float) ($styles['signature_line_thickness'] ?? .7))) : .7;
             @endphp
             <div class="element signature" style="{{ $position }}">
-                <div class="signature-image">@if($asset)<img src="{{ $asset }}" class="{{ str_contains($element['asset_path'] ?? '', '_ft.svg') ? 'original-rubric' : '' }}" alt="Firma">@endif</div><div class="rule"></div>
+                @unless($manualSignature)<div class="signature-image">@if($asset)<img src="{{ $asset }}" class="{{ str_contains($element['asset_path'] ?? '', '_ft.svg') ? 'original-rubric' : '' }}" alt="Firma">@endif</div>
+                @endunless
+                <div class="rule" style="width:{{ $signatureLineWidth }}%;border-color:{{ $signatureLineColor }};border-top-width:{{ $signatureLineThickness }}pt;"></div>
                 <div class="name" style="font-size:{{ $nameSize }}pt;">{{ $name }}</div>
-                <div class="position">{{ $element['subtitle'] ?? $element['authority_title'] ?? $element['position'] ?? '' }}</div>
-                <div class="institution">{{ $element['institution'] ?? 'Facultad de Tecnología · UMSA' }}</div>
+                <div class="position" style="font-size:{{ (float) ($manualSignature ? ($styles['signature_title_size'] ?? 9.5) : 9.5) * $unit }}pt;">{{ $element['subtitle'] ?? $element['authority_title'] ?? $element['position'] ?? '' }}</div>
+                @unless($manualSignature)
+                    <div class="institution">{{ $element['institution'] ?? 'Facultad de Tecnología · UMSA' }}</div>
+                @endunless
             </div>
         @elseif(in_array($type, ['qr', 'qr_code'], true))
             <div class="element verification" style="{{ $position }}"><div class="qr-image">@if(!empty($qr_base64))<img src="{{ $qr_base64 }}" alt="QR de verificación">@endif</div>

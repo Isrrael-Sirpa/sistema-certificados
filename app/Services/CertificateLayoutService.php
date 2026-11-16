@@ -6,6 +6,8 @@ class CertificateLayoutService
 {
     public const VERSION = 2;
 
+    public function __construct(private PaperSizeService $paperSizeService) {}
+
     /** @return array<string, array<int, float|int>> */
     public function presets(string $orientation): array
     {
@@ -77,10 +79,10 @@ class CertificateLayoutService
         return null;
     }
 
-    public function improve(array $schema, string $orientation): array
+    public function improve(array $schema, string $orientation, ?string $paperFormat = null): array
     {
         $schema['layout_version'] = self::VERSION;
-        $schema['page'] = array_merge($schema['page'] ?? [], ['orientation' => $orientation, 'width_mm' => $orientation === 'portrait' ? 210 : 297, 'height_mm' => $orientation === 'portrait' ? 297 : 210]);
+        $schema['page'] = $this->paperSizeService->normalizePage($schema['page'] ?? [], $orientation, $paperFormat);
         if (empty($schema['elements'])) {
             return $schema;
         }
@@ -131,20 +133,23 @@ class CertificateLayoutService
                 [$element['x'], $element['y'], $element['width'], $element['height']] = [27, 25, 46, 48];
                 $element['opacity'] = .035;
             } elseif (($element['type'] ?? '') === 'stamp') {
-                [$element['x'], $element['y'], $element['width'], $element['height']] = $orientation === 'portrait' ? [64, 84, 12, 9] : [67, 80, 11, 15.6];
+                $element['x'] = 64;
+                $element['y'] = 84;
+                $element['width'] = min(35, $schema['page']['width_mm'] * 0.16) / $schema['page']['width_mm'] * 100;
+                $element['height'] = min(35, $schema['page']['height_mm'] * 0.16) / $schema['page']['height_mm'] * 100;
             }
             $element['styles'] = $styles;
         }
         unset($element);
-        $this->arrange($elements, ['logo'], $orientation, 'logos');
-        $this->arrange($elements, ['signature', 'signature_block'], $orientation, 'signatures');
-        $this->arrange($elements, ['qr', 'qr_code'], $orientation, 'qr');
+        $this->arrange($elements, ['logo'], $orientation, 'logos', $schema['page']);
+        $this->arrange($elements, ['signature', 'signature_block'], $orientation, 'signatures', $schema['page']);
+        $this->arrange($elements, ['qr', 'qr_code'], $orientation, 'qr', $schema['page']);
         $schema['elements'] = $elements;
 
         return $schema;
     }
 
-    private function arrange(array &$elements, array $types, string $orientation, string $group): void
+    private function arrange(array &$elements, array $types, string $orientation, string $group, array $page): void
     {
         $indexes = array_keys(array_filter($elements, fn (array $element): bool => in_array($element['type'] ?? '', $types, true) && empty($element['is_locked'])));
         $count = count($indexes);
@@ -156,7 +161,11 @@ class CertificateLayoutService
                 $x = $count === 1 ? 6 : 6 + $position * (88 - $width) / max(1, $count - 1);
                 $y = 5;
             } elseif ($group === 'qr') {
-                [$x, $y, $width, $height] = $portrait ? [80, 82, 13, 12] : [83, 76, 11, 18];
+                $qrSizeMm = min(30, $page['width_mm'] * 0.16, $page['height_mm'] * 0.16);
+                $width = $qrSizeMm / $page['width_mm'] * 100;
+                $height = $qrSizeMm / $page['height_mm'] * 100;
+                $x = 96 - $width;
+                $y = 96 - $height;
                 $x = max(3, $x - $position * ($width + 1));
             } else {
                 $columns = min(3, $count);

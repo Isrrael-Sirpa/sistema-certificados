@@ -372,7 +372,7 @@
                             @foreach($templates as $tpl)
                                 <option value="{{ $tpl->id }}" @selected(old('certificate_template_id', $config?->certificate_template_id) == $tpl->id)
                                         :hidden="!templateAvailable({{ $tpl->id }})" :disabled="!templateAvailable({{ $tpl->id }})">
-                                    {{ $tpl->name }} ({{ $tpl->orientation === 'landscape' ? 'Horizontal' : 'Vertical' }})
+                                    {{ $tpl->name }} ({{ $paperFormats[$tpl->configuration['page']['paper_format'] ?? 'a4']['name'] ?? 'A4' }} · {{ $tpl->orientation === 'landscape' ? 'Horizontal' : 'Vertical' }})
                                 </option>
                             @endforeach
                         </select>

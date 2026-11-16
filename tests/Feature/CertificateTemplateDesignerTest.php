@@ -12,9 +12,13 @@ use App\Models\InstitutionalAsset;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AssetManagerService;
+use App\Services\CertificateLayoutService;
 use App\Services\CertificatePdfService;
 use App\Services\CertificateService;
+use App\Services\PaperSizeService;
+use App\Services\TemplateEngineService;
 use Barryvdh\DomPDF\PDF;
+use Database\Seeders\CertificateTemplatesSeeder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -42,6 +46,197 @@ class CertificateTemplateDesignerTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('Catálogo de Plantillas Institucionales');
         $response->assertSee('Institucional Clásica');
+    }
+
+    public function test_twelve_predefined_templates_have_letter_layouts_and_editable_composition_elements(): void
+    {
+        $definitions = app(TemplateEngineService::class)->getInitialTemplateDefinitions();
+        $this->assertCount(12, $definitions);
+        $this->assertCount(5, array_filter($definitions, fn (array $definition): bool => $definition['orientation'] === 'portrait'));
+        $this->assertCount(7, array_filter($definitions, fn (array $definition): bool => $definition['orientation'] === 'landscape'));
+        $this->assertCount(12, array_unique(array_map(fn (array $definition): string => $definition['configuration']['theme'], $definitions)));
+
+        foreach ($definitions as $definition) {
+            $schema = $definition['configuration'];
+            $page = $schema['page'];
+            $paper = app(PaperSizeService::class)->resolve('letter', $definition['orientation']);
+            $elements = $schema['elements'];
+            $signatures = array_values(array_filter($elements, fn (array $element): bool => ($element['type'] ?? null) === 'signature_block'));
+            $logos = array_values(array_filter($elements, fn (array $element): bool => ($element['type'] ?? null) === 'logo'));
+            $qrCodes = array_values(array_filter($elements, fn (array $element): bool => ($element['type'] ?? null) === 'qr'));
+            $photoFrames = array_values(array_filter($elements, fn (array $element): bool => ($element['name'] ?? '') === 'Marco vacío para fotografía impresa'));
+
+            $this->assertSame('letter', $page['paper_format']);
+            $this->assertSame('predefined', $schema['layout_profile']);
+            $this->assertSame($paper['width_mm'], $page['width_mm']);
+            $this->assertSame($paper['height_mm'], $page['height_mm']);
+            $this->assertCount(2, $logos);
+            $this->assertCount(1, $qrCodes);
+            $this->assertContains('assets/institutional/logo_umsa.svg', array_column($logos, 'asset_path'));
+            $this->assertContains('assets/institutional/logo_ft_umsa.svg', array_column($logos, 'asset_path'));
+            $this->assertContains(count($signatures), [1, 2, 3]);
+            $this->assertSame([], array_filter($elements, fn (array $element): bool => ($element['type'] ?? null) === 'stamp'));
+            $this->assertSame([], array_filter($signatures, fn (array $element): bool => empty($element['manual_signature']) || ! empty($element['asset_path']) || ($element['content'] ?? null) !== '' || ($element['subtitle'] ?? null) !== ''));
+            $this->assertSame([], array_filter($elements, fn (array $element): bool => ($element['is_locked'] ?? false) === true));
+            $this->assertStringContainsString('{{actividad.nombre}}', json_encode($elements));
+            $this->assertSame('#0b063f', $schema['primary_color']);
+            $this->assertSame('#950d1f', $schema['secondary_color']);
+
+            if ($photoFrames !== []) {
+                $frame = $photoFrames[0];
+                $this->assertEqualsWithDelta(40, $frame['width'] * $page['width_mm'] / 100, 0.01);
+                $this->assertEqualsWithDelta(50, $frame['height'] * $page['height_mm'] / 100, 0.01);
+                $this->assertGreaterThan(70, $frame['x']);
+                $this->assertLessThan(20, $frame['y']);
+                $this->assertEqualsWithDelta(18, (100 - $frame['x'] - $frame['width']) * $page['width_mm'] / 100, 0.01);
+            }
+
+            $signatureGroupStart = min(array_map(fn (array $element): float => $element['x'] * $page['width_mm'] / 100, $signatures));
+            $signatureGroupEnd = max(array_map(fn (array $element): float => ($element['x'] + $element['width']) * $page['width_mm'] / 100, $signatures));
+            $this->assertEqualsWithDelta($page['width_mm'] / 2, ($signatureGroupStart + $signatureGroupEnd) / 2, 0.01);
+        }
+
+        $photoTemplates = array_filter($definitions, fn (array $definition): bool => count(array_filter($definition['configuration']['elements'], fn (array $element): bool => ($element['name'] ?? '') === 'Marco vacío para fotografía impresa')) === 1);
+        $this->assertCount(7, $photoTemplates);
+    }
+
+    public function test_predefined_creation_keeps_its_letter_orientation_and_original_element_positions(): void
+    {
+        $definition = collect(app(TemplateEngineService::class)->getInitialTemplateDefinitions())->firstWhere('slug', 'institucional-vertical');
+
+        $this->actingAs($this->adminUser)->post(route('templates.store'), [
+            'name' => 'Nueva plantilla vertical de prueba',
+            'category' => $definition['category'],
+            'orientation' => 'landscape',
+            'paper_format' => 'legal',
+            'creation_mode' => 'predefined',
+            'base_template_slug' => $definition['slug'],
+        ])->assertRedirect();
+
+        $template = CertificateTemplate::where('name', 'Nueva plantilla vertical de prueba')->firstOrFail();
+        $this->assertSame('portrait', $template->orientation);
+        $this->assertSame('letter', $template->configuration['page']['paper_format']);
+        $geometry = fn (array $elements): array => array_map(fn (array $element): array => [$element['id'], (float) $element['x'], (float) $element['y'], (float) $element['width'], (float) $element['height']], $elements);
+        $this->assertSame($geometry($definition['configuration']['elements']), $geometry($template->configuration['elements']));
+    }
+
+    public function test_template_seeder_versions_only_unmodified_original_presets(): void
+    {
+        $engine = app(TemplateEngineService::class);
+        $layouts = app(CertificateLayoutService::class);
+        $legacyDefinitions = collect($engine->getLegacyTemplateDefinitions())->keyBy('slug');
+        $original = CertificateTemplate::where('slug', 'institucional-clasica')->firstOrFail();
+        $legacyDefinition = $legacyDefinitions->get($original->slug);
+        $legacySchema = $layouts->improve($engine->normalizeSchema($legacyDefinition['configuration'], $legacyDefinition['orientation']), $legacyDefinition['orientation']);
+        $original->update([
+            'name' => $legacyDefinition['name'],
+            'category' => $legacyDefinition['category'],
+            'orientation' => $legacyDefinition['orientation'],
+            'description' => $legacyDefinition['description'],
+            'view_path' => $legacyDefinition['view_path'],
+            'configuration' => $legacySchema,
+            'current_version' => 1,
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+        $originalVersion = $original->versions()->where('version_number', 1)->firstOrFail();
+        $originalVersion->update([
+            'orientation' => $legacyDefinition['orientation'],
+            'design_schema' => $legacySchema,
+            'change_summary' => 'Plantilla inicial institucional preconfigurada para el Vicedecanato',
+        ]);
+        $legacyVersionSnapshot = $originalVersion->fresh()->design_schema;
+
+        $customized = CertificateTemplate::where('slug', 'academica-elegante')->firstOrFail();
+        $customizedSchema = $customized->configuration;
+        $customizedSchema['elements'][0]['x'] = 42;
+        $customized->update(['configuration' => $customizedSchema]);
+        $customizedVersion = $customized->versions()->where('version_number', 1)->firstOrFail();
+        $customizedVersion->update(['change_summary' => 'Diseño personalizado']);
+
+        app(CertificateTemplatesSeeder::class)->run();
+
+        $original->refresh();
+        $this->assertSame(2, $original->current_version);
+        $this->assertSame('letter', $original->configuration['page']['paper_format']);
+        $this->assertSame($legacyVersionSnapshot, $original->versions()->where('version_number', 1)->firstOrFail()->design_schema);
+        $this->assertSame($original->configuration, $original->versions()->where('version_number', 2)->firstOrFail()->design_schema);
+
+        $customized->refresh();
+        $this->assertSame(1, $customized->current_version);
+        $this->assertSame($customizedSchema, $customized->configuration);
+        $this->assertSame('Diseño personalizado', $customized->versions()->where('version_number', 1)->firstOrFail()->change_summary);
+    }
+
+    public function test_template_seeder_updates_only_untouched_revision_two_presets(): void
+    {
+        $engine = app(TemplateEngineService::class);
+        $definitions = collect($engine->getInitialTemplateDefinitions())->keyBy('slug');
+        $clean = CertificateTemplate::where('slug', 'institucional-clasica')->firstOrFail();
+        $this->prepareRevisionTwoPreset($clean, $definitions->get($clean->slug));
+        $originalVersion = $clean->versions()->where('version_number', 1)->firstOrFail()->design_schema;
+
+        $customized = CertificateTemplate::where('slug', 'academica-elegante')->firstOrFail();
+        $this->prepareRevisionTwoPreset($customized, $definitions->get($customized->slug));
+        $customConfiguration = $customized->configuration;
+        $customConfiguration['elements'][0]['x'] = 41.25;
+        $customized->update(['configuration' => $customConfiguration]);
+
+        app(CertificateTemplatesSeeder::class)->run();
+
+        $clean->refresh();
+        $this->assertSame(3, $clean->current_version);
+        $this->assertSame(3, $clean->configuration['preset_revision']);
+        $this->assertSame($originalVersion, $clean->versions()->where('version_number', 1)->firstOrFail()->design_schema);
+        $this->assertSame($clean->configuration, $clean->versions()->where('version_number', 3)->firstOrFail()->design_schema);
+
+        $customized->refresh();
+        $this->assertSame(2, $customized->current_version);
+        $this->assertSame($customConfiguration, $customized->configuration);
+    }
+
+    /**
+     * @param  array<string, mixed>  $definition
+     */
+    private function prepareRevisionTwoPreset(CertificateTemplate $template, array $definition): void
+    {
+        $configuration = $template->configuration;
+        $configuration['preset_revision'] = 2;
+        $template->update([
+            'orientation' => $definition['orientation'],
+            'description' => $definition['description'],
+            'configuration' => $configuration,
+            'current_version' => 2,
+        ]);
+        $template->versions()->create([
+            'version_number' => 2,
+            'name' => 'Versión 2.0 (Renovación visual)',
+            'orientation' => $definition['orientation'],
+            'design_schema' => $configuration,
+            'change_summary' => 'Renovación visual de plantilla institucional; se conserva el historial previo.',
+            'created_by_user_id' => $this->adminUser->id,
+        ]);
+    }
+
+    public function test_predefined_layouts_render_in_live_preview_and_pdf(): void
+    {
+        $templates = CertificateTemplate::whereIn('slug', collect(app(TemplateEngineService::class)->getInitialTemplateDefinitions())->pluck('slug'))->get();
+        $this->assertCount(12, $templates);
+
+        foreach ($templates as $template) {
+            $this->actingAs($this->adminUser)
+                ->post(route('templates.live-preview', $template), [
+                    'orientation' => $template->orientation,
+                    'paper_format' => 'letter',
+                ])
+                ->assertOk()
+                ->assertSee('alt="QR"', false);
+
+            $this->actingAs($this->adminUser)
+                ->get(route('templates.preview', $template))
+                ->assertOk()
+                ->assertHeader('content-type', 'application/pdf');
+        }
     }
 
     public function test_admin_can_create_new_template_with_initial_version(): void
@@ -208,7 +403,10 @@ class CertificateTemplateDesignerTest extends TestCase
         $response = $this->actingAs($this->adminUser)->get(route('templates.designer', $template));
         $response->assertStatus(200);
         $response->assertSee('Diseñador Visual de Certificados');
-        $response->assertSee('Lienzo A4');
+        $response->assertSee('Lienzo');
+        $response->assertSee('pageWidthMm +');
+        $response->assertSee('contenteditable="true"', false);
+        $response->assertDontSee('Variables Dinámicas:');
         $response->assertSee('Biblioteca');
         $response->assertSee('Capas');
         $response->assertSee('Colores del documento');
@@ -230,8 +428,105 @@ class CertificateTemplateDesignerTest extends TestCase
         $this->assertIsArray($template->configuration);
         $this->assertArrayHasKey('elements', $template->configuration);
         $this->assertEmpty($template->configuration['elements']);
+        $this->assertSame('blank', $template->configuration['layout_profile']);
 
         $response->assertRedirect(route('templates.designer', $template));
+    }
+
+    public function test_new_template_saves_selected_paper_in_schema_and_initial_version(): void
+    {
+        $response = $this->actingAs($this->adminUser)->post(route('templates.store'), [
+            'name' => 'Plantilla Legal Apaisada',
+            'category' => 'academica',
+            'orientation' => 'landscape',
+            'paper_format' => 'legal',
+            'creation_mode' => 'blank',
+        ]);
+
+        $template = CertificateTemplate::where('name', 'Plantilla Legal Apaisada')->firstOrFail();
+        $version = $template->currentVersionRecord();
+        $this->assertSame('landscape', $template->orientation);
+        $this->assertSame('legal', $template->configuration['page']['paper_format']);
+        $this->assertSame(355.6, $template->configuration['page']['width_mm']);
+        $this->assertSame(215.9, $template->configuration['page']['height_mm']);
+        $this->assertSame($template->configuration['page'], $version->design_schema['page']);
+        $this->assertSame('landscape', $version->orientation);
+        $response->assertRedirect(route('templates.designer', $template));
+    }
+
+    public function test_template_creation_rejects_custom_paper_formats(): void
+    {
+        $this->actingAs($this->adminUser)->post(route('templates.store'), [
+            'name' => 'Plantilla de Medida Libre',
+            'category' => 'academica',
+            'orientation' => 'portrait',
+            'paper_format' => 'custom',
+            'creation_mode' => 'blank',
+        ])->assertSessionHasErrors('paper_format');
+
+        $this->assertDatabaseMissing('certificate_templates', ['name' => 'Plantilla de Medida Libre']);
+    }
+
+    public function test_designer_paper_change_persists_dimensions_without_moving_elements(): void
+    {
+        $template = CertificateTemplate::firstOrFail();
+        $schema = [
+            'layout_version' => 2,
+            'page' => ['paper_format' => 'a4', 'orientation' => 'landscape', 'width_mm' => 297, 'height_mm' => 210],
+            'elements' => [[
+                'id' => 'custom-title', 'type' => 'text', 'name' => 'Título personalizado', 'content' => 'Conservar posición',
+                'x' => 17.5, 'y' => 26.25, 'width' => 42, 'height' => 9, 'is_visible' => true, 'is_locked' => false,
+                'styles' => ['font_size' => 18, 'text_color' => '#123456'],
+            ]],
+        ];
+
+        $this->actingAs($this->adminUser)->put(route('templates.designer.update', $template), [
+            'name' => $template->name,
+            'category' => $template->category,
+            'orientation' => 'portrait',
+            'paper_format' => 'letter',
+            'schema_json' => json_encode($schema),
+            'create_new_version' => 1,
+        ])->assertSessionHas('success');
+
+        $template->refresh();
+        $element = $template->configuration['elements'][0];
+        $this->assertSame('portrait', $template->orientation);
+        $this->assertSame('letter', $template->configuration['page']['paper_format']);
+        $this->assertSame(215.9, $template->configuration['page']['width_mm']);
+        $this->assertSame(279.4, $template->configuration['page']['height_mm']);
+        $this->assertSame([17.5, 26.25, 42, 9], [$element['x'], $element['y'], $element['width'], $element['height']]);
+        $this->assertSame(['font_size' => 18, 'text_color' => '#123456'], $element['styles']);
+        $this->assertSame($template->configuration['page'], $template->currentVersionRecord()->design_schema['page']);
+    }
+
+    public function test_wizard_duplicate_preserves_source_element_geometry_and_properties(): void
+    {
+        $source = CertificateTemplate::firstOrFail();
+        $schema = [
+            'layout_version' => 2,
+            'page' => ['paper_format' => 'legal', 'orientation' => 'portrait', 'width_mm' => 215.9, 'height_mm' => 355.6],
+            'elements' => [[
+                'id' => 'preserved', 'type' => 'text', 'content' => 'Duplicado intacto', 'x' => 14, 'y' => 23,
+                'width' => 38, 'height' => 7, 'rotation' => 4, 'styles' => ['font_size' => 17, 'letter_spacing' => 1.2],
+            ]],
+        ];
+        $source->update(['orientation' => 'portrait', 'configuration' => $schema]);
+
+        $this->actingAs($this->adminUser)->post(route('templates.store'), [
+            'name' => 'Copia Legal Conservada',
+            'category' => 'academica',
+            'orientation' => 'portrait',
+            'paper_format' => 'legal',
+            'creation_mode' => 'duplicate',
+            'source_template_id' => $source->id,
+        ])->assertRedirect();
+
+        $copy = CertificateTemplate::where('name', 'Copia Legal Conservada')->firstOrFail();
+        $this->assertSame($schema['elements'], $copy->configuration['elements']);
+        $this->assertSame('legal', $copy->configuration['page']['paper_format']);
+        $this->assertSame(215.9, $copy->configuration['page']['width_mm']);
+        $this->assertSame(355.6, $copy->configuration['page']['height_mm']);
     }
 
     public function test_admin_can_create_template_by_duplicating_existing(): void
@@ -317,6 +612,32 @@ class CertificateTemplateDesignerTest extends TestCase
         $this->assertEquals('#003366', $template->configuration['primary_color']);
         $this->assertCount(2, $template->configuration['elements']);
         $this->assertEquals('el_test_title', $template->configuration['elements'][0]['id']);
+    }
+
+    public function test_designer_persists_the_academic_hours_visibility_option(): void
+    {
+        $template = CertificateTemplate::firstOrFail();
+        $schema = [
+            'elements' => [[
+                'id' => 'body-hours',
+                'type' => 'body_text',
+                'content' => 'Actividad con {{actividad.horas}} horas.',
+                'include_academic_hours' => false,
+                'x' => 10,
+                'y' => 20,
+                'width' => 80,
+                'height' => 10,
+            ]],
+        ];
+
+        $this->actingAs($this->adminUser)->put(route('templates.designer.update', $template), [
+            'name' => $template->name,
+            'category' => $template->category,
+            'orientation' => $template->orientation,
+            'schema_json' => json_encode($schema),
+        ])->assertSessionHas('success');
+
+        $this->assertFalse($template->fresh()->configuration['elements'][0]['include_academic_hours']);
     }
 
     public function test_asset_manager_resolves_base64_data_uris(): void

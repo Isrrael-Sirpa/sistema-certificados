@@ -5,16 +5,31 @@
 
 @section('content')
 @php
-    $baseChoices = collect($initialTemplates)->keyBy('slug')->map(fn ($base) => ['name' => $base['name'], 'orientation' => $base['orientation']]);
+    $baseChoices = collect($initialTemplates)->keyBy('slug')->map(fn ($base) => ['name' => $base['name'], 'orientation' => $base['orientation'], 'paper_format' => 'letter']);
+    $defaultBaseSlug = old('base_template_slug', 'institucional-clasica');
+    $defaultBase = collect($initialTemplates)->firstWhere('slug', $defaultBaseSlug) ?? $initialTemplates[0];
+    $defaultMode = old('creation_mode', 'predefined');
+    $defaultSource = $existingTemplates->firstWhere('id', old('source_template_id')) ?? $existingTemplates->first();
+    $defaultOrientation = $defaultMode === 'predefined' ? $defaultBase['orientation'] : old('orientation', $defaultSource?->orientation ?? 'landscape');
+    $defaultPaperFormat = $defaultMode === 'predefined' ? 'letter' : old('paper_format', $defaultSource?->configuration['page']['paper_format'] ?? 'a4');
 @endphp
 <div class="ft-form-page" x-data="{
     creationMode: @js(old('creation_mode', 'predefined')),
-    selectedBase: @js(old('base_template_slug', 'institucional-clasica')),
-    selectedOrientation: @js(old('orientation', 'landscape')),
+    selectedBase: @js($defaultBaseSlug),
+    selectedOrientation: @js($defaultOrientation),
+    selectedPaperFormat: @js($defaultPaperFormat),
     selectedSourceId: @js((string) old('source_template_id', $existingTemplates->first()?->id ?? '')),
     templateName: @js(old('name', '')),
     bases: @js($baseChoices),
-    sources: @js($existingTemplates->keyBy('id')->map->only(['name', 'orientation'])),
+    sources: @js($existingTemplates->keyBy('id')->map(fn ($source) => ['name' => $source->name, 'orientation' => $source->orientation, 'paper_format' => $source->configuration['page']['paper_format'] ?? 'a4'])),
+    paperFormats: @js($paperFormats),
+    paperFormatName() { return this.paperFormats[this.selectedPaperFormat]?.name || 'A4'; },
+    paperFormatSize() {
+        const paper = this.paperFormats[this.selectedPaperFormat] || this.paperFormats.a4;
+        const width = this.selectedOrientation === 'portrait' ? paper.width_mm : paper.height_mm;
+        const height = this.selectedOrientation === 'portrait' ? paper.height_mm : paper.width_mm;
+        return `${width} × ${height} mm`;
+    },
     submitting: false
 }">
     <header class="ft-form-hero">
@@ -45,7 +60,7 @@
                     <div class="ft-section-heading"><span class="ft-section-number">02</span><div><h3>Elige cómo comenzar</h3><p>Después podrás personalizar cada elemento en el diseñador.</p></div></div>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         @foreach(['predefined' => ['▧', 'Diseño institucional', 'Composición lista para personalizar'], 'blank' => ['＋', 'Lienzo en blanco', 'Crea tu propia composición'], 'duplicate' => ['⧉', 'Duplicar plantilla', 'Reutiliza un diseño disponible']] as $mode => $choice)
-                            <button type="button" @click="creationMode = '{{ $mode }}'" :aria-pressed="creationMode === '{{ $mode }}'" class="ft-template-choice text-left" :class="creationMode === '{{ $mode }}' ? 'is-selected' : ''">
+                            <button type="button" @click="creationMode = '{{ $mode }}'; if (creationMode === 'predefined') { selectedOrientation = bases[selectedBase]?.orientation || 'landscape'; selectedPaperFormat = 'letter'; }" :aria-pressed="creationMode === '{{ $mode }}'" class="ft-template-choice text-left" :class="creationMode === '{{ $mode }}' ? 'is-selected' : ''">
                                 <span class="ft-section-number mb-3" aria-hidden="true">{{ $choice[0] }}</span><strong class="block text-sm text-brand">{{ $choice[1] }}</strong><span class="block ft-field-help">{{ $choice[2] }}</span>
                             </button>
                         @endforeach
@@ -54,11 +69,11 @@
 
                     <fieldset x-show="creationMode === 'predefined'" :disabled="creationMode !== 'predefined'" class="mt-6">
                         <legend class="ft-field-label">Diseños de referencia</legend>
-                        <p class="ft-field-help mb-4">Las miniaturas son ejemplos. El diseño se adaptará al formato A4 que elijas.</p>
+                        <p class="ft-field-help mb-4">Cada diseño institucional usa papel Carta y su orientación definida; después podrás editar cada elemento en el Diseñador.</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[620px] overflow-y-auto p-1">
                             @foreach($initialTemplates as $base)
                                 <label class="ft-template-choice" :class="selectedBase === @js($base['slug']) ? 'is-selected' : ''">
-                                    <input type="radio" name="base_template_slug" value="{{ $base['slug'] }}" x-model="selectedBase" class="sr-only" :required="creationMode === 'predefined'">
+                                    <input type="radio" name="base_template_slug" value="{{ $base['slug'] }}" x-model="selectedBase" @change="selectedOrientation = bases[selectedBase]?.orientation || 'landscape'; selectedPaperFormat = 'letter'" class="sr-only" :required="creationMode === 'predefined'">
                                     <div class="ft-choice-preview">@include('templates.thumbnail', ['tpl' => (object) ['configuration' => $base['configuration'], 'orientation' => $base['orientation']]])</div>
                                     <strong class="block text-sm text-brand">{{ $base['name'] }}</strong><span class="block ft-field-help">{{ $base['description'] }}</span>
                                 </label>
@@ -67,7 +82,7 @@
                         @error('base_template_slug')<p class="ft-field-error">{{ $message }}</p>@enderror
                     </fieldset>
 
-                    <div x-show="creationMode === 'blank'" x-cloak class="ft-form-note mt-6"><strong class="text-brand">Tu espacio para diseñar</strong><p>Empieza con una hoja A4 y agrega textos, logos, firmas, franjas y el código QR desde el diseñador.</p></div>
+                    <div x-show="creationMode === 'blank'" x-cloak class="ft-form-note mt-6"><strong class="text-brand">Tu espacio para diseñar</strong><p>Empieza con el papel elegido y agrega textos, logos, firmas, franjas y el código QR desde el diseñador.</p></div>
 
                     <fieldset x-show="creationMode === 'duplicate'" x-cloak :disabled="creationMode !== 'duplicate'" class="mt-6">
                         <legend class="ft-field-label">Plantilla de origen</legend>
@@ -77,8 +92,8 @@
                             <div class="grid gap-3 sm:grid-cols-2">
                                 @foreach($existingTemplates as $source)
                                     <label class="ft-template-choice" :class="String(selectedSourceId) === '{{ $source->id }}' ? 'is-selected' : ''">
-                                        <input type="radio" name="source_template_id" value="{{ $source->id }}" x-model="selectedSourceId" class="sr-only" :required="creationMode === 'duplicate'">
-                                        <strong class="block text-sm text-brand">{{ $source->name }}</strong><span class="block ft-field-help">A4 {{ $source->orientation === 'landscape' ? 'horizontal' : 'vertical' }} · Versión {{ $source->current_version }}.0</span>
+                                        <input type="radio" name="source_template_id" value="{{ $source->id }}" x-model="selectedSourceId" @change="selectedOrientation = sources[$event.target.value]?.orientation || selectedOrientation; selectedPaperFormat = sources[$event.target.value]?.paper_format || 'a4'" class="sr-only" :required="creationMode === 'duplicate'">
+                                        <strong class="block text-sm text-brand">{{ $source->name }}</strong><span class="block ft-field-help">{{ $paperFormats[$source->configuration['page']['paper_format'] ?? 'a4']['name'] ?? 'A4' }} {{ $source->orientation === 'landscape' ? 'horizontal' : 'vertical' }} · Versión {{ $source->current_version }}.0</span>
                                     </label>
                                 @endforeach
                             </div>
@@ -88,16 +103,29 @@
                 </section>
 
                 <fieldset class="ft-form-section">
-                    <div class="ft-section-heading"><span class="ft-section-number">03</span><div><h3>Formato del documento</h3><p>Elige la orientación de la nueva plantilla.</p></div></div>
+                    <div class="ft-section-heading"><span class="ft-section-number">03</span><div><h3>Formato del documento</h3><p>Elige el papel y la orientación de la nueva plantilla.</p></div></div>
                     <div class="grid gap-4 sm:grid-cols-2">
-                        @foreach(['landscape' => ['Horizontal', '297 × 210 mm', 'Ideal para certificados y reconocimientos.'], 'portrait' => ['Vertical', '210 × 297 mm', 'Una composición de diploma o constancia.']] as $orientation => $format)
-                            <label class="ft-template-choice flex items-center gap-4" :class="selectedOrientation === '{{ $orientation }}' ? 'is-selected' : ''">
-                                <input type="radio" name="orientation" value="{{ $orientation }}" x-model="selectedOrientation" required class="text-brand">
-                                <span><strong class="block text-sm text-brand">{{ $format[0] }} · A4</strong><span class="block ft-field-help">{{ $format[1] }}<br>{{ $format[2] }}</span></span>
-                            </label>
-                        @endforeach
+                        <div>
+                            <label for="paper-format" class="ft-field-label">Tamaño de papel</label>
+                            <select id="paper-format" x-model="selectedPaperFormat" :disabled="creationMode === 'predefined'" required class="ft-input">
+                                @foreach($paperFormats as $key => $paper)
+                                    <option value="{{ $key }}">{{ $paper['name'] }} · {{ $paper['width_mm'] }} × {{ $paper['height_mm'] }} mm</option>
+                                @endforeach
+                            </select>
+                            <input type="hidden" name="paper_format" :value="selectedPaperFormat">
+                            @error('paper_format')<p class="ft-field-error">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label for="paper-orientation" class="ft-field-label">Orientación</label>
+                            <select id="paper-orientation" x-model="selectedOrientation" :disabled="creationMode === 'predefined'" required class="ft-input">
+                                <option value="portrait">Vertical</option>
+                                <option value="landscape">Horizontal</option>
+                            </select>
+                            <input type="hidden" name="orientation" :value="selectedOrientation">
+                            @error('orientation')<p class="ft-field-error">{{ $message }}</p>@enderror
+                        </div>
                     </div>
-                    @error('orientation')<p class="ft-field-error">{{ $message }}</p>@enderror
+                    <p class="ft-field-help mt-3" x-text="paperFormatName() + ' · ' + paperFormatSize()"></p>
                 </fieldset>
             </div>
 
@@ -106,7 +134,7 @@
                 <dl class="mt-3">
                     <div class="ft-summary-row"><dt>Nombre</dt><dd x-text="templateName || 'Por completar'"></dd></div>
                     <div class="ft-summary-row"><dt>Punto de partida</dt><dd x-text="creationMode === 'blank' ? 'Lienzo en blanco' : (creationMode === 'duplicate' ? sources[selectedSourceId]?.name || 'Selecciona una plantilla' : bases[selectedBase]?.name || 'Selecciona un diseño')"></dd></div>
-                    <div class="ft-summary-row"><dt>Formato</dt><dd x-text="selectedOrientation === 'landscape' ? 'A4 horizontal · 297 × 210 mm' : 'A4 vertical · 210 × 297 mm'"></dd></div>
+                    <div class="ft-summary-row"><dt>Formato</dt><dd x-text="paperFormatName() + ' ' + (selectedOrientation === 'landscape' ? 'horizontal' : 'vertical') + ' · ' + paperFormatSize()"></dd></div>
                 </dl>
                 <p class="ft-field-help mt-5">Crear una plantilla abre el diseñador. Allí podrás ajustar textos, firmas, colores y el tamaño del QR antes de utilizarla.</p>
             </aside>

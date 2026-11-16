@@ -15,6 +15,8 @@ use App\Models\OrganizationalUnit;
 use App\Services\BeneficiaryImportService;
 use App\Services\CertificatePdfService;
 use App\Services\CertificateService;
+use App\Services\CertificateSnapshotService;
+use App\Services\PaperSizeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +61,7 @@ class ActivityController extends Controller
         return view('activities.index', compact('activities', 'units'));
     }
 
-    public function create(Request $request)
+    public function create(Request $request, PaperSizeService $paperSizeService)
     {
         $user = $request->user();
         if (! $user->isUnitActive()) {
@@ -82,7 +84,9 @@ class ActivityController extends Controller
             ? $organizerOptions->find(filter_var(old('organizational_unit_id', ($assignedUnit ?? $units->first())?->id), FILTER_VALIDATE_INT))
             : $assignedUnit;
 
-        return view('activities.create', compact('types', 'templates', 'units', 'organizerOptions', 'organizerUnit'));
+        $paperFormats = $paperSizeService->formats();
+
+        return view('activities.create', compact('types', 'templates', 'units', 'organizerOptions', 'organizerUnit', 'paperFormats'));
     }
 
     public function store(Request $request)
@@ -164,7 +168,7 @@ class ActivityController extends Controller
         return redirect()->route('activities.show', $activity)->with('success', 'Actividad registrada exitosamente.');
     }
 
-    public function show(Request $request, Activity $activity)
+    public function show(Request $request, Activity $activity, PaperSizeService $paperSizeService)
     {
         if ($request->user()->isUnitScoped() && $activity->organizational_unit_id !== $request->user()->organizational_unit_id) {
             abort(403, 'No tiene autorización para visualizar actividades de otra carrera o unidad.');
@@ -196,10 +200,12 @@ class ActivityController extends Controller
         $signatures = InstitutionalAsset::active()->ofType(InstitutionalAsset::TYPE_SIGNATURE)->get();
         $units = OrganizationalUnit::active()->orderBy('type')->orderBy('name')->get();
 
-        return view('activities.show', compact('activity', 'participants', 'issuedCertificatesByBenId', 'beneficiaries', 'types', 'templates', 'config', 'signatures', 'units'));
+        $paperFormats = $paperSizeService->formats();
+
+        return view('activities.show', compact('activity', 'participants', 'issuedCertificatesByBenId', 'beneficiaries', 'types', 'templates', 'config', 'signatures', 'units', 'paperFormats'));
     }
 
-    public function edit(Request $request, Activity $activity)
+    public function edit(Request $request, Activity $activity, PaperSizeService $paperSizeService)
     {
         $user = $request->user();
         if ($user->isUnitScoped() && $activity->organizational_unit_id !== $user->organizational_unit_id) {
@@ -209,7 +215,7 @@ class ActivityController extends Controller
         $types = CertificateType::where('is_active', true)->get();
         $templates = CertificateTemplate::where('is_active', true)
             ->when(! $user->isAdmin(), fn ($query) => $query->forUnit($activity->organizational_unit_id))
-            ->orderBy('name')->get(['id', 'name', 'orientation', 'organizational_unit_id']);
+            ->orderBy('name')->get(['id', 'name', 'orientation', 'configuration', 'organizational_unit_id']);
         $config = $activity->certificateConfig;
         $units = OrganizationalUnit::active()->orderBy('type')->orderBy('name')->get();
         $organizerUnit = $activity->organizationalUnit;
@@ -221,7 +227,106 @@ class ActivityController extends Controller
             $organizerUnit = $organizerOptions->firstWhere('id', filter_var(old('organizational_unit_id', $organizerUnit?->id), FILTER_VALIDATE_INT));
         }
 
-        return view('activities.edit', compact('activity', 'types', 'templates', 'config', 'units', 'organizerOptions', 'organizerUnit'));
+        $paperFormats = $paperSizeService->formats();
+
+        return view('activities.edit', compact('activity', 'types', 'templates', 'config', 'units', 'organizerOptions', 'organizerUnit', 'paperFormats'));
+    }
+
+    public function certificatePreview(Request $request, Activity $activity, CertificateSnapshotService $snapshotService)
+    {
+        [$certificate, $template, $usesSampleBeneficiary] = $this->previewCertificate($request, $activity, $snapshotService);
+
+        return view('activities.certificate-preview', compact('activity', 'template', 'usesSampleBeneficiary'));
+    }
+
+    public function certificatePreviewPdf(Request $request, Activity $activity, CertificatePdfService $pdfService, CertificateSnapshotService $snapshotService)
+    {
+        [$certificate] = $this->previewCertificate($request, $activity, $snapshotService);
+
+        return $pdfService->render($certificate)->stream('vista-previa-certificado.pdf');
+    }
+
+    /**
+     * @return array{0: Certificate, 1: CertificateTemplate, 2: bool}
+     */
+    private function previewCertificate(Request $request, Activity $activity, CertificateSnapshotService $snapshotService): array
+    {
+        abort_unless($request->user()->canAccessOrganizationalUnit($activity->organizational_unit_id), 403);
+
+        $validated = $request->validate([
+            'template_id' => ['nullable', 'integer', 'exists:certificate_templates,id'],
+        ]);
+        $activity->loadMissing(['certificateConfig', 'certificateType', 'organizationalUnit']);
+
+        $templateId = $validated['template_id'] ?? $activity->certificateConfig?->certificate_template_id;
+        $template = $templateId
+            ? CertificateTemplate::findOrFail($templateId)
+            : CertificateTemplate::active()->forUnit($activity->organizational_unit_id)
+                ->orderByDesc('is_default')->orderBy('id')->firstOrFail();
+
+        abort_if(! $template->is_active || ($template->organizational_unit_id !== null
+            && ! $request->user()->canAccessOrganizationalUnit($template->organizational_unit_id)), 403);
+
+        $beneficiary = $activity->participants()
+            ->orderBy('last_name')->orderBy('first_name')->first();
+        $usesSampleBeneficiary = $beneficiary === null;
+        $beneficiary ??= new Beneficiary([
+            'first_name' => 'Estudiante',
+            'last_name' => 'de Prueba',
+            'academic_title' => 'Univ.',
+            'document_type' => 'CI',
+            'document_number' => '0000000',
+            'document_expedition' => 'LP',
+            'email' => 'vista-previa@example.edu.bo',
+        ]);
+        $score = $beneficiary->pivot?->score;
+        $scoreLabel = $beneficiary->pivot?->score_label;
+
+        $type = $activity->certificateType
+            ?? CertificateType::where('is_active', true)->orderBy('name')->first()
+            ?? new CertificateType(['name' => 'Certificado', 'has_score' => false]);
+        $validityType = ($activity->certificateConfig?->validity_mode ?? $type->validity_mode) === Certificate::VALIDITY_PERMANENT
+            ? Certificate::VALIDITY_PERMANENT
+            : Certificate::VALIDITY_YEARS;
+        $issueDate = now()->toDateString();
+        $expirationDate = $validityType === Certificate::VALIDITY_PERMANENT
+            ? null
+            : now()->addYears($activity->certificateConfig?->validity_years ?? $type->default_validity_years ?? 3)->toDateString();
+        $code = 'VISTA-PREVIA-'.$activity->id;
+
+        $certificate = new Certificate([
+            'certificate_code' => $code,
+            'verification_token' => 'vista-previa-'.$activity->id,
+            'issue_date' => $issueDate,
+            'expiration_date' => $expirationDate,
+            'validity_type' => $validityType,
+            'certificate_template_id' => $template->id,
+            'certificate_type_id' => $type->id,
+            'activity_id' => $activity->id,
+            'beneficiary_id' => $beneficiary->id,
+            'score' => $score,
+            'score_label' => $scoreLabel,
+            'status' => Certificate::STATUS_VIGENTE,
+        ]);
+        $certificate->setRelation('beneficiary', $beneficiary);
+        $certificate->setRelation('activity', $activity);
+        $certificate->setRelation('certificateType', $type);
+        $certificate->setRelation('certificateTemplate', $template);
+        $certificate->snapshot_data = $snapshotService->buildImmutableSnapshot(
+            $beneficiary,
+            $activity,
+            $type,
+            $template,
+            $issueDate,
+            $code,
+            [],
+            $expirationDate,
+            $score,
+            $scoreLabel,
+            $validityType,
+        );
+
+        return [$certificate, $template, $usesSampleBeneficiary];
     }
 
     public function update(Request $request, Activity $activity): RedirectResponse

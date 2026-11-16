@@ -7,7 +7,7 @@
 @php
     $normalizedSchema = $schema;
     if (empty($normalizedSchema['elements'])) {
-        $normalizedSchema = app(\App\Services\TemplateEngineService::class)->normalizeSchema($schema, $template->orientation);
+        $normalizedSchema = app(\App\Services\TemplateEngineService::class)->normalizeSchema($schema, $template->orientation, $schema['page']['paper_format'] ?? 'a4');
     }
 
     $assetsData = [
@@ -42,6 +42,8 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
     name: @json($template->name),
     category: @json($template->category),
     orientation: @json($template->orientation),
+    paperFormat: @json($normalizedSchema['page']['paper_format'] ?? 'a4'),
+    paperFormats: @json($paperFormats),
     description: @json($template->description ?? ''),
     initialSchema: @json($normalizedSchema),
     initialElements: @json($normalizedSchema['elements'] ?? []),
@@ -133,10 +135,14 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
         <input type="hidden" name="name" :value="name">
         <input type="hidden" name="category" :value="category">
         <input type="hidden" name="orientation" :value="orientation">
+        <input type="hidden" name="paper_format" :value="paperFormat">
         <input type="hidden" name="description" :value="description">
         <input type="hidden" name="create_new_version" id="createNewVersionInput" value="0">
         <input type="hidden" name="schema_json" id="schemaJsonInput">
         <input type="hidden" name="change_summary" id="changeSummaryInput" :value="versionChangeSummary">
+        @if($returnActivity)
+            <input type="hidden" name="return_activity_id" value="{{ $returnActivity->id }}">
+        @endif
     </form>
 
     <div class="ft-studio-body">
@@ -282,7 +288,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                             <button type="button" @click="addSignatureBlock()"
                                     class="p-2 border border-slate-200 hover:border-brand hover:bg-slate-50 rounded-xl text-left transition-all cursor-pointer group">
                                 <p class="font-bold text-slate-800 group-hover:text-brand text-[11px]">Bloque de Firma</p>
-                                <p class="text-[9px] text-slate-400">Línea + Nombre + Cargo</p>
+                                <p class="text-[9px] text-slate-400">Línea manuscrita + Nombre + Cargo</p>
                             </button>
 
                             <button type="button" @click="addDecorativeLine()"
@@ -424,19 +430,19 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
         </aside>
 
         <!-- ========================================================== -->
-        <!-- CENTER COLUMN: INTERACTIVE A4 CERTIFICATE CANVAS (6 COLS)  -->
+        <!-- CENTER COLUMN: INTERACTIVE CERTIFICATE CANVAS (6 COLS)  -->
         <!-- ========================================================== -->
         <section class="ft-studio-canvas" aria-label="Lienzo del certificado">
 
             <div class="ft-studio-canvas-heading">
-                <span class="font-semibold text-brand">Lienzo A4 <span class="ml-1 font-normal text-slate-500" x-text="orientation === 'landscape' ? '297 × 210 mm · Horizontal' : '210 × 297 mm · Vertical'"></span></span>
+                <span class="font-semibold text-brand">Lienzo <span x-text="paperFormatName">{{ $paperFormats[$normalizedSchema['page']['paper_format'] ?? 'a4']['name'] ?? 'A4' }}</span> <span class="ml-1 font-normal text-slate-500" x-text="pageWidthMm + ' × ' + pageHeightMm + ' mm · ' + (orientation === 'landscape' ? 'Horizontal' : 'Vertical')"></span></span>
                 <span class="ft-studio-canvas-hint">Arrastra para mover · Doble clic en el texto para editar</span>
             </div>
             <div x-ref="canvasViewport" class="ft-studio-viewport" @click.self="selectElement(null)">
                 <div class="ft-studio-canvas-center" @click.self="selectElement(null)">
                     <div x-ref="canvasStage" class="ft-studio-stage" :style="{ width: stageWidthStyle, height: stageHeightStyle }">
                         <div id="certificateCanvasSheet" @click.self="selectElement(null)" class="ft-studio-sheet select-none"
-                             :style="{ width: canvasWidthStyle, height: canvasHeightStyle, transform: 'scale(' + (zoom / 100) + ')', fontFamily: schema.font_family || 'Helvetica', color: schema.text_color || '#1e293b' }">
+                             :style="{ width: canvasWidthStyle, height: canvasHeightStyle, transform: 'scale(' + (zoom / 100) + ')', fontFamily: schema.font_family || 'Helvetica', color: schema.text_color || '#1e293b', backgroundColor: schema.page?.background_color || '#ffffff' }">
 
                     <!-- Outer Decorative Border -->
                     <div class="absolute inset-4 rounded pointer-events-none transition-all duration-300"
@@ -475,6 +481,10 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                     <div x-show="showSnapX" class="absolute top-0 bottom-0 left-1/2 w-px bg-rose-500 z-50 pointer-events-none"></div>
                     <!-- Snap Guideline: Center Y (50%) -->
                     <div x-show="showSnapY" class="absolute left-0 right-0 top-1/2 h-px bg-rose-500 z-50 pointer-events-none"></div>
+
+                    <div x-show="signatureContainer && selectedElement && isSignatureType(selectedElement.type)" :style="signatureContainerStyle" @pointerdown.stop="beginSignatureContainerDrag($event)" title="Arrastra esta guía para mover el bloque completo de firmas" class="absolute z-30 border border-dashed border-violet-500/80 bg-violet-400/5 pointer-events-none">
+                        <span @pointerdown.stop="beginSignatureContainerDrag($event)" class="pointer-events-auto absolute -top-5 left-0 cursor-move whitespace-nowrap rounded bg-violet-700 px-2 py-0.5 text-[9px] font-semibold text-white shadow">Bloque de firmas · arrastrar</span>
+                    </div>
 
                     <!-- ---------------------------------------------- -->
                     <!-- DYNAMIC CANVAS ELEMENTS LOOP                   -->
@@ -563,7 +573,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
 
                             <!-- 3. QR CODE ELEMENT -->
                             <template x-if="isShapeType(el.type)">
-                                <div class="w-full h-full pointer-events-none" :style="{ backgroundColor: el.styles?.fill || schema.primary_color || '#110b51', border: (el.styles?.border_width || 0) + 'px solid ' + (el.styles?.border_color || schema.secondary_color || '#efb43c'), borderRadius: el.shape === 'ellipse' ? '50%' : (el.styles?.border_radius || 0) + 'px' }"></div>
+                                <div class="w-full h-full pointer-events-none" :style="{ background: el.styles?.fill || schema.primary_color || '#110b51', border: (el.styles?.border_width || 0) + 'px solid ' + (el.styles?.border_color || schema.secondary_color || '#efb43c'), borderRadius: el.shape === 'ellipse' ? '50%' : (el.styles?.border_radius || 0) + 'px' }"></div>
                             </template>
                             <template x-if="isQrType(el.type)">
                                 <div class="w-full h-full overflow-hidden text-center pointer-events-none">
@@ -579,15 +589,20 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
 
                             <!-- 4. SIGNATURE ELEMENT -->
                             <template x-if="isSignatureType(el.type)">
-                                <div class="w-full h-full overflow-hidden text-center pointer-events-none">
-                                    <div class="h-[36%] overflow-hidden flex justify-center">
+                                <div x-show="el.manual_signature" class="flex h-full w-full flex-col justify-center overflow-visible text-center pointer-events-none">
+                                    <div class="mx-auto my-1 border-t" :style="{width: (el.styles?.signature_line_width || 88) + '%', borderColor: el.styles?.signature_line_color || schema.primary_color || '#024966', borderTopWidth: ((el.styles?.signature_line_thickness || 0.7) * 4 / 3) + 'px'}"></div>
+                                    <p class="w-full break-words whitespace-normal font-bold leading-tight text-slate-900" :style="{fontSize: (el.styles?.signature_name_size || 11.5) + 'px'}" x-text="el.content || 'Nombre de la autoridad'"></p>
+                                    <p class="w-full break-words whitespace-normal leading-tight text-slate-600" :style="{fontSize: (el.styles?.signature_title_size || 9.5) + 'px'}" x-text="el.subtitle || 'Cargo de la autoridad'"></p>
+                                </div>
+                                <div x-show="!el.manual_signature" class="flex h-full w-full flex-col items-center justify-end text-center pointer-events-none">
+                                    <div class="flex h-[38%] w-full shrink-0 items-center justify-center">
                                         <template x-if="resolveAssetUrl(el)">
-                                            <img :src="resolveAssetUrl(el)" class="max-w-[80%] object-contain" :style="{height: resolveAssetUrl(el).includes('_ft.svg') ? '140%' : '100%'}" alt="Firma">
+                                            <img :src="resolveAssetUrl(el)" class="max-h-full max-w-[80%] object-contain" alt="Firma">
                                         </template>
                                     </div>
-                                    <div class="w-[88%] border-t border-slate-700 mx-auto mt-0.5 mb-0.75"></div>
-                                    <p class="font-bold text-slate-900 leading-tight w-full" :style="{fontSize: (el.styles?.font_size || 11.5) + 'px'}" x-text="el.content || el.authority_name || el.name || 'Autoridad firmante'"></p>
-                                    <p class="text-[9.5px] text-slate-600 leading-tight w-full" x-text="el.subtitle || el.authority_title || el.position || ''"></p>
+                                <div class="my-0.5 shrink-0 border-t border-slate-700" :style="{width: (el.styles?.signature_line_width || 88) + '%'}"></div>
+                                    <p class="break-words whitespace-normal font-bold text-slate-900 leading-tight w-full" :style="{fontSize: (el.styles?.font_size || 11.5) + 'px'}" x-text="el.authority_name || el.content || el.name || 'Autoridad firmante'"></p>
+                                    <p class="break-words whitespace-normal text-[9.5px] text-slate-600 leading-tight w-full" x-text="el.authority_title || el.subtitle || el.position || ''"></p>
                                     <p class="text-[8px] text-slate-500 leading-tight w-full" x-text="el.institution || 'Facultad de Tecnología · UMSA'"></p>
                                 </div>
                             </template>
@@ -706,26 +721,26 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
 
                         <!-- 1. Geometry Coordinates (X, Y, W, H) -->
                         <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                            <span class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Geometría y Posición (%)</span>
+                            <span class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Geometría y Posición</span>
                             <div class="grid grid-cols-2 gap-2">
                                 <div>
                                     <label for="studio-control-2" class="block text-[10px] text-slate-500 mb-0.5">Posición X</label>
-                                    <input id="studio-control-2" type="number" step="0.5" x-model.number="selectedElement.x" @input="markDirty()"
+                                    <input id="studio-control-2" type="number" step="0.5" x-model.number="selectedElement.x" @input="markElementGeometryManual(selectedElement)"
                                            class="w-full py-1 px-2 text-xs border border-slate-300 rounded bg-white font-mono">
                                 </div>
                                 <div>
                                     <label for="studio-control-3" class="block text-[10px] text-slate-500 mb-0.5">Posición Y</label>
-                                    <input id="studio-control-3" type="number" step="0.5" x-model.number="selectedElement.y" @input="markDirty()"
+                                    <input id="studio-control-3" type="number" step="0.5" x-model.number="selectedElement.y" @input="markElementGeometryManual(selectedElement)"
                                            class="w-full py-1 px-2 text-xs border border-slate-300 rounded bg-white font-mono">
                                 </div>
                                 <div>
-                                    <label for="studio-control-4" class="block text-[10px] text-slate-500 mb-0.5">Ancho (W)</label>
-                                    <input id="studio-control-4" type="number" step="0.5" x-model.number="selectedElement.width" @input="markDirty()"
+                                    <label for="studio-control-4" class="block text-[10px] text-slate-500 mb-0.5">Ancho (cm)</label>
+                                    <input id="studio-control-4" type="number" min="0.1" step="0.1" :max="Math.max(0.1, (100 - selectedElement.x) * pageWidthMm / 1000)" :value="elementDimensionCm(selectedElement, 'width')" @input="updateElementDimensionCm(selectedElement, 'width', $event.target.value)"
                                            class="w-full py-1 px-2 text-xs border border-slate-300 rounded bg-white font-mono">
                                 </div>
                                 <div>
-                                    <label for="studio-control-5" class="block text-[10px] text-slate-500 mb-0.5">Alto (H)</label>
-                                    <input id="studio-control-5" type="number" step="0.5" x-model.number="selectedElement.height" @input="markDirty()"
+                                    <label for="studio-control-5" class="block text-[10px] text-slate-500 mb-0.5">Alto (cm)</label>
+                                    <input id="studio-control-5" type="number" min="0.1" step="0.1" :max="Math.max(0.1, (100 - selectedElement.y) * pageHeightMm / 1000)" :value="elementDimensionCm(selectedElement, 'height')" @input="updateElementDimensionCm(selectedElement, 'height', $event.target.value)"
                                            class="w-full py-1 px-2 text-xs border border-slate-300 rounded bg-white font-mono">
                                 </div>
                             </div>
@@ -746,86 +761,98 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                         <template x-if="isTextType(selectedElement.type)">
                             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
                                 <label for="studio-control-6" class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Contenido de Texto</label>
-                                <textarea id="studio-control-6" rows="3" x-model="selectedElement.content" @input="markDirty()"
-                                          class="w-full py-1.5 px-2 text-xs border border-slate-300 rounded-lg bg-white"></textarea>
+                                <div id="studio-control-6" x-ref="tokenEditor" role="textbox" aria-label="Contenido de texto" aria-multiline="true"
+                                     contenteditable="true" spellcheck="true" x-init="renderTokenEditor()" x-effect="renderTokenEditor()"
+                                     @input="syncTokenEditor()" @beforeinput="protectTemplateTokens($event)"
+                                     class="min-h-32 max-h-[32rem] resize-y overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm leading-relaxed outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"></div>
+                                <p class="text-[10px] text-slate-500">Edita el texto con normalidad. Las etiquetas violetas son variables protegidas.</p>
+                                <template x-if="containsAcademicHours(selectedElement)">
+                                    <label class="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] font-medium text-amber-950">
+                                        <input type="checkbox" :checked="selectedElement.include_academic_hours !== false" @change="selectedElement.include_academic_hours = $event.target.checked; markDirty()" class="rounded border-amber-400 text-brand focus:ring-brand">
+                                        <span>Incluir carga horaria en el certificado</span>
+                                    </label>
+                                </template>
 
-                                <!-- Categorized Dynamic Variable Chips -->
-                                <div class="space-y-1.5 pt-1">
-                                    <span class="block text-[9px] font-bold text-slate-400 uppercase tracking-wider">Variables Dinámicas:</span>
 
-                                    <div>
-                                        <span class="text-[9px] text-slate-500 font-semibold block mb-0.5">👤 Beneficiario:</span>
-                                        <div class="flex flex-wrap gap-1">
-                                            <button type="button" @click="insertVariable('@{{beneficiario.nombre}}')"
-                                                    class="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-brand rounded-md text-[10px] font-mono cursor-pointer transition-all"
-                                                    title="Nombre completo del participante">
-                                                + @{{beneficiario.nombre}}
-                                            </button>
-                                            <button type="button" @click="insertVariable('@{{beneficiario.documento}}')"
-                                                    class="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-brand rounded-md text-[10px] font-mono cursor-pointer transition-all"
-                                                    title="Documento / C.I.">
-                                                + @{{beneficiario.documento}}
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <span class="text-[9px] text-slate-500 font-semibold block mb-0.5">🎓 Actividad Académica:</span>
-                                        <div class="flex flex-wrap gap-1">
-                                            <button type="button" @click="insertVariable('@{{actividad.nombre}}')"
-                                                    class="px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-md text-[10px] font-mono cursor-pointer transition-all"
-                                                    title="Título de la actividad">
-                                                + @{{actividad.nombre}}
-                                            </button>
-                                            <button type="button" @click="insertVariable('@{{actividad.horas}}')"
-                                                    class="px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-md text-[10px] font-mono cursor-pointer transition-all"
-                                                    title="Carga horaria en horas">
-                                                + @{{actividad.horas}}
-                                            </button>
-                                            <button type="button" @click="insertVariable('@{{actividad.fechas}}')"
-                                                    class="px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-md text-[10px] font-mono cursor-pointer transition-all"
-                                                    title="Fechas del evento">
-                                                + @{{actividad.fechas}}
-                                            </button>
-                                            <button type="button" @click="insertVariable('@{{acreditacion.resolucion}}')"
-                                                    class="px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-md text-[10px] font-mono cursor-pointer transition-all"
-                                                    title="Resolución Facultativa de Acreditación">
-                                                + @{{acreditacion.resolucion}}
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <span class="text-[9px] text-slate-500 font-semibold block mb-0.5">📜 Certificado:</span>
-                                        <div class="flex flex-wrap gap-1">
-                                            <button type="button" @click="insertVariable('@{{certificado.tipo}}')"
-                                                    class="px-2 py-0.5 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 rounded-md text-[10px] font-mono cursor-pointer transition-all"
-                                                    title="Tipo de certificación">
-                                                + @{{certificado.tipo}}
-                                            </button>
-                                            <button type="button" @click="insertVariable('@{{certificado.codigo}}')"
-                                                    class="px-2 py-0.5 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 rounded-md text-[10px] font-mono cursor-pointer transition-all"
-                                                    title="Código oficial correlativo">
-                                                + @{{certificado.codigo}}
-                                            </button>
-                                            <button type="button" @click="insertVariable('@{{certificado.lugar_fecha_emision}}')"
-                                                    class="px-2 py-0.5 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 rounded-md text-[10px] font-mono cursor-pointer transition-all"
-                                                    title="Lugar y fecha formal de emisión">
-                                                + @{{certificado.lugar_fecha_emision}}
-                                            </button>
-                                            <button type="button" @click="insertVariable('@{{certificado.fecha_emision_larga}}')"
-                                                    class="px-2 py-0.5 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 rounded-md text-[10px] font-mono cursor-pointer transition-all"
-                                                    title="Fecha larga de emisión">
-                                                + @{{certificado.fecha_emision_larga}}
-                                            </button>
-                                            <button type="button" @click="insertVariable('@{{certificado.puntaje}}')" class="px-2 py-1 bg-brand-soft border border-brand/10 text-brand rounded-md text-[10px] cursor-pointer" title="Puntaje numérico de ejemplo en el lienzo">+ Puntaje numérico</button>
-                                            <button type="button" @click="insertVariable('@{{certificado.calificacion}}')" class="px-2 py-1 bg-brand-soft border border-brand/10 text-brand rounded-md text-[10px] cursor-pointer" title="Calificación de ejemplo en el lienzo">+ Calificación</button>
-                                            <button type="button" @click="insertVariable('@{{certificado.vigencia}}')" class="px-2 py-1 bg-brand-soft border border-brand/10 text-brand rounded-md text-[10px] cursor-pointer" title="Vigencia de ejemplo en el lienzo">+ Vigencia</button>
-                                            <button type="button" @click="insertVariable('@{{certificado.fecha_vencimiento}}')" class="px-2 py-1 bg-brand-soft border border-brand/10 text-brand rounded-md text-[10px] cursor-pointer" title="Fecha de vencimiento de ejemplo en el lienzo">+ Fecha de vencimiento</button>
-                                        </div>
-                                    </div>
-                                </div>
                             </div>
+                        </template>
+
+                        <template x-if="isManualSignature(selectedElement)">
+                            <section class="rounded-xl border border-violet-200 bg-violet-50/50 p-3 space-y-2" aria-label="Propiedades de firma manuscrita">
+                                <span class="block text-[10px] font-bold uppercase tracking-wider text-violet-900">Firma manuscrita</span>
+                                <label class="block text-[10px] text-slate-600">Nombre de la autoridad
+                                    <input type="text" x-model="selectedElement.content" @input="markDirty(); scheduleSignatureBlockFit()" maxlength="180" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                                </label>
+                                <label class="block text-[10px] text-slate-600">Cargo de la autoridad
+                                    <input type="text" x-model="selectedElement.subtitle" @input="markDirty(); scheduleSignatureBlockFit()" maxlength="180" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                                </label>
+                                <label class="block text-[10px] text-slate-600">Longitud de la línea (%)
+                                    <input type="range" min="20" max="100" step="1" x-model.number="selectedElement.styles.signature_line_width" @input="markDirty()" class="mt-1 w-full accent-brand">
+                                </label>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <label class="text-[10px] text-slate-600">Color de línea
+                                        <input type="color" x-model="selectedElement.styles.signature_line_color" @input="markDirty()" class="mt-1 h-8 w-full rounded border border-slate-300 bg-white">
+                                    </label>
+                                    <label class="text-[10px] text-slate-600">Grosor (pt)
+                                        <input type="number" min="0.2" max="3" step="0.1" x-model.number="selectedElement.styles.signature_line_thickness" @input="markDirty()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                                    </label>
+                                    <label class="text-[10px] text-slate-600">Tamaño del nombre
+                                        <input type="number" min="6" max="36" step="0.5" x-model.number="selectedElement.styles.signature_name_size" @input="markDirty()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                                    </label>
+                                    <label class="text-[10px] text-slate-600">Tamaño del cargo
+                                        <input type="number" min="6" max="24" step="0.5" x-model.number="selectedElement.styles.signature_title_size" @input="markDirty()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                                    </label>
+                                </div>
+                            </section>
+                        </template>
+
+                        <template x-if="isSignatureType(selectedElement.type)">
+                            <section class="rounded-xl border border-violet-200 bg-white p-3 space-y-2" aria-label="Organización del bloque de firmas">
+                                <button type="button" @click="fitSignatureBlock({recalculateDimensions: true})" class="w-full rounded-lg bg-violet-700 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-800">Ajustar bloque de firmas</button>
+                                <p class="text-[10px] leading-relaxed text-slate-500">Organiza solo las firmas. Arrastra la guía violeta para moverlas juntas.</p>
+                                <template x-if="!isManualSignature(selectedElement)">
+                                    <div class="space-y-2">
+                                        <label class="block text-[10px] text-slate-600">Nombre de la autoridad
+                                            <input type="text" :value="selectedElement.authority_name || selectedElement.content || selectedElement.name || ''" @input="selectedElement.authority_name = $event.target.value; markDirty(); scheduleSignatureBlockFit()" maxlength="180" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+                                        </label>
+                                        <label class="block text-[10px] text-slate-600">Cargo de la autoridad
+                                            <input type="text" :value="selectedElement.authority_title || selectedElement.subtitle || selectedElement.position || ''" @input="selectedElement.authority_title = $event.target.value; markDirty(); scheduleSignatureBlockFit()" maxlength="180" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+                                        </label>
+                                    </div>
+                                </template>
+                                <template x-if="signatureContainer">
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <label class="col-span-2 text-[10px] text-slate-600">Ancho de línea para todas las firmas (<span x-text="Math.round(signatureContainer.line_width_percent || 88)"></span>%)
+                                            <input type="range" min="20" max="100" step="1" :value="signatureContainer.line_width_percent || 88" @input="setSignatureLineWidth($event.target.value)" class="mt-1 w-full accent-violet-700">
+                                        </label>
+                                        <label class="text-[10px] text-slate-600">Posición
+                                            <select :value="signatureContainer.position || 'center'" @change="setSignatureContainerOption('position', $event.target.value)" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+                                                <option value="left">Izquierda</option><option value="center">Centro</option><option value="right">Derecha</option><option value="custom">Personalizada</option>
+                                            </select>
+                                        </label>
+                                        <label class="text-[10px] text-slate-600">Alineación interna
+                                            <select :value="signatureContainer.content_alignment || 'center'" @change="setSignatureContainerOption('content_alignment', $event.target.value)" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+                                                <option value="start">Izquierda</option><option value="center">Centro</option><option value="end">Derecha</option>
+                                            </select>
+                                        </label>
+                                        <label class="text-[10px] text-slate-600">Ancho (cm)
+                                            <input type="number" min="4" step="0.1" :value="signatureContainer.width_cm" @input="setSignatureContainerOption('width_cm', $event.target.value)" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+                                        </label>
+                                        <label class="text-[10px] text-slate-600">Alto (cm)
+                                            <input type="number" min="4" step="0.1" :value="signatureContainer.height_cm" @input="setSignatureContainerOption('height_cm', $event.target.value)" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+                                        </label>
+                                        <label class="text-[10px] text-slate-600">Separación (cm)
+                                            <input type="number" min="0" step="0.1" :value="signatureContainer.gap_cm" @input="setSignatureContainerOption('gap_cm', $event.target.value)" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+                                        </label>
+                                        <template x-if="signatureContainer.position === 'custom'">
+                                            <div class="grid grid-cols-2 gap-2">
+                                                <label class="text-[10px] text-slate-600">X (cm)<input type="number" min="0" step="0.1" :value="signatureContainer.x_cm" @input="setSignatureContainerOption('x_cm', $event.target.value)" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"></label>
+                                                <label class="text-[10px] text-slate-600">Y (cm)<input type="number" min="0" step="0.1" :value="signatureContainer.y_cm" @input="setSignatureContainerOption('y_cm', $event.target.value)" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"></label>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </template>
+                            </section>
                         </template>
 
                         <!-- 3. Typography Styles (For Text Elements) -->
@@ -912,7 +939,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                         </template>
 
                         <!-- 4. Asset Selection (For Image / Logo / Stamp / Signature) -->
-                        <template x-if="isImageType(selectedElement.type) || isSignatureType(selectedElement.type)">
+                        <template x-if="isImageType(selectedElement.type) || (isSignatureType(selectedElement.type) && !isManualSignature(selectedElement))">
                             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
                                 <label for="studio-control-9" class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Recurso Institucional</label>
                                 <select id="studio-control-9" x-model="selectedElement.asset_id"
@@ -979,11 +1006,26 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                             </div>
 
                             <div>
-                                <label for="studio-control-12" class="block text-[10px] text-slate-500 mb-0.5">Orientación A4</label>
-                                <select id="studio-control-12" x-model="orientation" @change="markDirty()" class="w-full py-1.5 px-2 text-xs border border-slate-300 rounded bg-white">
-                                    <option value="landscape">Horizontal (Landscape - 297×210 mm)</option>
-                                    <option value="portrait">Vertical (Portrait - 210×297 mm)</option>
+                                <label for="studio-paper-format" class="block text-[10px] text-slate-500 mb-0.5">Tamaño de papel</label>
+                                <select id="studio-paper-format" x-model="paperFormat" @change="markDirty()" class="w-full py-1.5 px-2 text-xs border border-slate-300 rounded bg-white">
+                                    @foreach($paperFormats as $key => $paper)
+                                        <option value="{{ $key }}">{{ $paper['name'] }}</option>
+                                    @endforeach
                                 </select>
+                            </div>
+
+                            <div>
+                                <label for="studio-control-12" class="block text-[10px] text-slate-500 mb-0.5">Orientación</label>
+                                <select id="studio-control-12" x-model="orientation" @change="markDirty()" class="w-full py-1.5 px-2 text-xs border border-slate-300 rounded bg-white">
+                                    <option value="landscape">Horizontal</option>
+                                    <option value="portrait">Vertical</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="studio-reference-margin" class="block text-[10px] text-slate-500 mb-0.5">Margen de referencia (mm)</label>
+                                <input id="studio-reference-margin" type="number" min="2" step="0.5" :max="Math.min(pageWidthMm, pageHeightMm) / 4" :value="referenceMarginMm" @input="updateReferenceMarginMm($event.target.value)" class="w-full py-1.5 px-2 text-xs border border-slate-300 rounded bg-white">
+                                <p class="mt-1 text-[10px] leading-relaxed text-slate-500">Autoajustar reserva este espacio en los cuatro lados del papel.</p>
                             </div>
 
                             <div>

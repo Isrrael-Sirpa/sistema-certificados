@@ -8,6 +8,14 @@ class TemplateEngineService
 {
     public const TEXT_ELEMENT_TYPES = ['text', 'header_title', 'header_subtitle', 'certificate_type', 'beneficiary_name', 'beneficiary_document', 'body_text', 'activity_dates', 'metadata_code'];
 
+    public function __construct(private PaperSizeService $paperSizeService) {}
+
+    /** @return array<string, array{name: string, width_mm: float, height_mm: float}> */
+    public function paperFormats(): array
+    {
+        return $this->paperSizeService->formats();
+    }
+
     /**
      * Reemplaza variables dinámicas en el texto del certificado.
      * Ejemplo: {{beneficiario.nombre}}, {{actividad.horas}}, etc.
@@ -177,9 +185,65 @@ class TemplateEngineService
     }
 
     /**
+     * @param  array<string, mixed>  $element
+     * @param  array<string, mixed>  $context
+     */
+    public function interpolateElement(array $element, array $context): string
+    {
+        $content = (string) ($element['content'] ?? '');
+        if (! str_contains($content, '{{actividad.horas}}')) {
+            return $this->interpolate($content, $context);
+        }
+
+        $activity = $context['activity'] ?? null;
+        $hours = is_array($activity) ? ($activity['hours'] ?? 0) : ($activity->academic_hours ?? 0);
+        $includeHours = ! array_key_exists('include_academic_hours', $element)
+            || (bool) $element['include_academic_hours'];
+
+        if (! $includeHours || (float) $hours <= 0) {
+            $content = $this->removeAcademicHoursExpression($content);
+        }
+
+        return $this->interpolate($content, $context);
+    }
+
+    private function removeAcademicHoursExpression(string $content): string
+    {
+        $token = preg_quote('{{actividad.horas}}', '/');
+        $patterns = [
+            '/\\s*[,;:]?\\s*(?:con\\s+)?(?:una\\s+)?(?:carga\\s+(?:horaria|académica|total)|duración|intensidad)\\s+(?:de\\s+)?'.$token.'\\s+horas?(?:\\s+[\\p{L}\\-]+){0,6}(?=[.,;:]|$)/iu',
+            '/\\s*[,;:]?\\s*(?:con|acreditando)\\s+'.$token.'\\s+horas?(?:\\s+[\\p{L}\\-]+){0,6}(?=[.,;:]|$)/iu',
+        ];
+
+        $withoutHours = preg_replace($patterns, '', $content) ?? $content;
+        $withoutHours = preg_replace('/\\s+([,.;:])/u', '$1', $withoutHours) ?? $withoutHours;
+
+        return trim(preg_replace('/\\s{2,}/u', ' ', $withoutHours) ?? $withoutHours);
+    }
+
+    /**
      * Definición de las 8 plantillas iniciales profesionales solicitadas.
      */
     public function getInitialTemplateDefinitions(): array
+    {
+        $compositions = $this->presetCompositions();
+
+        return array_map(function (array $definition) use ($compositions): array {
+            $composition = $compositions[$definition['slug']];
+            $definition['orientation'] = $composition['orientation'];
+            $definition['description'] = $composition['description'];
+            $definition['configuration'] = $this->buildPresetConfiguration($definition, $composition);
+
+            return $definition;
+        }, $this->getLegacyTemplateDefinitions());
+    }
+
+    /**
+     * Original seed data is retained only to recognize untouched templates during upgrades.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getLegacyTemplateDefinitions(): array
     {
         return [
             // 1. Institucional Clásica (Horizontal) - Facultad de Tecnología Oficial
@@ -791,7 +855,202 @@ class TemplateEngineService
      * Normaliza un esquema de diseño asegurando que contenga la estructura
      * basada en elementos independientes para el diseñador visual y el motor PDF.
      */
-    public function normalizeSchema(array $schema, string $orientation = 'landscape'): array
+    /** @return array<string, array<string, mixed>> */
+    private function presetCompositions(): array
+    {
+        return [
+            'institucional-clasica' => ['orientation' => 'landscape', 'signatures' => 2, 'photo' => false, 'style' => 'double', 'primary' => '#0b063f', 'secondary' => '#950d1f', 'background' => '#FFFEFA', 'description' => 'Carta horizontal con marco doble y composición institucional clásica.'],
+            'institucional-vertical' => ['orientation' => 'portrait', 'signatures' => 3, 'photo' => true, 'style' => 'solemn', 'primary' => '#0b063f', 'secondary' => '#950d1f', 'background' => '#FCFBF7', 'description' => 'Carta vertical simétrica con marco solemne, detalles geométricos y fotografía.'],
+            'institucional-moderna' => ['orientation' => 'landscape', 'signatures' => 1, 'photo' => false, 'style' => 'gradient', 'primary' => '#0b063f', 'secondary' => '#950d1f', 'background' => '#F8FCFD', 'description' => 'Carta horizontal tecnológica con banda degradada y bloques geométricos modernos.'],
+            'academica-elegante' => ['orientation' => 'portrait', 'signatures' => 2, 'photo' => false, 'style' => 'elegant', 'primary' => '#0b063f', 'secondary' => '#950d1f', 'background' => '#FFFEFB', 'description' => 'Carta vertical académica con filetes finos, esquinas ornamentales y tipografía elegante.'],
+            'academica-honor-vertical' => ['orientation' => 'portrait', 'signatures' => 3, 'photo' => true, 'style' => 'honor', 'primary' => '#0b063f', 'secondary' => '#950d1f', 'background' => '#FFFDF7', 'description' => 'Carta vertical de honor con marco destacado, medallón geométrico y fotografía.'],
+            'seminario-congreso' => ['orientation' => 'landscape', 'signatures' => 1, 'photo' => true, 'style' => 'conference', 'primary' => '#0b063f', 'secondary' => '#950d1f', 'background' => '#F9FBFC', 'description' => 'Carta horizontal editorial para congresos, con banda gráfica asimétrica y fotografía.'],
+            'tecnologia-ingenieria-industrial' => ['orientation' => 'landscape', 'signatures' => 2, 'photo' => false, 'style' => 'blueprint', 'primary' => '#0b063f', 'secondary' => '#950d1f', 'background' => '#F7FAF7', 'description' => 'Carta horizontal industrial con retícula técnica y líneas de plano.'],
+            'tecnologia-telecom-digital' => ['orientation' => 'portrait', 'signatures' => 1, 'photo' => true, 'style' => 'circuit', 'primary' => '#0b063f', 'secondary' => '#950d1f', 'background' => '#F7FBFF', 'description' => 'Carta vertical digital con trazos de circuito, nodos y espacio fotográfico.'],
+            'investigacion-iiat' => ['orientation' => 'landscape', 'signatures' => 2, 'photo' => true, 'style' => 'research', 'primary' => '#0b063f', 'secondary' => '#950d1f', 'background' => '#FFFFFF', 'description' => 'Carta horizontal de investigación con paneles editoriales, divisores y fotografía.'],
+            'postgrado-upg-tecnologia' => ['orientation' => 'portrait', 'signatures' => 3, 'photo' => true, 'style' => 'postgraduate', 'primary' => '#0b063f', 'secondary' => '#950d1f', 'background' => '#FCF9F5', 'description' => 'Carta vertical de postgrado con banda lateral sobria, marco refinado y fotografía.'],
+            'curso-preuniversitario-cpu' => ['orientation' => 'landscape', 'signatures' => 1, 'photo' => false, 'style' => 'geometric', 'primary' => '#0b063f', 'secondary' => '#950d1f', 'background' => '#F7FCFD', 'description' => 'Carta horizontal preuniversitaria con bloques geométricos dinámicos.'],
+            'disertante-ponente' => ['orientation' => 'landscape', 'signatures' => 2, 'photo' => true, 'style' => 'speaker', 'primary' => '#0b063f', 'secondary' => '#950d1f', 'background' => '#FFFAF7', 'description' => 'Carta horizontal tipográfica para ponencias, con composición editorial y fotografía.'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $definition
+     * @param  array<string, mixed>  $composition
+     * @return array<string, mixed>
+     */
+    private function buildPresetConfiguration(array $definition, array $composition): array
+    {
+        $orientation = $composition['orientation'];
+        $page = $this->paperSizeService->resolve('letter', $orientation);
+        $pageWidth = $page['width_mm'];
+        $pageHeight = $page['height_mm'];
+        $primary = $composition['primary'];
+        $secondary = $composition['secondary'];
+        $elements = [];
+        $position = static fn (float $x, float $y, float $width, float $height): array => [
+            'x' => round($x / $pageWidth * 100, 4),
+            'y' => round($y / $pageHeight * 100, 4),
+            'width' => round($width / $pageWidth * 100, 4),
+            'height' => round($height / $pageHeight * 100, 4),
+        ];
+        $addShape = static function (string $id, string $name, float $x, float $y, float $width, float $height, string $fill, float $borderWidth = 0, string $borderColor = '#ffffff', string $shape = 'rectangle', float $rotation = 0) use (&$elements, $position): void {
+            $elements[] = [
+                'id' => $id, 'type' => 'shape', 'shape' => $shape, 'name' => $name,
+                ...$position($x, $y, $width, $height), 'z_index' => 2, 'opacity' => 1,
+                'rotation' => $rotation, 'is_visible' => true, 'is_locked' => false,
+                'styles' => ['fill' => $fill, 'border_width' => $borderWidth, 'border_color' => $borderColor, 'border_radius' => 0],
+            ];
+        };
+        $addText = static function (string $id, string $name, string $content, float $x, float $y, float $width, float $height, float $fontSize, string $color, string $weight = 'normal', string $align = 'center', string $font = 'DejaVu Serif') use (&$elements, $position): void {
+            $elements[] = [
+                'id' => $id, 'type' => 'text', 'name' => $name, 'content' => $content,
+                ...$position($x, $y, $width, $height), 'z_index' => 20, 'opacity' => 1,
+                'is_visible' => true, 'is_locked' => false,
+                'styles' => ['font_size' => $fontSize, 'min_font_size' => max(7, $fontSize * .72), 'fit_text' => true, 'font_family' => $font, 'font_weight' => $weight, 'text_align' => $align, 'text_color' => $color, 'line_height' => 1.22],
+            ];
+        };
+        $addGradient = static function (string $id, float $x, float $y, float $width, float $height, string $start, string $end, bool $vertical = false) use ($addShape): void {
+            $startRgb = array_map('hexdec', str_split(ltrim($start, '#'), 2));
+            $endRgb = array_map('hexdec', str_split(ltrim($end, '#'), 2));
+            $steps = 14;
+            for ($step = 0; $step < $steps; $step++) {
+                $ratio = $step / ($steps - 1);
+                $color = '#'.implode('', array_map(static fn (int $from, int $to): string => str_pad(dechex((int) round($from + ($to - $from) * $ratio)), 2, '0', STR_PAD_LEFT), $startRgb, $endRgb));
+                $slice = ($vertical ? $height : $width) / $steps;
+                $addShape($id.'-'.$step, 'Franja de degradado', $vertical ? $x : $x + $step * $slice, $vertical ? $y + $step * $slice : $y, $vertical ? $width : $slice + .15, $vertical ? $slice + .15 : $height, $color);
+            }
+        };
+
+        $elements[] = [
+            'id' => 'preset-'.$definition['slug'].'-watermark', 'type' => 'watermark', 'name' => 'Marca de agua institucional',
+            'watermark_type' => 'image', 'asset_path' => 'assets/institutional/marca_agua_ft.svg',
+            ...$position($pageWidth * .31, $pageHeight * .30, $pageWidth * .38, $pageHeight * .38),
+            'opacity' => .035, 'z_index' => 1, 'is_visible' => true, 'is_locked' => false,
+        ];
+
+        $frameInset = in_array($composition['style'], ['double', 'elegant', 'honor'], true) ? 8.0 : 6.0;
+        $addShape('preset-'.$definition['slug'].'-frame-outer', 'Marco exterior', $frameInset, $frameInset, $pageWidth - 2 * $frameInset, $pageHeight - 2 * $frameInset, 'transparent', $composition['style'] === 'double' ? 1.4 : 1.1, $secondary);
+        if (in_array($composition['style'], ['double', 'elegant', 'honor'], true)) {
+            $innerInset = $frameInset + 3.2;
+            $addShape('preset-'.$definition['slug'].'-frame-inner', 'Filete interior', $innerInset, $innerInset, $pageWidth - 2 * $innerInset, $pageHeight - 2 * $innerInset, 'transparent', .7, $primary);
+        }
+
+        if (in_array($composition['style'], ['gradient', 'conference', 'geometric'], true)) {
+            $addGradient('preset-'.$definition['slug'].'-gradient', 0, 0, $pageWidth, 46, $primary, $secondary);
+        } elseif (in_array($composition['style'], ['circuit', 'postgraduate', 'speaker'], true)) {
+            $barWidth = $composition['style'] === 'circuit' ? 27 : ($composition['style'] === 'postgraduate' ? 18 : 14);
+            $addGradient('preset-'.$definition['slug'].'-gradient', 0, 0, $barWidth, $pageHeight, $primary, $secondary, true);
+        }
+
+        if ($composition['style'] === 'solemn') {
+            foreach ([['tl', 14, 14], ['tr', $pageWidth - 23, 14], ['bl', 14, $pageHeight - 23], ['br', $pageWidth - 23, $pageHeight - 23]] as [$corner, $x, $y]) {
+                $addShape('preset-'.$definition['slug'].'-corner-'.$corner, 'Ornamento de esquina', $x, $y, 9, 9, $secondary, 0, '#ffffff', 'rectangle', 45);
+            }
+        } elseif ($composition['style'] === 'honor') {
+            $addShape('preset-'.$definition['slug'].'-medallion', 'Medallón geométrico', ($pageWidth - 18) / 2, 34, 18, 18, 'transparent', 1.2, $secondary, 'ellipse');
+        } elseif ($composition['style'] === 'blueprint') {
+            for ($line = 1; $line <= 7; $line++) {
+                $x = $line * 12;
+                $addShape('preset-'.$definition['slug'].'-grid-v-'.$line, 'Línea de retícula', $x, 14, .35, $pageHeight - 62, '#DDE7E3');
+            }
+            for ($line = 1; $line <= 4; $line++) {
+                $y = 18 + $line * 12;
+                $addShape('preset-'.$definition['slug'].'-grid-h-'.$line, 'Línea de retícula', 12, $y, $pageWidth - 24, .35, '#DDE7E3');
+            }
+        } elseif ($composition['style'] === 'circuit') {
+            foreach ([0, 1, 2, 3] as $node) {
+                $y = 55 + $node * 25;
+                $addShape('preset-'.$definition['slug'].'-circuit-line-'.$node, 'Pista de circuito', 8, $y, 25, .8, $secondary);
+                $addShape('preset-'.$definition['slug'].'-circuit-node-'.$node, 'Nodo de circuito', 30, $y - 2, 4, 4, $composition['background'], .9, $secondary, 'ellipse');
+            }
+        } elseif ($composition['style'] === 'research') {
+            $addShape('preset-'.$definition['slug'].'-editorial-rule', 'Divisor editorial', 18, 48, $pageWidth - 36, .8, $secondary);
+            $addShape('preset-'.$definition['slug'].'-editorial-accent', 'Acento editorial', 18, 52, 34, 2, $primary);
+        } elseif ($composition['style'] === 'geometric') {
+            $addShape('preset-'.$definition['slug'].'-circle-left', 'Círculo decorativo', 14, 17, 15, 15, 'transparent', 1.2, $secondary, 'ellipse');
+            $addShape('preset-'.$definition['slug'].'-circle-right', 'Círculo decorativo', $pageWidth - 29, 18, 11, 11, $secondary, 0, '#ffffff', 'ellipse');
+        } elseif ($composition['style'] === 'speaker') {
+            $addShape('preset-'.$definition['slug'].'-speaker-rule', 'Filete editorial', 20, 45, 3, 34, $secondary);
+        }
+
+        $logoY = 8.0;
+        foreach ([['umsa', 'Escudo de la Universidad', 'assets/institutional/logo_umsa.svg', 14], ['faculty', 'Escudo de la Facultad de Tecnología', 'assets/institutional/logo_ft_umsa.svg', $pageWidth - 33]] as [$key, $name, $path, $x]) {
+            $elements[] = [
+                'id' => 'preset-'.$definition['slug'].'-logo-'.$key, 'type' => 'logo', 'name' => $name, 'asset_path' => $path,
+                ...$position((float) $x, (float) $logoY, 19, 22), 'z_index' => 15, 'opacity' => 1,
+                'is_visible' => true, 'is_locked' => false, 'is_mandatory' => true,
+                'styles' => ['object_fit' => 'contain'],
+            ];
+        }
+
+        $photo = $composition['photo'];
+        $textX = $composition['style'] === 'circuit' ? 40.0 : 18.0;
+        $textWidth = $photo ? $pageWidth - $textX - 58 : $pageWidth - $textX - 18;
+        $photoWidth = 40.0;
+        $photoHeight = 50.0;
+        $photoX = $pageWidth - $photoWidth - 18;
+        $headingY = $orientation === 'portrait' ? 34.0 : 31.0;
+        $awardY = $orientation === 'portrait' ? 62.0 : 58.0;
+        $recipientY = $orientation === 'portrait' ? 88.0 : 82.0;
+        $photoY = 40.0;
+        $bodyY = $photo ? ($orientation === 'portrait' ? 169.0 : 130.0) : ($orientation === 'portrait' ? 143.0 : 110.0);
+        $bannerStyle = in_array($composition['style'], ['gradient', 'conference', 'geometric'], true);
+        $headerX = $photo ? 18.0 : 30.0;
+        $headerWidth = $photo ? $photoX - $headerX : $pageWidth - 2 * $headerX;
+        $headerCenter = $headerX + $headerWidth / 2;
+        $addText('preset-'.$definition['slug'].'-institution', 'Universidad', 'UNIVERSIDAD MAYOR DE SAN ANDRÉS', $headerX, $headingY, $headerWidth, 7, 12, $bannerStyle ? '#ffffff' : $primary, 'bold');
+        $addText('preset-'.$definition['slug'].'-faculty', 'Facultad', 'FACULTAD DE TECNOLOGÍA · VICEDECANATO', $headerX, $headingY + 7, $headerWidth, 5, 9, $bannerStyle ? '#ffffff' : $secondary, 'bold');
+        $addShape('preset-'.$definition['slug'].'-header-rule', 'Línea de encabezado', $headerCenter - $pageWidth * .11, $headingY + 14, $pageWidth * .22, .8, $secondary);
+        $addText('preset-'.$definition['slug'].'-certificate-type', 'Tipo de certificado', '{{certificado.tipo}}', $textX, $awardY, $textWidth, 11, $orientation === 'portrait' ? 21 : 23, $primary, 'bold');
+        $addText('preset-'.$definition['slug'].'-award-intro', 'Texto de otorgamiento', $definition['configuration']['award_intro'] ?? 'Se otorga a:', $textX, $awardY + 11, $textWidth, 5, 10, '#475569');
+        $addText('preset-'.$definition['slug'].'-beneficiary', 'Nombre del beneficiario', '{{beneficiario.nombre}}', $textX, $recipientY, $textWidth, 10, $orientation === 'portrait' ? 19 : 22, $primary, 'bold');
+        $addText('preset-'.$definition['slug'].'-document', 'Documento del beneficiario', '{{beneficiario.documento}}', $textX, $recipientY + 10, $textWidth, 4, 8.5, '#64748b');
+        $addText('preset-'.$definition['slug'].'-activity', 'Descripción de la actividad', $definition['configuration']['body_text'] ?? 'Por su participación en {{actividad.nombre}}.', $textX, $bodyY, $textWidth, $photo ? 24 : 28, 11, '#334155');
+        $addText('preset-'.$definition['slug'].'-date', 'Fecha y lugar de emisión', 'La Paz · {{certificado.lugar_fecha_emision}}', 24, $pageHeight - 59, $pageWidth - 48, 5, 9, '#475569');
+
+        if ($photo) {
+            $addShape('preset-'.$definition['slug'].'-photo-frame', 'Marco vacío para fotografía impresa', $photoX, $photoY, $photoWidth, $photoHeight, '#ffffff', 1.2, $secondary);
+            $addText('preset-'.$definition['slug'].'-photo-label', 'Rótulo de fotografía', 'FOTOGRAFÍA', $photoX, $photoY + $photoHeight + 1, $photoWidth, 4, 7, $secondary, 'bold');
+        }
+
+        $signatureCount = $composition['signatures'];
+        $signatureWidth = match ($signatureCount) {
+            1 => 70.0, 2 => 58.0, default => 48.0
+        };
+        $signatureGap = $signatureCount === 1 ? 0.0 : ($signatureCount === 2 ? 8.0 : 7.0);
+        $signatureTotal = $signatureCount * $signatureWidth + ($signatureCount - 1) * $signatureGap;
+        $signatureX = ($pageWidth - $signatureTotal) / 2;
+        $signatureY = $pageHeight - 37;
+        for ($signature = 0; $signature < $signatureCount; $signature++) {
+            $x = $signatureX + $signature * ($signatureWidth + $signatureGap);
+            $elements[] = [
+                'id' => 'preset-'.$definition['slug'].'-signature-'.$signature,
+                'type' => 'signature_block', 'name' => 'Espacio para firma '.($signature + 1), 'manual_signature' => true,
+                'content' => '', 'subtitle' => '', 'institution' => '',
+                ...$position($x, $signatureY, $signatureWidth, 22), 'z_index' => 30, 'opacity' => 1,
+                'is_visible' => true, 'is_locked' => false,
+                'styles' => ['signature_line_width' => 88, 'signature_line_color' => $primary, 'signature_line_thickness' => .7, 'signature_name_size' => 9, 'signature_title_size' => 7.5],
+            ];
+        }
+
+        $qrSize = 18.0;
+        $elements[] = [
+            'id' => 'preset-'.$definition['slug'].'-qr', 'type' => 'qr', 'name' => 'Código QR dinámico',
+            ...$position($pageWidth - $qrSize - 8, $pageHeight - $qrSize - 8, $qrSize, $qrSize),
+            'z_index' => 35, 'opacity' => 1, 'is_visible' => true, 'is_locked' => false, 'show_code' => false,
+        ];
+
+        return [
+            'layout_version' => 2, 'layout_profile' => 'predefined', 'preset_revision' => 3, 'theme' => $composition['style'],
+            'primary_color' => $primary, 'secondary_color' => $secondary, 'accent_color' => $secondary,
+            'text_color' => '#273746', 'font_family' => $composition['style'] === 'speaker' ? 'DejaVu Sans' : 'DejaVu Serif',
+            'border_style' => 'none', 'show_stamp' => false, 'show_qr' => true, 'signatures' => [], 'elements' => $elements,
+            'page' => [...$page, 'background_color' => $composition['background'], 'background_asset_id' => null, 'border_style' => 'none', 'content_margin_mm' => 12],
+        ];
+    }
+
+    public function normalizeSchema(array $schema, string $orientation = 'landscape', ?string $paperFormat = null): array
     {
         // Si ya cuenta con el árbol de elementos configurables, validar y asegurar propiedades de página
         if (isset($schema['elements']) && is_array($schema['elements'])) {
@@ -824,13 +1083,14 @@ class TemplateEngineService
                 if (empty($el['asset_url']) && ! empty($el['asset_path'])) {
                     $el['asset_url'] = asset($el['asset_path']);
                 }
+                if (in_array($el['type'] ?? '', self::TEXT_ELEMENT_TYPES, true)
+                    && str_contains((string) ($el['content'] ?? ''), '{{actividad.horas}}')) {
+                    $el['include_academic_hours'] ??= true;
+                }
             }
             unset($el);
 
             $schema['page'] = array_merge([
-                'orientation' => $orientation,
-                'width_mm' => ($orientation === 'portrait') ? 210 : 297,
-                'height_mm' => ($orientation === 'portrait') ? 297 : 210,
                 'background_color' => $schema['page']['background_color'] ?? '#ffffff',
                 'background_asset_id' => $schema['page']['background_asset_id'] ?? null,
                 'border_style' => $schema['border_style'] ?? ($schema['page']['border_style'] ?? 'ornamental-double'),
@@ -838,21 +1098,23 @@ class TemplateEngineService
                 'border_secondary_color' => $schema['secondary_color'] ?? ($schema['page']['border_secondary_color'] ?? '#d4af37'),
                 'border_width_px' => $schema['page']['border_width_px'] ?? 3,
                 'border_inset_mm' => $schema['page']['border_inset_mm'] ?? 8,
+                'content_margin_mm' => $schema['page']['content_margin_mm'] ?? 12,
             ], $schema['page'] ?? []);
+            $schema['page'] = $this->paperSizeService->normalizePage($schema['page'], $orientation, $paperFormat);
 
             return $schema;
         }
 
         // Si es un esquema plano legado, convertirlo automáticamente a elementos configurables
-        $converted = $this->convertFlatSchemaToElements($schema, $orientation);
+        $converted = $this->convertFlatSchemaToElements($schema, $orientation, $paperFormat);
 
-        return $this->normalizeSchema($converted, $orientation);
+        return $this->normalizeSchema($converted, $orientation, $paperFormat);
     }
 
     /**
      * Transforma un esquema plano tradicional en una colección de elementos independientes con coordenadas %.
      */
-    public function convertFlatSchemaToElements(array $flat, string $orientation = 'landscape'): array
+    public function convertFlatSchemaToElements(array $flat, string $orientation = 'landscape', ?string $paperFormat = null): array
     {
         $primaryColor = $flat['primary_color'] ?? '#024966';
         $secondaryColor = $flat['secondary_color'] ?? '#d4af37';
@@ -861,9 +1123,10 @@ class TemplateEngineService
         $fontFamily = $flat['font_family'] ?? 'DejaVu Serif';
         $borderStyle = $flat['border_style'] ?? 'ornamental-double';
 
-        $isPortrait = ($orientation === 'portrait');
-        $widthMm = $isPortrait ? 210 : 297;
-        $heightMm = $isPortrait ? 297 : 210;
+        $page = $this->paperSizeService->resolve($paperFormat ?? ($flat['page']['paper_format'] ?? null), $orientation);
+        $widthMm = $page['width_mm'];
+        $heightMm = $page['height_mm'];
+        $isPortrait = $orientation === 'portrait';
 
         $hasSecondSig = count($flat['signatures'] ?? []) >= 2;
         $elements = [];
@@ -1706,9 +1969,7 @@ class TemplateEngineService
 
         return array_merge($flat, [
             'page' => [
-                'orientation' => $orientation,
-                'width_mm' => $widthMm,
-                'height_mm' => $heightMm,
+                ...$page,
                 'background_color' => '#ffffff',
                 'background_asset_id' => null,
                 'border_style' => $borderStyle,
@@ -1716,6 +1977,7 @@ class TemplateEngineService
                 'border_secondary_color' => $secondaryColor,
                 'border_width_px' => 3,
                 'border_inset_mm' => 8,
+                'content_margin_mm' => 12,
             ],
             'elements' => $elements,
         ]);
@@ -1724,12 +1986,12 @@ class TemplateEngineService
     /**
      * Genera un esquema base en blanco para la creación de plantillas desde cero.
      */
-    public function createBlankSchema(string $orientation = 'landscape'): array
+    public function createBlankSchema(string $orientation = 'landscape', ?string $paperFormat = null): array
     {
-        $widthMm = ($orientation === 'portrait') ? 210 : 297;
-        $heightMm = ($orientation === 'portrait') ? 297 : 210;
+        $page = $this->paperSizeService->resolve($paperFormat, $orientation);
 
         return [
+            'layout_profile' => 'blank',
             'primary_color' => '#024966',
             'secondary_color' => '#d4af37',
             'accent_color' => '#b45309',
@@ -1737,9 +1999,7 @@ class TemplateEngineService
             'font_family' => 'Helvetica',
             'border_style' => 'ornamental-double',
             'page' => [
-                'orientation' => $orientation,
-                'width_mm' => $widthMm,
-                'height_mm' => $heightMm,
+                ...$page,
                 'background_color' => '#ffffff',
                 'background_asset_id' => null,
                 'border_style' => 'ornamental-double',
@@ -1747,6 +2007,7 @@ class TemplateEngineService
                 'border_secondary_color' => '#d4af37',
                 'border_width_px' => 3,
                 'border_inset_mm' => 8,
+                'content_margin_mm' => 12,
             ],
             'elements' => [],
         ];

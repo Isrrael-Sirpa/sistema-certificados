@@ -38,7 +38,12 @@ class ImproveCertificateLayouts extends Command
                 if ((int) ($template->configuration['layout_version'] ?? 1) >= CertificateLayoutService::VERSION) {
                     continue;
                 }
-                $schema = $layouts->improve($engine->normalizeSchema($template->configuration ?? [], $template->orientation), $template->orientation);
+                $paperFormat = $template->configuration['page']['paper_format'] ?? 'a4';
+                $schema = $layouts->improve(
+                    $engine->normalizeSchema($template->configuration ?? [], $template->orientation, $paperFormat),
+                    $template->orientation,
+                    $paperFormat,
+                );
                 $oldVersion = $template->current_version;
                 $newVersion = max($oldVersion, (int) $template->versions()->max('version_number')) + 1;
                 $template->versions()->create([

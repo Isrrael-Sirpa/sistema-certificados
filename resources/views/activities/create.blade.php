@@ -16,12 +16,14 @@
     showScorePortal: {{ old('show_score_on_portal', '1') == '1' ? 'true' : 'false' }},
     selectedTemplateId: @js((string) old('certificate_template_id', '')),
     organizerUnitId: @js((string) $organizerUnit?->id),
-    templateSearch: '', templateOrientation: '',
-    templateData: @js($templates->keyBy('id')->map->only(['name', 'orientation', 'organizational_unit_id'])),
+    templateSearch: '', templateOrientation: '', templatePaperFormat: '',
+    templateData: @js($templates->keyBy('id')->map(fn ($template) => ['name' => $template->name, 'orientation' => $template->orientation, 'paper_format' => $template->configuration['page']['paper_format'] ?? 'a4', 'organizational_unit_id' => $template->organizational_unit_id])),
+    paperFormats: @js($paperFormats),
     templateVisible(id) {
         const item = this.templateData[id];
         return item && (!item.organizational_unit_id || String(item.organizational_unit_id) === String(this.organizerUnitId))
             && (!this.templateOrientation || item.orientation === this.templateOrientation)
+            && (!this.templatePaperFormat || item.paper_format === this.templatePaperFormat)
             && item.name.toLocaleLowerCase('es').includes(this.templateSearch.toLocaleLowerCase('es').trim());
     },
     get matchingTemplateCount() { return Object.keys(this.templateData).filter(id => this.templateVisible(id)).length; },
@@ -376,7 +378,8 @@
                         </label>
                         <div class="grid gap-3 sm:grid-cols-2">
                             <div><label for="template-search" class="ft-field-label">Buscar un diseño</label><input id="template-search" type="search" x-model.debounce.150ms="templateSearch" placeholder="Nombre de la plantilla…" class="ft-input"></div>
-                            <div><label for="template-orientation" class="ft-field-label">Formato del certificado</label><select id="template-orientation" x-model="templateOrientation" class="ft-input"><option value="">Todos los formatos</option><option value="landscape">A4 horizontal</option><option value="portrait">A4 vertical</option></select></div>
+                            <div><label for="template-paper-format" class="ft-field-label">Tamaño de papel</label><select id="template-paper-format" x-model="templatePaperFormat" class="ft-input"><option value="">Todos los tamaños</option>@foreach($paperFormats as $key => $paper)<option value="{{ $key }}">{{ $paper['name'] }}</option>@endforeach</select></div>
+                            <div><label for="template-orientation" class="ft-field-label">Orientación</label><select id="template-orientation" x-model="templateOrientation" class="ft-input"><option value="">Todas</option><option value="landscape">Horizontal</option><option value="portrait">Vertical</option></select></div>
                         </div>
                         <p class="text-xs text-muted" aria-live="polite"><span x-text="matchingTemplateCount">{{ $templates->count() }}</span> diseño(s) disponibles para esta unidad.</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 max-h-[580px] overflow-y-auto p-1">
@@ -385,7 +388,7 @@
                                     <input type="radio" name="certificate_template_id" value="{{ $tpl->id }}" x-model="selectedTemplateId" class="sr-only">
                                     <div class="ft-choice-preview">@include('templates.thumbnail', ['tpl' => $tpl])</div>
                                     <span class="flex items-start justify-between gap-2"><strong class="text-sm text-brand">{{ $tpl->name }}</strong><span class="text-brand" x-show="String(selectedTemplateId) === '{{ $tpl->id }}'" aria-hidden="true">✓</span></span>
-                                    <span class="block text-xs text-muted mt-2">A4 {{ $tpl->orientation === 'landscape' ? 'horizontal' : 'vertical' }} · v{{ $tpl->current_version }}.0</span>
+                                    <span class="block text-xs text-muted mt-2">{{ $paperFormats[$tpl->configuration['page']['paper_format'] ?? 'a4']['name'] ?? 'A4' }} {{ $tpl->orientation === 'landscape' ? 'horizontal' : 'vertical' }} · {{ $tpl->configuration['page']['width_mm'] ?? ($tpl->orientation === 'portrait' ? 210 : 297) }} × {{ $tpl->configuration['page']['height_mm'] ?? ($tpl->orientation === 'portrait' ? 297 : 210) }} mm · v{{ $tpl->current_version }}.0</span>
                                     <span class="block text-xs text-muted mt-1">{{ $tpl->organizationalUnit?->name ?? 'Institucional · Compartida' }}</span>
                                 </label>
                             @endforeach

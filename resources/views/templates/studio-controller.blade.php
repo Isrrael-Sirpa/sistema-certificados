@@ -20,6 +20,8 @@ function certificateStudio(config) {
     let pointerId = null;
     let gestureState = null;
     let gestureRedo = [];
+    let signatureGroupStart = null;
+    let signatureLayoutTimer = null;
     let idSequence = 0;
 
     return {
@@ -28,6 +30,24 @@ function certificateStudio(config) {
         name: config.name || '',
         category: config.category || 'institucional',
         orientation: config.orientation === 'portrait' ? 'portrait' : 'landscape',
+        paperFormat: config.paperFormat || config.initialSchema?.page?.paper_format || 'a4',
+        paperFormats: config.paperFormats || { a4: { name: 'A4', width_mm: 210, height_mm: 297 } },
+        dynamicVariables: [
+            { label: 'Beneficiario · nombre', token: '@{{beneficiario.nombre}}', group: 'Beneficiario' },
+            { label: 'Beneficiario · documento', token: '@{{beneficiario.documento}}', group: 'Beneficiario' },
+            { label: 'Actividad · nombre', token: '@{{actividad.nombre}}', group: 'Actividad' },
+            { label: 'Actividad · horas', token: '@{{actividad.horas}}', group: 'Actividad' },
+            { label: 'Actividad · fechas', token: '@{{actividad.fechas}}', group: 'Actividad' },
+            { label: 'Resolución', token: '@{{acreditacion.resolucion}}', group: 'Actividad' },
+            { label: 'Certificado · tipo', token: '@{{certificado.tipo}}', group: 'Certificado' },
+            { label: 'Certificado · código', token: '@{{certificado.codigo}}', group: 'Certificado' },
+            { label: 'Lugar y fecha', token: '@{{certificado.lugar_fecha_emision}}', group: 'Certificado' },
+            { label: 'Fecha de emisión larga', token: '@{{certificado.fecha_emision_larga}}', group: 'Certificado' },
+            { label: 'Puntaje', token: '@{{certificado.puntaje}}', group: 'Certificado' },
+            { label: 'Calificación', token: '@{{certificado.calificacion}}', group: 'Certificado' },
+            { label: 'Vigencia', token: '@{{certificado.vigencia}}', group: 'Certificado' },
+            { label: 'Fecha de vencimiento', token: '@{{certificado.fecha_vencimiento}}', group: 'Certificado' }
+        ],
         description: config.description || '',
         schema: clone(config.initialSchema || {}),
         elements: clone(config.initialElements || config.initialSchema?.elements || []),
@@ -127,11 +147,11 @@ function certificateStudio(config) {
             this.redoStack = [];
             this.isDirty = false;
             if (typeof this.$watch === 'function') {
-                for (const property of ['elements', 'schema', 'name', 'category', 'description', 'orientation']) {
+                for (const property of ['elements', 'schema', 'name', 'category', 'description', 'orientation', 'paperFormat']) {
                     this.$watch(property, () => {
                         if (destroyed) { return; }
                         this.markDirty();
-                        if (property === 'orientation' && this.autoFit) { this.nextRender(() => this.fitCanvas()); }
+                        if (['orientation', 'paperFormat'].includes(property) && this.autoFit) { this.nextRender(() => this.fitCanvas()); }
                     });
                 }
             }
@@ -184,8 +204,42 @@ function certificateStudio(config) {
         get selectedElement() { return this.elements.find(element => element.id === this.selectedId) || null; },
         get isDesktop() { return this.viewportWidth >= 1024; },
         get sortedLayers() { return [...this.elements].sort((a, b) => (b.z_index || 0) - (a.z_index || 0)); },
-        get canvasWidth() { return this.orientation === 'landscape' ? 820 : 580; },
-        get canvasHeight() { return this.orientation === 'landscape' ? 580 : 820; },
+        get selectedPaper() { return this.paperFormats[this.paperFormat] || this.paperFormats.a4; },
+        get paperFormatName() { return this.selectedPaper.name; },
+        get pageWidthMm() { return this.orientation === 'portrait' ? this.selectedPaper.width_mm : this.selectedPaper.height_mm; },
+        get pageHeightMm() { return this.orientation === 'portrait' ? this.selectedPaper.height_mm : this.selectedPaper.width_mm; },
+        get signatureElements() { return this.elements.filter(element => this.isSignatureType(element.type)); },
+        get signatureContainer() { return this.schema.page?.signature_container || null; },
+        get signatureContainerStyle() {
+            const container = this.signatureContainer;
+            if (!container) { return ''; }
+            return `left:${container.x_cm * 10 / this.pageWidthMm * 100}%;top:${container.y_cm * 10 / this.pageHeightMm * 100}%;width:${container.width_cm * 10 / this.pageWidthMm * 100}%;height:${container.height_cm * 10 / this.pageHeightMm * 100}%;`;
+        },
+        boxFromMm(widthMm, heightMm) { return { width: widthMm / this.pageWidthMm * 100, height: heightMm / this.pageHeightMm * 100 }; },
+        get referenceMarginMm() { return clamp(Number(this.schema.page?.content_margin_mm ?? 12), 2, Math.min(this.pageWidthMm, this.pageHeightMm) / 4); },
+        elementDimensionCm(element, axis) {
+            const pageDimensionMm = axis === 'width' ? this.pageWidthMm : this.pageHeightMm;
+            return round(Number(element?.[axis] || 0) * pageDimensionMm / 1000);
+        },
+        updateElementDimensionCm(element, axis, value) {
+            if (!element || !['width', 'height'].includes(axis)) { return; }
+            const centimeters = Number.parseFloat(value);
+            if (!Number.isFinite(centimeters)) { return; }
+            const pageDimensionMm = axis === 'width' ? this.pageWidthMm : this.pageHeightMm;
+            const position = Number(element[axis === 'width' ? 'x' : 'y']) || 0;
+            element[axis] = round(clamp(centimeters * 1000 / pageDimensionMm, 0.1 * 1000 / pageDimensionMm, 100 - position));
+            element._studioGeometryManual = true;
+            this.markDirty();
+        },
+        updateReferenceMarginMm(value) {
+            const margin = Number.parseFloat(value);
+            if (!Number.isFinite(margin)) { return; }
+            this.schema.page = this.schema.page || {};
+            this.schema.page.content_margin_mm = round(clamp(margin, 2, Math.min(this.pageWidthMm, this.pageHeightMm) / 4));
+            this.markDirty();
+        },
+        get canvasWidth() { return this.pageWidthMm * 820 / 297; },
+        get canvasHeight() { return this.pageHeightMm * 820 / 297; },
         get canvasWidthStyle() { return `${this.canvasWidth}px`; },
         get canvasHeightStyle() { return `${this.canvasHeight}px`; },
         get stageWidthStyle() { return `${round(this.canvasWidth * this.zoom / 100)}px`; },
@@ -258,7 +312,7 @@ function certificateStudio(config) {
         getDocumentState() {
             const schema = clone(this.schema);
             delete schema.elements;
-            return { name: this.name, category: this.category, description: this.description, orientation: this.orientation, schema, elements: clone(this.elements) };
+            return { name: this.name, category: this.category, description: this.description, orientation: this.orientation, paperFormat: this.paperFormat, schema, elements: clone(this.elements) };
         },
         serializeDocument() { return stable(this.getDocumentState()); },
         refreshDirtyState() { this.isDirty = this.serializeDocument() !== savedState; return this.isDirty; },
@@ -296,7 +350,7 @@ function certificateStudio(config) {
         },
         restoreState(snapshot) {
             const state = JSON.parse(snapshot);
-            for (const property of ['name', 'category', 'description', 'orientation', 'schema', 'elements']) { this[property] = state[property]; }
+            for (const property of ['name', 'category', 'description', 'orientation', 'paperFormat', 'schema', 'elements']) { this[property] = state[property]; }
             if (!this.selectedElement) { this.selectedId = null; }
             this.refreshDirtyState();
             if (this.autoFit) { this.nextRender(() => this.fitCanvas()); }
@@ -321,18 +375,15 @@ function certificateStudio(config) {
         },
 
         isTextType(type) { return ['header_title', 'header_subtitle', 'certificate_type', 'beneficiary_name', 'beneficiary_document', 'body_text', 'activity_dates', 'metadata_code', 'text'].includes(type); },
+        containsAcademicHours(element) { return this.isTextType(element?.type) && String(element?.content || '').includes('@{{actividad.horas}}'); },
         isImageType(type) { return ['logo', 'watermark', 'stamp', 'image', 'background'].includes(type); },
         isQrType(type) { return ['qr', 'qr_code'].includes(type); },
         qrSizeMm(element = this.selectedElement) {
             if (!element || !this.isQrType(element.type)) { return 0; }
-            const pageWidth = this.orientation === 'portrait' ? 210 : 297;
-            const pageHeight = this.orientation === 'portrait' ? 297 : 210;
-            return Math.round(Math.min(Number(element.width) * pageWidth / 100, Number(element.height) * pageHeight / 100 * .7) * 10) / 10;
+            return Math.round(Math.min(Number(element.width) * this.pageWidthMm / 100, Number(element.height) * this.pageHeightMm / 100 * .7) * 10) / 10;
         },
         qrDimensions(sizeMm) {
-            const pageWidth = this.orientation === 'portrait' ? 210 : 297;
-            const pageHeight = this.orientation === 'portrait' ? 297 : 210;
-            return { width: sizeMm / pageWidth * 100, height: sizeMm / .7 / pageHeight * 100 };
+            return { width: sizeMm / this.pageWidthMm * 100, height: sizeMm / .7 / this.pageHeightMm * 100 };
         },
         resizeQr(sizeMm) {
             const element = this.selectedElement;
@@ -345,6 +396,243 @@ function certificateStudio(config) {
             this.markDirty();
         },
         isSignatureType(type) { return ['signature', 'signature_block'].includes(type); },
+        signatureColumns(count = this.signatureElements.length) {
+            if (count <= 3) { return Math.max(1, count); }
+            if (count === 4) { return 2; }
+            return Math.ceil(Math.sqrt(count));
+        },
+        defaultSignatureContainer() {
+            const margin = this.referenceMarginMm / 10;
+            const signatureCount = this.signatureElements.length;
+            const widthRatio = signatureCount <= 1 ? 0.55 : (signatureCount === 2 || signatureCount === 4 ? 0.78 : 0.9);
+            const width = Math.max(4, Math.min(this.pageWidthMm / 10 - margin * 2, this.pageWidthMm / 10 * widthRatio));
+            const columns = this.signatureColumns();
+            const rows = Math.ceil(Math.max(1, this.signatureElements.length) / columns);
+            const height = Math.min(this.pageHeightMm / 10 - margin * 2, Math.max(2, rows * 3.5 + (rows - 1) * 0.5));
+            const lineWidths = this.signatureElements.map(element => Number(element.styles?.signature_line_width)).filter(Number.isFinite);
+            return {
+                x_cm: round((this.pageWidthMm / 10 - width) / 2),
+                y_cm: round(this.pageHeightMm / 10 - margin - height),
+                width_cm: round(width), height_cm: round(height), gap_cm: signatureCount === 1 ? 0 : (signatureCount === 3 ? 0.4 : 0.6),
+                line_width_percent: lineWidths.length ? round(lineWidths.reduce((sum, value) => sum + value, 0) / lineWidths.length) : 88,
+                position: 'center', content_alignment: 'center',
+            };
+        },
+        ensureSignatureContainer() {
+            this.schema.page = this.schema.page || {};
+            this.schema.page.signature_container = {
+                ...this.defaultSignatureContainer(),
+                ...(this.schema.page.signature_container || {}),
+            };
+            return this.schema.page.signature_container;
+        },
+        signatureTextLines(value, fontSize, widthMm) {
+            const charactersPerLine = Math.max(8, Math.floor(widthMm / Math.max(1.2, fontSize * 0.18)));
+            return String(value || '').split(/\r?\n/).reduce((count, line) => count + Math.max(1, Math.ceil(line.length / charactersPerLine)), 0);
+        },
+        signatureRequiredHeightMm(element, widthMm) {
+            const styles = element.styles || {};
+            const manual = this.isManualSignature(element);
+            const nameSize = Number(styles.signature_name_size || styles.font_size || 11.5);
+            const titleSize = Number(styles.signature_title_size || 9.5);
+            const name = manual ? (element.content || '') : (element.authority_name || element.content || element.name || '');
+            const title = manual ? (element.subtitle || '') : (element.authority_title || element.subtitle || element.position || '');
+            const nameHeight = this.signatureTextLines(name, nameSize, widthMm) * nameSize * 0.43;
+            const titleHeight = this.signatureTextLines(title, titleSize, widthMm) * titleSize * 0.43;
+            const imageHeight = manual ? 0 : Math.max(7, Number(element.height) * this.pageHeightMm / 100 * 0.36);
+            const institutionHeight = manual ? 0 : 3.5;
+            const labelHeight = nameHeight + titleHeight + institutionHeight + 5;
+            return manual ? labelHeight : Math.max(nameHeight / 0.25, (labelHeight + imageHeight) / 0.64);
+        },
+        fitSignatureBlock({ commit = true, preservePosition = false, recalculateDimensions = false } = {}) {
+            const signatures = this.signatureElements;
+            if (!signatures.length) { this.previewNotice = 'Agrega al menos una firma para ajustar el bloque.'; return; }
+            const apply = () => {
+                this.previewNotice = '';
+                const container = this.ensureSignatureContainer();
+                const marginCm = this.referenceMarginMm / 10;
+                const pageWidthCm = this.pageWidthMm / 10;
+                const pageHeightCm = this.pageHeightMm / 10;
+                const columns = this.signatureColumns(signatures.length);
+                const rows = Math.ceil(signatures.length / columns);
+                const maxWidth = Math.max(4, pageWidthCm - marginCm * 2);
+                const maxHeight = Math.max(4, pageHeightCm - marginCm * 2);
+                const autoDimensions = this.defaultSignatureContainer();
+                container.width_cm = clamp(recalculateDimensions ? autoDimensions.width_cm : (Number(container.width_cm) || autoDimensions.width_cm), 4, maxWidth);
+                container.height_cm = clamp(Number(container.height_cm) || autoDimensions.height_cm, 2, maxHeight);
+                container.gap_cm = clamp(recalculateDimensions ? autoDimensions.gap_cm : (Number(container.gap_cm) || 0), 0, Math.min(container.width_cm / Math.max(2, columns * 2), 3));
+
+                const widthMm = container.width_cm * 10;
+                const gapMm = container.gap_cm * 10;
+                const cellWidthMm = Math.max(5, (widthMm - gapMm * (columns - 1)) / columns);
+                const rowHeights = Array.from({ length: rows }, (_, row) => Math.max(...signatures.slice(row * columns, (row + 1) * columns).map(element => this.signatureRequiredHeightMm(element, cellWidthMm))));
+                const neededHeightMm = rowHeights.reduce((sum, height) => sum + height, 0) + gapMm * (rows - 1);
+                container.height_cm = clamp(recalculateDimensions ? neededHeightMm / 10 : Math.max(container.height_cm, neededHeightMm / 10), 2, maxHeight);
+                if (!preservePosition && container.position !== 'custom') {
+                    container.x_cm = container.position === 'left' ? marginCm : container.position === 'right' ? pageWidthCm - marginCm - container.width_cm : (pageWidthCm - container.width_cm) / 2;
+                    container.y_cm = pageHeightCm - marginCm - container.height_cm;
+                }
+                container.x_cm = clamp(Number(container.x_cm) || marginCm, marginCm, pageWidthCm - marginCm - container.width_cm);
+                container.y_cm = clamp(Number(container.y_cm) || marginCm, marginCm, pageHeightCm - marginCm - container.height_cm);
+                if (neededHeightMm > maxHeight * 10) { this.previewNotice = 'El contenido de las firmas supera el alto imprimible disponible; reduce el texto o el tamaño de letra.'; }
+                const availableHeightMm = container.height_cm * 10;
+                const verticalScale = Math.min(1, availableHeightMm / Math.max(1, neededHeightMm));
+                const verticalGapMm = rows > 1 ? gapMm * verticalScale : 0;
+                const slots = [];
+                let rowY = container.y_cm * 10;
+                for (let row = 0; row < rows; row++) {
+                    const rowHeight = rowHeights[row] * verticalScale;
+                    for (let column = 0; column < columns; column++) {
+                        const index = row * columns + column;
+                        if (index >= signatures.length) { break; }
+                        const rowCount = Math.min(columns, signatures.length - row * columns);
+                        const rowWidth = rowCount * cellWidthMm + Math.max(0, rowCount - 1) * gapMm;
+                        const rowOffset = container.content_alignment === 'center' ? (widthMm - rowWidth) / 2 : container.content_alignment === 'end' ? widthMm - rowWidth : 0;
+                        const slotX = container.x_cm * 10 + rowOffset + column * (cellWidthMm + gapMm);
+                        slots.push({ x: slotX, y: rowY, width: cellWidthMm, height: rowHeight });
+                    }
+                    rowY += rowHeight + verticalGapMm;
+                }
+
+                const locked = signatures.filter(element => element.is_locked);
+                const assigned = new Set();
+                locked.forEach(element => {
+                    const centerX = (Number(element.x) + Number(element.width) / 2) * this.pageWidthMm / 100;
+                    const centerY = (Number(element.y) + Number(element.height) / 2) * this.pageHeightMm / 100;
+                    const nearest = slots.map((slot, index) => ({ index, distance: (slot.x + slot.width / 2 - centerX) ** 2 + (slot.y + slot.height / 2 - centerY) ** 2 })).sort((a, b) => a.distance - b.distance).find(slot => !assigned.has(slot.index));
+                    if (nearest) { assigned.add(nearest.index); }
+                });
+                const availableSlots = slots.map((slot, index) => ({ slot, index })).filter(item => !assigned.has(item.index));
+                signatures.filter(element => !element.is_locked).forEach((element, index) => {
+                    const slot = availableSlots[index]?.slot;
+                    if (!slot) { return; }
+                    element.x = round(slot.x / this.pageWidthMm * 100);
+                    element.y = round(slot.y / this.pageHeightMm * 100);
+                    element.width = round(slot.width / this.pageWidthMm * 100);
+                    element.height = round(slot.height / this.pageHeightMm * 100);
+                });
+                if (locked.length) { this.previewNotice = 'Las firmas bloqueadas conservaron su posición; se ajustaron las demás.'; }
+            };
+            if (commit) { this.commitChange(apply); } else { apply(); this.markDirty(); }
+        },
+        scheduleSignatureBlockFit() {
+            clearTimeout(signatureLayoutTimer);
+            signatureLayoutTimer = setTimeout(() => this.fitSignatureBlock({ commit: false, preservePosition: true }), 180);
+        },
+        setSignatureLineWidth(value) {
+            const container = this.ensureSignatureContainer();
+            const lineWidth = clamp(Number.parseFloat(value), 20, 100);
+            container.line_width_percent = lineWidth;
+            this.signatureElements.forEach(element => {
+                element.styles = element.styles || {};
+                element.styles.signature_line_width = lineWidth;
+            });
+            this.markDirty();
+        },
+        setSignatureContainerOption(key, value) {
+            const container = this.ensureSignatureContainer();
+            if (['position', 'content_alignment'].includes(key)) { container[key] = value; }
+            else { container[key] = Number.parseFloat(value); }
+            this.fitSignatureBlock({ commit: false, preservePosition: !(key === 'position' || (key === 'width_cm' && container.position !== 'custom')) });
+        },
+        beginSignatureContainerDrag(event) {
+            if (event.isPrimary === false || event.button !== 0 || this.isDragging || this.isResizing) { return; }
+            const container = this.ensureSignatureContainer();
+            const movableSignatures = this.signatureElements.filter(element => !element.is_locked);
+            if (!movableSignatures.length) { this.previewNotice = 'Las firmas están bloqueadas y no se pueden mover en conjunto.'; return; }
+            this.flushHistory();
+            gestureState = this.serializeDocument();
+            gestureRedo = [...this.redoStack];
+            signatureGroupStart = movableSignatures.map(element => ({ id: element.id, x: element.x, y: element.y }));
+            this.dragStartX = event.clientX;
+            this.dragStartY = event.clientY;
+            this.initialElementX = container.x_cm;
+            this.initialElementY = container.y_cm;
+            this.isDragging = true;
+            this.activeElementId = '__signature_group__';
+            pointerId = event.pointerId ?? null;
+            pointerTarget = event.currentTarget || event.target;
+            if (pointerId !== null && pointerTarget?.setPointerCapture) { pointerTarget.setPointerCapture(pointerId); }
+            event.preventDefault();
+        },
+        isManualSignature(element) { return element?.type === 'signature_block' && element.manual_signature === true; },
+        tokenSegments(value) {
+            const segments = [];
+            const expression = /\{\{[^{}]+\}\}/g;
+            const text = String(value || '');
+            let lastIndex = 0;
+            let match;
+            while ((match = expression.exec(text)) !== null) {
+                if (match.index > lastIndex) { segments.push({ type: 'text', value: text.slice(lastIndex, match.index) }); }
+                segments.push({ type: 'variable', value: match[0] });
+                lastIndex = expression.lastIndex;
+            }
+            if (lastIndex < text.length) { segments.push({ type: 'text', value: text.slice(lastIndex) }); }
+            return segments;
+        },
+        renderTokenEditor() {
+            const editor = this.$refs?.tokenEditor;
+            const element = this.selectedElement;
+            if (!editor || !element || !this.isTextType(element.type)) { return; }
+            if (this.serializeTokenEditor(editor) === String(element.content || '')) { return; }
+            editor.replaceChildren();
+            for (const segment of this.tokenSegments(element.content)) {
+                if (segment.type === 'text') { editor.append(document.createTextNode(segment.value)); continue; }
+                const token = document.createElement('span');
+                token.dataset.templateToken = segment.value;
+                token.contentEditable = 'false';
+                token.className = 'mx-0.5 inline-flex rounded-md border border-violet-200 bg-violet-100 px-1.5 py-0.5 align-baseline font-mono text-[0.9em] font-semibold text-violet-800';
+                token.textContent = segment.value;
+                editor.append(token);
+            }
+        },
+        serializeTokenEditor(editor) {
+            const serializeNode = node => {
+                if (node.nodeType === 3) { return node.nodeValue || ''; }
+                if (node.nodeType !== 1) { return ''; }
+                if (node.dataset?.templateToken) { return node.dataset.templateToken; }
+                if (node.tagName === 'BR') { return '\n'; }
+                const content = Array.from(node.childNodes).map(serializeNode).join('');
+                return ['DIV', 'P'].includes(node.tagName) ? content + '\n' : content;
+            };
+            const children = Array.from(editor?.childNodes || []);
+            const content = children.map(serializeNode).join('');
+            return ['DIV', 'P'].includes(children.at(-1)?.tagName) && content.endsWith('\n') ? content.slice(0, -1) : content;
+        },
+        syncTokenEditor() {
+            const element = this.selectedElement;
+            const editor = this.$refs?.tokenEditor;
+            if (!element || !editor || element.is_locked) { return; }
+            element.content = this.serializeTokenEditor(editor);
+            this.markDirty();
+        },
+        protectTemplateTokens(event) {
+            if (!event.inputType) { return; }
+            const editor = this.$refs?.tokenEditor;
+            const selection = window.getSelection?.();
+            if (!editor || !selection?.rangeCount) { return; }
+            const range = selection.getRangeAt(0);
+            const tokens = editor.querySelectorAll('[data-template-token]');
+            if (!range.collapsed) {
+                if (Array.from(tokens).some(token => range.intersectsNode(token)) && /^(delete|insert|replace)/i.test(event.inputType)) { event.preventDefault(); }
+                return;
+            }
+            if (!event.inputType.startsWith('delete')) { return; }
+            for (const token of tokens) {
+                const tokenRange = document.createRange();
+                tokenRange.selectNode(token);
+                const boundary = event.inputType.toLowerCase().includes('backward')
+                    ? [tokenRange.endContainer, tokenRange.endOffset]
+                    : [tokenRange.startContainer, tokenRange.startOffset];
+                const point = document.createRange();
+                point.setStart(range.startContainer, range.startOffset);
+                point.collapse(true);
+                const edge = document.createRange();
+                edge.setStart(boundary[0], boundary[1]);
+                edge.collapse(true);
+                if (point.compareBoundaryPoints(Range.START_TO_START, edge) === 0) { event.preventDefault(); return; }
+            }
+        },
         isLineType(type) { return ['divider', 'decorative_line', 'line'].includes(type); },
         isShapeType(type) { return ['shape', 'band', 'rectangle', 'ellipse'].includes(type); },
         fittedFontSize(element) {
@@ -380,14 +668,27 @@ function certificateStudio(config) {
             return ({ header_title: '🏛️', header_subtitle: '🏢', certificate_type: '📜', beneficiary_name: '👤', beneficiary_document: '🪪', body_text: '📝', activity_dates: '📅', metadata_code: '🔢', text: '🔤', logo: '🛡️', signature: '✍️', signature_block: '✍️', stamp: '⭕', watermark: '💧', qr: '🏁', qr_code: '🏁', divider: '➖', decorative_line: '➖' })[type] || '📦';
         },
         resolveAssetUrl(element) {
-            const asset = element.asset_id ? this.allAssets.find(item => String(item.id) === String(element.asset_id)) : null;
-            if (asset?.url) { return asset.url; }
-            if (element.asset_url) { return element.asset_url; }
+            const asset = this.allAssets.find(item => (element.asset_id && String(item.id) === String(element.asset_id))
+                || (element.asset_path && item.file_path === element.asset_path));
+            if (asset?.url) { return this.localAssetUrl(asset.url); }
+            if (element.asset_url) { return this.localAssetUrl(element.asset_url); }
             if (element.asset_base64) { return element.asset_base64; }
             if (element.asset_path) {
-                return /^(https?:|data:)/i.test(element.asset_path) ? element.asset_path : '/' + element.asset_path.replace(/^\/+/, '');
+                return this.localAssetUrl(element.asset_path);
             }
             return '';
+        },
+        localAssetUrl(value) {
+            if (/^data:/i.test(value)) { return value; }
+            try {
+                if (value.startsWith('/') && !value.startsWith('//')) { return value; }
+                const source = /^(?:assets|storage)\//i.test(value) ? `/${value}` : value;
+                const currentOrigin = window.location?.origin || 'http://localhost';
+                const url = new URL(source, window.location?.href || `${currentOrigin}/`);
+                return url.origin === currentOrigin ? url.href : `${url.pathname}${url.search}${url.hash}`;
+            } catch (error) {
+                return '';
+            }
         },
 
         interpolateText(text) {
@@ -462,8 +763,8 @@ function certificateStudio(config) {
         setZoom(value) { this.autoFit = false; this.zoom = clamp(value, 20, 200); },
 
         boundElement(element) {
-            element.width = round(clamp(element.width, 1, 100));
-            element.height = round(clamp(element.height, 1, 100));
+            element.width = round(clamp(element.width, 0.1, 100));
+            element.height = round(clamp(element.height, 0.1, 100));
             element.x = round(clamp(element.x, 0, 100 - element.width));
             element.y = round(clamp(element.y, 0, 100 - element.height));
         },
@@ -496,6 +797,29 @@ function certificateStudio(config) {
         handlePointerMove(event) {
             if ((!this.isDragging && !this.isResizing) || (pointerId !== null && event.pointerId !== pointerId)) { return; }
             const sheet = document.getElementById('certificateCanvasSheet');
+            if (this.activeElementId === '__signature_group__' && signatureGroupStart) {
+                const container = this.ensureSignatureContainer();
+                const rect = sheet?.getBoundingClientRect();
+                if (!rect?.width || !rect?.height) { return; }
+                const requestedDeltaXcm = (event.clientX - this.dragStartX) / rect.width * this.pageWidthMm / 10;
+                const requestedDeltaYcm = (event.clientY - this.dragStartY) / rect.height * this.pageHeightMm / 10;
+                const marginCm = this.referenceMarginMm / 10;
+                container.x_cm = round(clamp(this.initialElementX + requestedDeltaXcm, marginCm, this.pageWidthMm / 10 - marginCm - container.width_cm));
+                container.y_cm = round(clamp(this.initialElementY + requestedDeltaYcm, marginCm, this.pageHeightMm / 10 - marginCm - container.height_cm));
+                const deltaXcm = container.x_cm - this.initialElementX;
+                const deltaYcm = container.y_cm - this.initialElementY;
+                container.position = 'custom';
+                signatureGroupStart.forEach(start => {
+                    const element = this.elements.find(item => item.id === start.id);
+                    if (!element) { return; }
+                    element.x = round(clamp(start.x + deltaXcm / (this.pageWidthMm / 10) * 100, 0, 100 - element.width));
+                    element.y = round(clamp(start.y + deltaYcm / (this.pageHeightMm / 10) * 100, 0, 100 - element.height));
+                    element._studioGeometryManual = true;
+                });
+                this.markDirty();
+                event.preventDefault?.();
+                return;
+            }
             const element = this.elements.find(item => item.id === this.activeElementId);
             if (!sheet || !element || element.is_locked) { return; }
             const rect = sheet.getBoundingClientRect();
@@ -514,6 +838,7 @@ function certificateStudio(config) {
                 element.height = clamp(this.initialElementH + dy, 1, 100 - element.y);
             }
             this.boundElement(element);
+            element._studioGeometryManual = true;
             this.markDirty();
             event.preventDefault?.();
         },
@@ -530,6 +855,7 @@ function certificateStudio(config) {
             this.isDragging = false;
             this.isResizing = false;
             this.activeElementId = null;
+            signatureGroupStart = null;
             this.showSnapX = false;
             this.showSnapY = false;
             gestureState = null;
@@ -544,6 +870,7 @@ function certificateStudio(config) {
             this.isDragging = false;
             this.isResizing = false;
             this.activeElementId = null;
+            signatureGroupStart = null;
             this.showSnapX = false;
             this.showSnapY = false;
             gestureState = null;
@@ -592,8 +919,18 @@ function certificateStudio(config) {
             return { id: `el_${Date.now()}_${++idSequence}`, type, name: type, x: 10, y: 40, width: 80, height: 8, z_index: 20, opacity: 1, rotation: 0, is_visible: true, is_locked: false, is_mandatory: false, styles: {}, ...properties };
         },
         insertElement(element) {
-            this.commitChange(() => { this.elements.push(element); this.selectedId = element.id; });
+            this.commitChange(() => {
+                element._studioAdded = true;
+                this.elements.push(element);
+                this.selectedId = element.id;
+                if (this.isSignatureType(element.type)) { this.fitSignatureBlock({ commit: false, recalculateDimensions: true }); }
+            });
             this.activePanel = 'canvas';
+        },
+        markElementGeometryManual(element) {
+            if (!element) { return; }
+            element._studioGeometryManual = true;
+            this.markDirty();
         },
         addTextElement(type, defaultContent, fontSize = 12, isBold = false, fontStyle = 'normal') {
             this.insertElement(this.createElement(type, { name: defaultContent.slice(0, 20).toUpperCase(), content: defaultContent, styles: { font_size: fontSize, font_weight: isBold ? 'bold' : 'normal', font_style: fontStyle, text_align: 'center', text_color: this.schema.text_color || '#1e293b' } }));
@@ -640,8 +977,7 @@ function certificateStudio(config) {
             this.openInspector();
         },
         addSignatureBlock() {
-            const asset = this.allAssets.find(item => (item.category || item.type) === 'signature');
-            this.insertElement(this.createElement('signature', { name: 'BLOQUE DE FIRMA OFICIAL', x: 35, y: 74, width: 30, height: 16, z_index: 22, asset_id: asset?.id || null, asset_url: asset?.url || '', content: 'Ing. Aniceto Velarde Forest', subtitle: 'Vicedecano de Facultad' }));
+            this.insertElement(this.createElement('signature_block', { name: 'BLOQUE DE FIRMA MANUSCRITA', manual_signature: true, x: 35, y: 74, width: 30, height: 14, z_index: 22, content: 'Nombre de la autoridad', subtitle: 'Cargo de la autoridad', styles: { signature_line_width: 88, signature_line_color: this.schema.primary_color || '#024966', signature_line_thickness: 0.7, signature_name_size: 11.5, signature_title_size: 9.5 } }));
         },
         addDecorativeLine() { this.insertElement(this.createElement('divider', { name: 'LÍNEA ORNAMENTAL', x: 25, y: 35, width: 50, height: 2, z_index: 15, opacity: 0.8, styles: { height: 2 } })); },
         addShape(preset) {
@@ -653,7 +989,7 @@ function certificateStudio(config) {
             if (!settings) { return; }
             const [name, x, y, width, height, opacity] = settings;
             const element = this.createElement('shape', { name, shape: preset === 'ellipse' ? 'ellipse' : 'rectangle', x, y, width, height, opacity, z_index: 2, styles: { fill: this.schema.primary_color || '#110b51', border_color: this.schema.secondary_color || '#efb43c', border_width: 0, border_radius: 0 } });
-            this.commitChange(() => { this.schema.layout_version = 2; this.elements.push(element); this.selectedId = element.id; });
+            this.commitChange(() => { element._studioAdded = true; this.schema.layout_version = 2; this.elements.push(element); this.selectedId = element.id; });
             this.activePanel = 'canvas';
         },
         insertAssetToCanvas(asset) {
@@ -666,7 +1002,14 @@ function certificateStudio(config) {
         deleteElement(id) {
             const element = this.elements.find(item => item.id === id);
             if (!element || element.is_locked || element.is_mandatory) { return; }
-            this.commitChange(() => { this.elements = this.elements.filter(item => item.id !== id); if (this.selectedId === id) { this.selectedId = null; } });
+            this.commitChange(() => {
+                this.elements = this.elements.filter(item => item.id !== id);
+                if (this.selectedId === id) { this.selectedId = null; }
+                if (this.isSignatureType(element.type)) {
+                    if (this.signatureElements.length) { this.fitSignatureBlock({ commit: false, recalculateDimensions: true }); }
+                    else if (this.schema.page?.signature_container) { delete this.schema.page.signature_container; }
+                }
+            });
         },
         duplicateElement(id) {
             const original = this.elements.find(item => item.id === id);
@@ -687,7 +1030,7 @@ function certificateStudio(config) {
         alignElementCenter(axis) {
             const element = this.selectedElement;
             if (!element || element.is_locked) { return; }
-            this.commitChange(() => { if (axis === 'x') { element.x = (100 - element.width) / 2; } else { element.y = (100 - element.height) / 2; } this.boundElement(element); });
+            this.commitChange(() => { if (axis === 'x') { element.x = (100 - element.width) / 2; } else { element.y = (100 - element.height) / 2; } element._studioGeometryManual = true; this.boundElement(element); });
         },
         bringToFront(id) {
             const element = this.elements.find(item => item.id === id);
@@ -713,9 +1056,37 @@ function certificateStudio(config) {
         },
         insertVariable(variable) {
             const element = this.selectedElement;
-            if (!element || element.is_locked) { return; }
-            element.content = [element.content?.trim(), variable].filter(Boolean).join(' ');
-            this.markDirty();
+            const editor = this.$refs?.tokenEditor;
+            if (!element || element.is_locked || !this.isTextType(element.type)) { return; }
+            if (!editor) {
+                element.content = [element.content?.trim(), variable].filter(Boolean).join(' ');
+                this.markDirty();
+                return;
+            }
+            const selection = window.getSelection?.();
+            const range = selection?.rangeCount && editor.contains(selection.anchorNode) ? selection.getRangeAt(0) : document.createRange();
+            if (!selection?.rangeCount || !editor.contains(selection.anchorNode)) { range.selectNodeContents(editor); range.collapse(false); }
+            const previousText = range.startContainer.nodeType === 3 ? range.startContainer.nodeValue?.slice(0, range.startOffset) : '';
+            const followingText = range.endContainer.nodeType === 3 ? range.endContainer.nodeValue?.slice(range.endOffset) : '';
+            const leadingSpace = previousText && !/\s$/.test(previousText) ? ' ' : '';
+            const trailingSpace = !/^\s/.test(followingText) ? ' ' : '';
+            const token = document.createElement('span');
+            token.dataset.templateToken = variable;
+            token.contentEditable = 'false';
+            token.className = 'mx-0.5 inline-flex rounded-md border border-violet-200 bg-violet-100 px-1.5 py-0.5 align-baseline font-mono text-[0.9em] font-semibold text-violet-800';
+            token.textContent = variable;
+            range.deleteContents();
+            const fragment = document.createDocumentFragment();
+            if (leadingSpace) { fragment.append(document.createTextNode(leadingSpace)); }
+            fragment.append(token);
+            const spacer = trailingSpace ? document.createTextNode(trailingSpace) : null;
+            if (spacer) { fragment.append(spacer); }
+            range.insertNode(fragment);
+            range.setStartAfter(spacer || token);
+            range.collapse(true);
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+            this.syncTokenEditor();
         },
         toggleOrientation() {
             this.commitChange(() => { this.orientation = this.orientation === 'landscape' ? 'portrait' : 'landscape'; });
@@ -724,98 +1095,269 @@ function certificateStudio(config) {
 
         autoAdaptLayout(forceOrientation = null) {
             this.commitChange(() => {
-                this.orientation = forceOrientation === 'portrait' || forceOrientation === 'landscape' ? forceOrientation : this.orientation;
-                const portrait = this.orientation === 'portrait';
-                const presets = this.layoutPresets[this.orientation];
-                if (presets) {
-                    this.schema.layout_version = 2;
-                    const ids = { el_header_title: 'header', el_header_subtitle: 'faculty', el_header_department: 'department', el_header_preamble: 'preamble', el_preamble: 'preamble', el_resolution: 'resolution', el_award_title: 'award', el_award_intro: 'intro', el_beneficiary_intro: 'recipient_intro', el_beneficiary_name: 'beneficiary', el_beneficiary_doc: 'document', el_body_text: 'body', el_date_place: 'date', el_divider: 'divider', el_divider_signatures: 'signature_divider' };
-                    this.elements.forEach(element => {
-                        if (element.is_locked) { return; }
-                        const role = element.layout_role || element.data_field || ids[element.id];
-                        const layout = presets[role];
-                        if (layout) {
-                            [element.x, element.y, element.width, element.height] = layout;
-                            Object.assign(element.styles, { font_size: layout[4], min_font_size: layout[5], fit_text: true, line_height: role === 'body' ? 1.45 : 1.2 });
-                            if (role === 'beneficiary') { element.border_bottom = false; element.styles.border_bottom = false; }
-                        } else if (this.isQrType(element.type)) {
-                            Object.assign(element, portrait ? { x: 80, y: 82, width: 13, height: 12 } : { x: 83, y: 76, width: 11, height: 18 });
-                        } else if (element.type === 'stamp') {
-                            Object.assign(element, portrait ? { x: 64, y: 84, width: 12, height: 9 } : { x: 67, y: 80, width: 11, height: 15.6 });
-                        }
-                        this.boundElement(element);
-                    });
-                    const logos = this.elements.filter(element => element.type === 'logo' && !element.is_locked);
-                    logos.forEach((element, index) => Object.assign(element, { x: 6 + index * (88 - (portrait ? 14 : 10)) / Math.max(1, logos.length - 1), y: 5, width: portrait ? 14 : 10, height: portrait ? 11 : 16 }));
-                    const signatures = this.elements.filter(element => this.isSignatureType(element.type) && !element.is_locked);
-                    const columns = Math.min(3, signatures.length);
-                    const rows = Math.ceil(signatures.length / Math.max(1, columns));
-                    signatures.forEach((element, index) => {
-                        const width = (56 - 4 * (columns - 1)) / Math.max(1, columns);
-                        const height = Math.min(portrait ? 10.5 : 13, 18 / rows);
-                        Object.assign(element, { x: 8 + index % columns * (width + 4), y: (portrait ? 82.5 : 81) - (rows - 1) * height + Math.floor(index / columns) * height, width, height });
-                    });
+                this.previewNotice = '';
+                if (forceOrientation === 'portrait' || forceOrientation === 'landscape') { this.orientation = forceOrientation; }
+
+                const marginMm = this.referenceMarginMm;
+                const marginX = marginMm / this.pageWidthMm * 100;
+                const marginY = marginMm / this.pageHeightMm * 100;
+                const addedElements = this.elements.filter(element => element._studioAdded === true);
+                const movable = addedElements.filter(element => !element.is_locked && element._studioGeometryManual !== true);
+                const placeInMillimeters = (element, x, y) => {
+                    element.x = round(x / this.pageWidthMm * 100);
+                    element.y = round(y / this.pageHeightMm * 100);
+                };
+
+                if (!addedElements.length) { return; }
+                if (!movable.length && addedElements.every(element => element.is_locked)) {
+                    this.previewNotice = 'Todos los elementos están bloqueados; no se modificó la composición.';
                     return;
                 }
-                const layouts = {
-                    header_title: [15, 20, 70, 4, 13], header_subtitle: [15, 25, 70, 3.5, 11],
-                    certificate_type: [10, 30, 80, 6, 23], beneficiary_name: [10, 37.5, 80, 6, 22],
-                    beneficiary_document: [20, 44.5, 60, 3.5, 11], body_text: [12, 49, 76, 13, 11.5],
-                    activity_dates: [15, 64, 70, 3.5, 10], metadata_code: [20, 96, 60, 2, 8]
-                };
-                this.elements.forEach(element => {
-                    if (element.is_locked) { return; }
-                    const layout = layouts[element.type];
-                    if (layout) {
-                        [element.x, element.y, element.width, element.height] = layout;
-                        element.styles.font_size = layout[4];
-                    } else if (this.isQrType(element.type)) {
-                        Object.assign(element, { x: 80, y: 87, width: portrait ? 10 : 7, height: portrait ? 7 : 10 });
-                    } else if (element.type === 'stamp') {
-                        Object.assign(element, { x: 12, y: 87, width: portrait ? 12 : 8, height: portrait ? 8 : 11 });
-                    } else if (element.type === 'watermark') {
-                        Object.assign(element, { x: 25, y: 25, width: 50, height: 50, opacity: 0.07 });
-                    } else if (this.isLineType(element.type)) {
-                        Object.assign(element, { x: 20, y: 28, width: 60, height: 0.5 });
-                    }
-                    this.boundElement(element);
+                movable.forEach(element => {
+                    if (this.isSignatureType(element.type)) { return; }
+                    const fullBleed = element.type === 'background' || element.type === 'watermark' || (element.type === 'shape' && (Number(element.width) >= 90 || Number(element.height) >= 90 || Number(element.x) < 1 || Number(element.y) < 1));
+                    const elementMarginX = fullBleed ? 0 : marginX;
+                    const elementMarginY = fullBleed ? 0 : marginY;
+                    element.x = round(clamp(element.x, elementMarginX, 100 - elementMarginX - element.width));
+                    element.y = round(clamp(element.y, elementMarginY, 100 - elementMarginY - element.height));
                 });
-                this.arrangeAssetGroup(this.elements.filter(element => element.type === 'logo' && !element.is_locked), { x: 8, y: 4, width: 84, height: 14 }, false);
-                this.arrangeAssetGroup(this.elements.filter(element => this.isSignatureType(element.type) && !element.is_locked), { x: 8, y: 70, width: 84, height: 15 }, true);
+
+                const logos = movable.filter(element => element.type === 'logo');
+                const signatures = this.signatureElements;
+                const qrCodes = movable.filter(element => this.isQrType(element.type));
+                const photos = movable.filter(element => element.type === 'image' || element.type === 'photo' || /marco.*foto|marco.*phot|\bfoto\b|\bphotograph/i.test(element.name || ''));
+                const decorations = movable.filter(element => ['shape', 'divider', 'decorative_line', 'line', 'background', 'watermark'].includes(element.type));
+                const textElements = movable.filter(element => !logos.includes(element) && !signatures.includes(element) && !qrCodes.includes(element) && !photos.includes(element) && !decorations.includes(element) && this.isTextType(element.type));
+
+                const logoHeightMm = logos.reduce((height, element) => Math.max(height, element.height * this.pageHeightMm / 100), 0);
+                const logoTopMm = marginMm;
+                this.arrangeAssetGroup(logos, {
+                    x: marginX,
+                    y: marginY,
+                    width: 100 - 2 * marginX,
+                    height: Math.max(12, logoHeightMm / this.pageHeightMm * 100 / 0.82 + 1),
+                }, false);
+                const assetHeaderTopMm = logoTopMm + logoHeightMm + (logos.length ? 4 : 0);
+                const newSignatures = movable.filter(element => this.isSignatureType(element.type));
+                const qrWidth = qrCodes.reduce((width, element) => Math.max(width, Number(element.width) || 0), 0);
+                const signatureGap = qrWidth ? 3 / this.pageWidthMm * 100 : 0;
+                const signatureRegionWidth = Math.max(10, 100 - 2 * marginX - qrWidth - signatureGap);
+                const signatureRegionHeight = Math.min(24, 100 - marginY - 70);
+                this.arrangeAssetGroup(newSignatures, {
+                    x: marginX,
+                    y: 100 - marginY - signatureRegionHeight,
+                    width: signatureRegionWidth,
+                    height: signatureRegionHeight,
+                }, true);
+
+                let photoBottomMm = assetHeaderTopMm;
+                const photoColumnBottoms = [assetHeaderTopMm, assetHeaderTopMm];
+                photos.forEach((element, index) => {
+                    const widthMm = element.width * this.pageWidthMm / 100;
+                    const heightMm = element.height * this.pageHeightMm / 100;
+                    const rightColumn = index % 2 === 0;
+                    const column = rightColumn ? 0 : 1;
+                    const xMm = rightColumn ? this.pageWidthMm - marginMm - widthMm : marginMm;
+                    const yMm = photoColumnBottoms[column];
+                    placeInMillimeters(element, xMm, yMm);
+                    photoColumnBottoms[column] += heightMm + 4;
+                    photoBottomMm = Math.max(photoBottomMm, yMm + heightMm);
+                });
+
+                qrCodes.forEach((element, index) => {
+                    const widthMm = element.width * this.pageWidthMm / 100;
+                    const heightMm = element.height * this.pageHeightMm / 100;
+                    placeInMillimeters(element, this.pageWidthMm - marginMm - widthMm, this.pageHeightMm - marginMm - heightMm - index * (heightMm + 3));
+                });
+
+                const roleOrder = { certificate: 0, intro: 1, beneficiary: 2, document: 3, body: 4, date: 5, other: 6 };
+                const headers = textElements.filter(element => ['header', 'subtitle'].includes(this.getAutoFitRole(element)))
+                    .sort((first, second) => Number(this.getAutoFitRole(first) === 'subtitle') - Number(this.getAutoFitRole(second) === 'subtitle'));
+                const photoLabels = textElements.filter(element => /foto|fotograf|photograph/i.test(`${element.name || ''} ${element.content || ''}`));
+                const content = textElements.filter(element => !headers.includes(element) && !photoLabels.includes(element))
+                    .sort((first, second) => roleOrder[this.getAutoFitRole(first)] - roleOrder[this.getAutoFitRole(second)] || Number(first.y) - Number(second.y));
+                const photoWidthMm = photos.reduce((width, element) => Math.max(width, element.width * this.pageWidthMm / 100), 0);
+                const headerWidthMm = Math.max(10, this.pageWidthMm - marginMm * 2 - (photoWidthMm ? photoWidthMm + 5 : 0));
+                let headerY = assetHeaderTopMm;
+
+                headers.forEach(element => {
+                    const widthMm = Math.min(element.width * this.pageWidthMm / 100, headerWidthMm);
+                    const heightMm = element.height * this.pageHeightMm / 100;
+                    element.width = round(widthMm / this.pageWidthMm * 100);
+                    placeInMillimeters(element, marginMm + (headerWidthMm - widthMm) / 2, headerY);
+                    headerY += heightMm + 1.5;
+                });
+
+                photoLabels.forEach((element, index) => {
+                    const photo = photos[index];
+                    if (!photo) { return; }
+                    const widthMm = Math.min(element.width * this.pageWidthMm / 100, photo.width * this.pageWidthMm / 100);
+                    const heightMm = element.height * this.pageHeightMm / 100;
+                    const photoXmm = photo.x * this.pageWidthMm / 100;
+                    const photoYmm = photo.y * this.pageHeightMm / 100;
+                    const photoHeightMm = photo.height * this.pageHeightMm / 100;
+                    element.width = round(widthMm / this.pageWidthMm * 100);
+                    placeInMillimeters(element, photoXmm + (photo.width * this.pageWidthMm / 100 - widthMm) / 2, photoYmm + photoHeightMm + 1);
+                    photoBottomMm = Math.max(photoBottomMm, photoYmm + photoHeightMm + heightMm + 1);
+                });
+
+                const contentTopMm = Math.max(
+                    headerY + (headers.length ? 3 : 0),
+                    photoBottomMm + (photos.length ? 4 : 0),
+                    logoTopMm + logoHeightMm + (logos.length ? 8 : 3),
+                );
+                const footerTopMm = signatures.length
+                    ? Math.min(...signatures.map(element => element.y * this.pageHeightMm / 100)) - 5
+                    : (qrCodes.length ? this.pageHeightMm - marginMm - Math.max(...qrCodes.map(element => element.height * this.pageHeightMm / 100)) - 5 : this.pageHeightMm - marginMm);
+                const totalTextHeightMm = content.reduce((sum, element) => sum + element.height * this.pageHeightMm / 100, 0);
+                const freeHeightMm = Math.max(0, footerTopMm - contentTopMm - totalTextHeightMm);
+                const textGapMm = content.length > 1 ? Math.max(2, Math.min(8, freeHeightMm / (content.length - 1))) : 0;
+                let textY = contentTopMm;
+
+                content.forEach(element => {
+                    const widthMm = Math.min(element.width * this.pageWidthMm / 100, this.pageWidthMm - marginMm * 2);
+                    const heightMm = element.height * this.pageHeightMm / 100;
+                    element.width = round(widthMm / this.pageWidthMm * 100);
+                    placeInMillimeters(element, (this.pageWidthMm - widthMm) / 2, textY);
+                    textY += heightMm + textGapMm;
+                });
+
+                movable.filter(element => !textElements.includes(element) && !logos.includes(element) && !signatures.includes(element) && !qrCodes.includes(element) && !photos.includes(element)).forEach(element => {
+                    const fullBleed = element.type === 'background' || element.type === 'watermark' || (element.type === 'shape' && (Number(element.width) >= 90 || Number(element.height) >= 90 || Number(element.x) < 1 || Number(element.y) < 1));
+                    const elementMarginX = fullBleed ? 0 : marginX;
+                    const elementMarginY = fullBleed ? 0 : marginY;
+                    element.x = round(clamp(element.x, elementMarginX, 100 - elementMarginX - element.width));
+                    element.y = round(clamp(element.y, elementMarginY, 100 - elementMarginY - element.height));
+                });
+
+                const protectedAdditions = addedElements.filter(element => element.is_locked || element._studioGeometryManual === true);
+                this.resolveContentOverlaps(movable, protectedAdditions);
+                if (textY > footerTopMm) { this.previewNotice = 'El texto supera el espacio disponible entre el contenido y las firmas.'; }
             });
             if (this.autoFit) { this.nextRender(() => this.fitCanvas()); }
         },
+        isTextType(type) { return ['text', 'header_title', 'header_subtitle', 'certificate_type', 'beneficiary_name', 'beneficiary_document', 'body_text', 'activity_dates', 'metadata_code'].includes(type); },
+        getAutoFitRole(element) {
+            const content = `${element.name || ''} ${element.content || ''}`.toLowerCase();
+            if (element.type === 'header_title') { return 'header'; }
+            if (element.type === 'header_subtitle' || /subt[ií]tulo|subtitle/.test(content)) { return 'subtitle'; }
+            if (element.layout_role === 'header' || element.data_field === 'header' || /universidad|facultad|vicedecanato|institucion\.nombre|facultad\.nombre/.test(content)) { return 'header'; }
+            if (['certificate_type', 'award'].includes(element.type) || /certificado\.tipo|tipo de certificado|t[ií]tulo principal|certificate title/.test(content)) { return 'certificate'; }
+            if (/se otorga|se confiere|otorga a|introducci[oó]n/.test(content)) { return 'intro'; }
+            if (['beneficiary_name'].includes(element.type) || /beneficiario\.nombre|nombre del beneficiario/.test(content)) { return 'beneficiary'; }
+            if (['beneficiary_document'].includes(element.type) || /beneficiario\.documento|documento del beneficiario/.test(content)) { return 'document'; }
+            if (['body_text'].includes(element.type) || /actividad\.nombre|participaci[oó]n/.test(content)) { return 'body'; }
+            if (['activity_dates', 'metadata_code'].includes(element.type) || /lugar_fecha_emision|fecha de emisi[oó]n/.test(content)) { return 'date'; }
+
+            return 'other';
+        },
+        resolveContentOverlaps(movableElements = [], protectedElements = []) {
+            const excludedTypes = new Set(['shape', 'watermark', 'background']);
+            const movableIds = new Set(movableElements.map(element => element.id));
+            const fixed = this.elements
+                .filter(element => !movableIds.has(element.id) && element.is_visible !== false && !excludedTypes.has(element.type) && !this.isLineType(element.type));
+            const elements = movableElements
+                .filter(element => element.is_visible !== false && !excludedTypes.has(element.type) && !this.isLineType(element.type))
+                .sort((first, second) => Number(second.is_locked) - Number(first.is_locked) || Number(first.y) - Number(second.y));
+            const placed = [...fixed];
+            const marginX = this.referenceMarginMm / this.pageWidthMm * 100;
+            const marginY = this.referenceMarginMm / this.pageHeightMm * 100;
+            const gapX = 2 / this.pageWidthMm * 100;
+            const gapY = 2 / this.pageHeightMm * 100;
+            const overlaps = (first, second) => first.x < Number(second.x) + Number(second.width) - 0.01 && first.x + first.width > Number(second.x) + 0.01 && first.y < Number(second.y) + Number(second.height) - 0.01 && first.y + first.height > Number(second.y) + 0.01;
+
+            elements.forEach(element => {
+                if (!placed.some(other => overlaps(element, other))) {
+                    placed.push(element);
+                    return;
+                }
+                if (element.is_locked) { placed.push(element); return; }
+
+                const originalX = Number(element.x) || 0;
+                const originalY = Number(element.y) || 0;
+                const maxX = 100 - marginX - element.width;
+                const maxY = 100 - marginY - element.height;
+                if (maxX < marginX || maxY < marginY) {
+                    this.previewNotice = 'No hay espacio libre suficiente para adaptar todos los elementos sin mover los bloqueados.';
+                    placed.push(element);
+                    return;
+                }
+                const candidates = new Map();
+                const xPositions = [originalX, marginX, maxX];
+                const yPositions = [originalY, marginY, maxY];
+                placed.forEach(other => {
+                    xPositions.push(Number(other.x) - element.width - gapX, Number(other.x) + Number(other.width) + gapX);
+                    yPositions.push(Number(other.y) - element.height - gapY, Number(other.y) + Number(other.height) + gapY);
+                });
+
+                xPositions.map(value => round(clamp(value, marginX, maxX))).forEach(x => {
+                    yPositions.map(value => round(clamp(value, marginY, maxY))).forEach(y => {
+                        const candidate = { ...element, x, y };
+                        if (placed.some(other => overlaps(candidate, other))) { return; }
+                        const distance = ((x - originalX) * this.pageWidthMm) ** 2 + ((y - originalY) * this.pageHeightMm) ** 2;
+                        candidates.set(`${x}:${y}`, { x, y, distance });
+                    });
+                });
+
+                const nearest = [...candidates.values()].sort((first, second) => first.distance - second.distance)[0];
+                if (nearest) {
+                    element.x = nearest.x;
+                    element.y = nearest.y;
+                } else {
+                    this.previewNotice = 'No hay espacio libre suficiente para adaptar todos los elementos sin mover los bloqueados.';
+                }
+                placed.push(element);
+            });
+
+            const protectedOverlap = protectedElements.some(element => this.elements.some(other =>
+                other.id !== element.id
+                && other.is_visible !== false
+                && !excludedTypes.has(other.type)
+                && !this.isLineType(other.type)
+                && overlaps(element, other)
+            ));
+            if (protectedOverlap) {
+                this.previewNotice = 'No hay espacio libre suficiente para acomodar todos los elementos sin mover los bloqueados o las posiciones manuales.';
+            }
+        },
         arrangeAssetGroup(group, region, signatures) {
             if (!group.length) { return; }
-            const groupIds = new Set(group.map(element => element.id));
-            const obstacles = this.elements.filter(element => !groupIds.has(element.id) && element.is_visible !== false && !['watermark', 'background'].includes(element.type) && !this.isLineType(element.type));
-            const overlaps = (a, b) => a.x < Number(b.x) + Number(b.width) - 0.01 && a.x + a.width > Number(b.x) + 0.01 && a.y < Number(b.y) + Number(b.height) - 0.01 && a.y + a.height > Number(b.y) + 0.01;
-            const ratio = signatures ? 2.2 * this.canvasHeight / this.canvasWidth : this.canvasHeight / this.canvasWidth;
-            for (const area of [region, { x: 4, y: 4, width: 92, height: 90 }]) {
-                for (let capacity = group.length; capacity <= group.length + 240; capacity += Math.max(1, Math.ceil(group.length / 2))) {
-                    const columns = Math.min(capacity, Math.max(1, Math.ceil(Math.sqrt(capacity * area.width / (area.height * ratio)))));
-                    const rows = Math.ceil(capacity / columns);
-                    const gap = Math.min(2, area.width / columns / 4, area.height / rows / 4);
-                    const cellWidth = (area.width - gap * (columns - 1)) / columns;
-                    const cellHeight = (area.height - gap * (rows - 1)) / rows;
-                    const width = Math.min(signatures ? 32 : 14, cellWidth);
-                    const height = Math.min(signatures ? 15 : 13, cellHeight);
-                    const slots = [];
-                    for (let row = 0; row < rows; row++) {
-                        for (let column = 0; column < columns; column++) {
-                            const slot = { x: round(area.x + column * (cellWidth + gap) + (cellWidth - width) / 2), y: round(area.y + row * (cellHeight + gap) + (cellHeight - height) / 2), width: round(width), height: round(height) };
-                            if (!obstacles.some(obstacle => overlaps(slot, obstacle))) { slots.push(slot); }
-                        }
-                    }
-                    if (slots.length >= group.length) {
-                        group.forEach((element, index) => Object.assign(element, slots[index]));
-                        return;
-                    }
-                }
-            }
-            this.previewNotice = 'No hay espacio libre suficiente para adaptar todos los recursos sin mover elementos bloqueados.';
-        },
+            const columns = signatures ? Math.min(3, group.length) : group.length;
+            const rows = Math.ceil(group.length / columns);
+            const gap = signatures ? 8 / this.pageWidthMm * 100 : 0;
+            const rowHeight = region.height / rows;
+            const maxRowWidth = Math.max(...Array.from({ length: rows }, (_, row) => {
+                const rowItems = group.slice(row * columns, (row + 1) * columns);
+                return rowItems.reduce((sum, element) => sum + Math.max(0.1, Number(element.width) || 1), 0) + gap * Math.max(0, rowItems.length - 1);
+            }));
+            const maxHeight = Math.max(...group.map(element => Math.max(0.1, Number(element.height) || 1)));
+            const maxWidth = region.width - gap * Math.max(0, columns - 1);
+            const scale = Math.min(1, maxWidth / maxRowWidth, rowHeight * 0.82 / maxHeight);
 
+            for (let row = 0; row < rows; row++) {
+                const start = row * columns;
+                const rowItems = group.slice(start, start + columns);
+                const widths = rowItems.map(element => Math.max(0.1, Number(element.width) || 1) * scale);
+                const heights = rowItems.map(element => Math.max(0.1, Number(element.height) || 1) * scale);
+                const totalWidth = widths.reduce((sum, width) => sum + width, 0);
+                const spacing = signatures
+                    ? gap
+                    : (rowItems.length > 1 ? (region.width - totalWidth) / (rowItems.length - 1) : 0);
+                const rowWidth = totalWidth + spacing * Math.max(0, rowItems.length - 1);
+                let x = region.x + (region.width - rowWidth) / 2;
+
+                rowItems.forEach((element, index) => {
+                    const height = heights[index];
+                    Object.assign(element, {
+                        x: round(x),
+                        y: round(region.y + row * rowHeight + (rowHeight - height) / 2),
+                        width: round(widths[index]),
+                        height: round(height),
+                    });
+                    x += widths[index] + spacing;
+                });
+            }
+        },
         openVersionDialog() {
             if (this.isSaving) { return; }
             this.showVersionDialog = true;
@@ -871,15 +1413,18 @@ function certificateStudio(config) {
             const schema = clone(this.schema);
             schema.elements = clone(this.elements);
             for (const element of schema.elements) {
+                delete element._studioAdded;
+                delete element._studioGeometryManual;
                 for (const property of ['font_size', 'font_weight', 'font_style', 'text_align', 'text_color', 'font_family', 'line_height', 'letter_spacing', 'text_transform', 'object_fit']) {
                     if (element.styles?.[property] !== undefined) { delete element[property]; }
                 }
             }
             schema.page = {
                 ...(schema.page || {}),
+                paper_format: this.paperFormat,
                 orientation: this.orientation,
-                width_mm: this.orientation === 'portrait' ? 210 : 297,
-                height_mm: this.orientation === 'portrait' ? 297 : 210
+                width_mm: this.pageWidthMm,
+                height_mm: this.pageHeightMm
             };
             return schema;
         },
@@ -902,9 +1447,10 @@ function certificateStudio(config) {
             schemaInput.value = JSON.stringify(this.buildSchemaForSubmission());
             versionInput.value = createNewVersion ? '1' : '0';
             summaryInput.value = createNewVersion ? this.versionChangeSummary.trim() : '';
-            for (const property of ['name', 'category', 'orientation', 'description']) {
+            for (const property of ['name', 'category', 'orientation', 'paper_format', 'description']) {
+                const stateProperty = property === 'paper_format' ? 'paperFormat' : property;
                 const input = form.querySelector?.(`[name="${property}"]`);
-                if (input) { input.value = this[property]; }
+                if (input) { input.value = this[stateProperty]; }
             }
             this.isSaving = true;
             this.previewNotice = '';

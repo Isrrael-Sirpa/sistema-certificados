@@ -159,6 +159,15 @@
                 return this.validityMode === 'permanent';
             },
 
+            certificatePreviewUrl() {
+                const url = new URL('{{ route('activities.certificate-preview', $activity) }}', window.location.origin);
+                if (this.selectedTemplateId) {
+                    url.searchParams.set('template_id', this.selectedTemplateId);
+                }
+
+                return url.toString();
+            },
+
             onTypeSelect(id) {
                 this.selectedTypeId = id;
                 const tp = this.typesData[id];
@@ -193,9 +202,12 @@
                 </div>
             </div>
 
-            <button type="button" class="text-xs font-semibold px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl transition-all border border-white/10 shrink-0">
-                <span x-text="configOpen ? 'Ocultar Parámetros ▲' : 'Ver / Ajustar Parámetros ▼'"></span>
-            </button>
+            <div class="flex items-center gap-2 shrink-0" @click.stop>
+                <a :href="certificatePreviewUrl()" class="text-xs font-semibold px-3 py-1.5 bg-amber-400 text-slate-950 hover:bg-amber-300 rounded-xl transition-all">Vista previa del certificado</a>
+                <button type="button" @click="configOpen = !configOpen" class="text-xs font-semibold px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl transition-all border border-white/10">
+                    <span x-text="configOpen ? 'Ocultar Parámetros ▲' : 'Ver / Ajustar Parámetros ▼'"></span>
+                </button>
+            </div>
         </div>
 
         <div x-show="configOpen" class="p-6 space-y-6 border-t border-slate-200" style="display: none;">
@@ -365,7 +377,7 @@
                                     <p class="text-[11px] text-slate-500 mt-1">{{ $tpl->description ?? 'Diseño institucional formal de la Facultad de Tecnología.' }}</p>
                                 </div>
                                 <div class="mt-4 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                                    <span class="text-slate-400 font-mono text-[10px]">{{ $tpl->orientation === 'portrait' ? '210 x 297 mm' : '297 x 210 mm' }}</span>
+                                    <span class="text-slate-400 font-mono text-[10px]">{{ $paperFormats[$tpl->configuration['page']['paper_format'] ?? 'a4']['name'] ?? 'A4' }} · {{ $tpl->configuration['page']['width_mm'] ?? ($tpl->orientation === 'portrait' ? 210 : 297) }} × {{ $tpl->configuration['page']['height_mm'] ?? ($tpl->orientation === 'portrait' ? 297 : 210) }} mm</span>
                                     <span x-show="selectedTemplateId == '{{ $tpl->id }}'" class="text-brand font-bold">✓ Seleccionada</span>
                                 </div>
                             </div>

@@ -88,6 +88,8 @@ Route::middleware(['auth', EnsureOrganizationalUnitAccess::class])->group(functi
     Route::post('/actividades/{activity}/participantes/emitir-certificados', [ActivityController::class, 'issueToRoster'])->name('activities.participants.issue-certificates');
     Route::get('/actividades/{activity}/descargar-zip', [ActivityController::class, 'downloadZip'])->name('activities.download-zip');
     Route::post('/actividades/{activity}/configuracion-certificado', [ActivityController::class, 'updateCertificateConfig'])->name('activities.certificate-config');
+    Route::get('/actividades/{activity}/vista-previa-certificado', [ActivityController::class, 'certificatePreview'])->name('activities.certificate-preview');
+    Route::get('/actividades/{activity}/vista-previa-certificado/pdf', [ActivityController::class, 'certificatePreviewPdf'])->name('activities.certificate-preview.pdf');
 
     // Módulo de Reportes (Acceso: Super Admin y Jefe de Carrera)
     Route::middleware([EnsureCanAccessReports::class])->group(function () {

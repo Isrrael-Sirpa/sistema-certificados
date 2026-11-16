@@ -1,3 +1,7 @@
+@php
+    $paperWidth = (float) ($schema['page']['width_mm'] ?? 297);
+    $paperHeight = (float) ($schema['page']['height_mm'] ?? 210);
+@endphp
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -6,7 +10,7 @@
     <style>
         @page {
             margin: 0;
-            size: a4 landscape;
+            size: {{ $paperWidth }}mm {{ $paperHeight }}mm;
         }
         * {
             box-sizing: border-box;

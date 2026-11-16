@@ -32,11 +32,20 @@
                 </select>
             </div>
             <div>
+                <label for="template-paper-format" class="block mb-2 text-xs font-semibold text-ink">Tamaño de papel</label>
+                <select id="template-paper-format" name="paper_format" onchange="this.form.submit()" class="w-full px-3 py-2 text-sm border border-border rounded-xl focus:ring-2 focus:ring-brand/15">
+                    <option value="">Todos los tamaños</option>
+                    @foreach($paperFormats as $key => $paper)
+                        <option value="{{ $key }}" {{ request('paper_format') === $key ? 'selected' : '' }}>{{ $paper['name'] }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
                 <label for="template-orientation" class="block mb-2 text-xs font-semibold text-ink">Orientación</label>
                 <select id="template-orientation" name="orientation" onchange="this.form.submit()" class="w-full px-3 py-2 text-sm border border-border rounded-xl focus:ring-2 focus:ring-brand/15">
-                    <option value="">Todos los formatos</option>
-                    <option value="landscape" {{ request('orientation') === 'landscape' ? 'selected' : '' }}>A4 horizontal</option>
-                    <option value="portrait" {{ request('orientation') === 'portrait' ? 'selected' : '' }}>A4 vertical</option>
+                    <option value="">Todas</option>
+                    <option value="landscape" {{ request('orientation') === 'landscape' ? 'selected' : '' }}>Horizontal</option>
+                    <option value="portrait" {{ request('orientation') === 'portrait' ? 'selected' : '' }}>Vertical</option>
                 </select>
             </div>
             @if(auth()->user()->isAdmin())
@@ -52,7 +61,7 @@
             @endif
             <div class="flex flex-wrap items-center gap-3">
                 <button type="submit" class="min-h-11 px-4 py-2 bg-brand hover:bg-brand-deep text-white text-sm font-semibold rounded-xl">Aplicar filtros</button>
-                @if(request()->hasAny(['search', 'category', 'orientation', 'unit_id']))
+                @if(request()->hasAny(['search', 'category', 'paper_format', 'orientation', 'unit_id']))
                     <a href="{{ route('templates.index') }}" class="inline-flex min-h-11 items-center text-xs font-semibold text-muted hover:text-action">Limpiar</a>
                 @endif
             </div>
@@ -108,7 +117,7 @@
                     </div>
                     <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted">
                         <span>{{ ucfirst($tpl->category) }}</span>
-                        <span>A4 {{ $tpl->orientation === 'portrait' ? 'vertical' : 'horizontal' }}</span>
+                        <span>{{ $paperFormats[$tpl->configuration['page']['paper_format'] ?? 'a4']['name'] ?? 'A4' }} {{ $tpl->orientation === 'portrait' ? 'vertical' : 'horizontal' }} · {{ $tpl->configuration['page']['width_mm'] ?? ($tpl->orientation === 'portrait' ? 210 : 297) }} × {{ $tpl->configuration['page']['height_mm'] ?? ($tpl->orientation === 'portrait' ? 297 : 210) }} mm</span>
                         <span>{{ $tpl->certificates_count }} emitidos</span>
                     </div>
                     <div class="mt-auto grid grid-cols-1 sm:grid-cols-2 gap-2">

@@ -12,7 +12,8 @@ class CertificatePdfService
     public function __construct(
         protected QRCodeService $qrCodeService,
         protected TemplateEngineService $templateEngine,
-        protected AssetManagerService $assetManager
+        protected AssetManagerService $assetManager,
+        protected PaperSizeService $paperSizeService,
     ) {}
 
     /**
@@ -31,7 +32,8 @@ class CertificatePdfService
 
         if ($isFrozen) {
             $schema = $snapshot['design_schema'];
-            $orientation = $snapshot['orientation'] ?? 'landscape';
+            $orientation = $snapshot['orientation'] ?? $schema['page']['orientation'] ?? 'landscape';
+            $paperFormat = $snapshot['paper_format'] ?? $schema['page']['paper_format'] ?? 'a4';
             $resolvedBodyText = $snapshot['resolved_body_text'] ?? '';
             $signatures = $snapshot['signatures'] ?? [];
             $beneficiaryData = $snapshot['beneficiary'] ?? [];
@@ -55,6 +57,7 @@ class CertificatePdfService
                 : $templateConfig;
 
             $orientation = $template?->orientation ?? 'landscape';
+            $paperFormat = ($template?->configuration ?? [])['page']['paper_format'] ?? 'a4';
             $certificateTypeName = $certificate->certificateType->name ?? 'CERTIFICADO';
 
             // Interpolar texto del cuerpo
@@ -133,7 +136,8 @@ class CertificatePdfService
         ];
 
         // Normalizar esquema asegurando estructura de elementos
-        $schema = $this->templateEngine->normalizeSchema($schema, $orientation);
+        $schema = $this->templateEngine->normalizeSchema($schema, $orientation, $paperFormat);
+        $paper = $this->paperSizeService->normalizePage($schema['page'] ?? [], $orientation, $paperFormat);
 
         // Pre-procesar elementos si existen en el esquema (soporte integral para snapshots y emisión en vivo)
         if (! empty($schema['elements']) && is_array($schema['elements'])) {
@@ -157,7 +161,7 @@ class CertificatePdfService
                         }
                     }
                 } elseif (in_array($el['type'] ?? '', TemplateEngineService::TEXT_ELEMENT_TYPES, true) && empty($el['resolved_content']) && ! empty($el['content'])) {
-                    $el['resolved_content'] = $this->templateEngine->interpolate($el['content'], $context);
+                    $el['resolved_content'] = $this->templateEngine->interpolateElement($el, $context);
                 }
             }
             unset($el);
@@ -168,7 +172,12 @@ class CertificatePdfService
             $view = 'certificates.templates.default';
         }
 
-        $pdf = Pdf::setPaper('a4', $orientation);
+        $pdf = Pdf::setPaper([
+            0,
+            0,
+            $paper['width_mm'] * 72 / 25.4,
+            $paper['height_mm'] * 72 / 25.4,
+        ]);
         $pdf->loadView($view, [
             'certificate' => $certificate,
             'font_metrics' => ($schema['layout_version'] ?? 1) >= 2 ? $pdf->getDomPDF()->getFontMetrics() : null,

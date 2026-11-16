@@ -6,6 +6,9 @@
 
     $thumbnailElements = is_array($thumbnailSchema['elements'] ?? null) ? $thumbnailSchema['elements'] : [];
     $thumbnailPortrait = $tpl->orientation === 'portrait';
+    $thumbnailPage = $thumbnailSchema['page'] ?? [];
+    $thumbnailPageWidth = (float) ($thumbnailPage['width_mm'] ?? ($thumbnailPortrait ? 210 : 297));
+    $thumbnailPageHeight = (float) ($thumbnailPage['height_mm'] ?? ($thumbnailPortrait ? 297 : 210));
     $thumbnailWidth = $thumbnailPortrait ? 580 : 820;
     $thumbnailColor = static function (mixed $value, string $fallback): string {
         return is_string($value) && preg_match('/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i', $value) ? $value : $fallback;
@@ -14,7 +17,8 @@
     $thumbnailSecondary = $thumbnailColor($thumbnailSchema['secondary_color'] ?? null, '#d4af37');
     $thumbnailText = $thumbnailColor($thumbnailSchema['text_color'] ?? null, '#1e293b');
     $thumbnailFonts = ['Helvetica', 'Arial', 'Times', 'Times-Roman', 'Times New Roman', 'Courier', 'Courier New', 'DejaVu Sans', 'DejaVu Serif', 'sans-serif', 'serif'];
-    $thumbnailFont = in_array($thumbnailSchema['font_family'] ?? '', $thumbnailFonts, true) ? $thumbnailSchema['font_family'] : 'Helvetica';
+$thumbnailFont = in_array($thumbnailSchema['font_family'] ?? '', $thumbnailFonts, true) ? $thumbnailSchema['font_family'] : 'Helvetica';
+    $thumbnailBackground = $thumbnailColor($thumbnailSchema['page']['background_color'] ?? null, '#ffffff');
     $thumbnailSamples = [
         'beneficiario.nombre' => 'Nombre del participante',
         'beneficiario.documento' => 'Documento de ejemplo',
@@ -44,7 +48,7 @@
     };
 @endphp
 
-<div class="ft-template-thumbnail relative w-full overflow-hidden bg-white shadow-md" style="container-type: inline-size; aspect-ratio: {{ $thumbnailPortrait ? '210 / 297' : '297 / 210' }}; font-family: {{ $thumbnailFont }}; color: {{ $thumbnailText }};" aria-hidden="true">
+<div class="ft-template-thumbnail relative w-full overflow-hidden shadow-md" style="container-type: inline-size; aspect-ratio: {{ $thumbnailPageWidth }} / {{ $thumbnailPageHeight }}; background: {{ $thumbnailBackground }}; font-family: {{ $thumbnailFont }}; color: {{ $thumbnailText }};" aria-hidden="true">
     @if(($thumbnailSchema['border_style'] ?? 'ornamental-double') !== 'none')
         <div class="absolute pointer-events-none" style="inset: 2.7%; border: .35cqw {{ ($thumbnailSchema['border_style'] ?? '') === 'ornamental-double' ? 'double' : 'solid' }} {{ $thumbnailSecondary }};"></div>
         <div class="absolute pointer-events-none" style="inset: 4.1%; border: .12cqw solid {{ $thumbnailPrimary }};"></div>
@@ -55,6 +59,7 @@
         @continue(($thumbnailElement['visibility_rule'] ?? 'always') === 'permanent')
         @php
             $thumbnailStyles = is_array($thumbnailElement['styles'] ?? null) ? $thumbnailElement['styles'] : [];
+            $thumbnailFill = ($thumbnailStyles['fill'] ?? '') === 'transparent' ? 'transparent' : $thumbnailColor($thumbnailStyles['fill'] ?? null, $thumbnailPrimary);
             $thumbnailType = $thumbnailElement['type'] ?? 'text';
             $thumbnailX = (float) ($thumbnailElement['x'] ?? 0);
             $thumbnailY = (float) ($thumbnailElement['y'] ?? 0);
@@ -75,20 +80,22 @@
             $thumbnailTracking = (float) ($thumbnailStyles['letter_spacing'] ?? $thumbnailElement['letter_spacing'] ?? 0) * 100 / $thumbnailWidth;
             $thumbnailTransform = $thumbnailStyles['text_transform'] ?? 'none';
             $thumbnailTransform = in_array($thumbnailTransform, ['none', 'uppercase', 'lowercase', 'capitalize'], true) ? $thumbnailTransform : 'none';
-            $thumbnailAsset = (string) (($thumbnailElement['asset_url'] ?? '') ?: ($thumbnailElement['asset_path'] ?? ''));
-            if ($thumbnailAsset !== '' && !preg_match('#^https?://#i', $thumbnailAsset)) {
+            $thumbnailAsset = (string) (($thumbnailElement['asset_base64'] ?? '') ?: (($thumbnailElement['asset_url'] ?? '') ?: ($thumbnailElement['asset_path'] ?? '')));
+            if (preg_match('#^https?://#i', $thumbnailAsset)) {
+                $thumbnailAsset = asset(ltrim((string) parse_url($thumbnailAsset, PHP_URL_PATH), '/'));
+            } elseif ($thumbnailAsset !== '' && !preg_match('#^(?:data:|https?://)#i', $thumbnailAsset)) {
                 $thumbnailAsset = preg_match('#^(?:/?(?:assets|storage)/)#', $thumbnailAsset) ? asset(ltrim($thumbnailAsset, '/')) : '';
             }
             $thumbnailFit = $thumbnailStyles['object_fit'] ?? $thumbnailElement['object_fit'] ?? 'contain';
             $thumbnailFit = in_array($thumbnailFit, ['contain', 'cover', 'fill'], true) ? $thumbnailFit : 'contain';
         @endphp
-        <div class="absolute overflow-hidden" style="left: {{ $thumbnailX }}%; top: {{ $thumbnailY }}%; width: {{ $thumbnailElementWidth }}%; height: {{ $thumbnailElementHeight }}%; opacity: {{ $thumbnailOpacity }}; z-index: {{ $thumbnailZ }}; transform: rotate({{ $thumbnailRotation }}deg);">
+        <div class="absolute {{ in_array($thumbnailType, ['signature', 'signature_block'], true) ? 'overflow-visible' : 'overflow-hidden' }}" style="left: {{ $thumbnailX }}%; top: {{ $thumbnailY }}%; width: {{ $thumbnailElementWidth }}%; height: {{ $thumbnailElementHeight }}%; opacity: {{ $thumbnailOpacity }}; z-index: {{ $thumbnailZ }}; transform: rotate({{ $thumbnailRotation }}deg);">
             @if(in_array($thumbnailType, ['logo', 'watermark', 'stamp', 'image', 'background'], true))
                 @if($thumbnailAsset !== '')
                     <img src="{{ $thumbnailAsset }}" alt="" loading="lazy" class="w-full h-full" style="object-fit: {{ $thumbnailFit }};">
                 @endif
             @elseif(in_array($thumbnailType, ['shape', 'band', 'rectangle', 'ellipse'], true))
-                <div class="w-full h-full" style="background: {{ $thumbnailColor($thumbnailStyles['fill'] ?? null, $thumbnailPrimary) }}; border: {{ max(0, (float) ($thumbnailStyles['border_width'] ?? 0)) * 100 / $thumbnailWidth }}cqw solid {{ $thumbnailColor($thumbnailStyles['border_color'] ?? null, $thumbnailSecondary) }}; border-radius: {{ ($thumbnailElement['shape'] ?? $thumbnailType) === 'ellipse' ? '50%' : max(0, (float) ($thumbnailStyles['border_radius'] ?? 0)) * 100 / $thumbnailWidth.'cqw' }};"></div>
+                <div class="w-full h-full" style="background: {{ $thumbnailFill }}; border: {{ max(0, (float) ($thumbnailStyles['border_width'] ?? 0)) * 100 / $thumbnailWidth }}cqw solid {{ $thumbnailColor($thumbnailStyles['border_color'] ?? null, $thumbnailSecondary) }}; border-radius: {{ ($thumbnailElement['shape'] ?? $thumbnailType) === 'ellipse' ? '50%' : max(0, (float) ($thumbnailStyles['border_radius'] ?? 0)) * 100 / $thumbnailWidth.'cqw' }};"></div>
             @elseif(in_array($thumbnailType, ['qr', 'qr_code'], true))
                 <svg viewBox="0 0 24 24" class="w-full h-full" fill="currentColor" aria-hidden="true">
                     <path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm13-2h3v2h-3v-2zm-3 2h2v2h-2v-2zm3 2h3v4h-3v-4zm-5 2h2v2h-2v-2zm2 2h3v-2h-3v2z"/>
@@ -96,7 +103,7 @@
             @elseif(in_array($thumbnailType, ['signature', 'signature_block'], true))
                 <div class="w-full h-full flex flex-col items-center justify-end text-center" style="font-size: {{ 10 * 100 / $thumbnailWidth }}cqw; line-height: 1.2;">
                     @if($thumbnailAsset !== '')
-                        <img src="{{ $thumbnailAsset }}" alt="" loading="lazy" class="max-w-full object-contain" style="height: 50%;">
+                        <img src="{{ $thumbnailAsset }}" alt="" loading="lazy" class="max-h-[42%] max-w-full shrink-0 object-contain">
                     @endif
                     <div style="width: 80%; border-top: .12cqw solid {{ $thumbnailText }};"></div>
                     <p class="w-full truncate font-bold">{{ $thumbnailSampleText($thumbnailElement['content'] ?? $thumbnailElement['name'] ?? 'Autoridad firmante') }}</p>

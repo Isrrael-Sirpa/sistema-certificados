@@ -1,3 +1,20 @@
+@php
+    $paperWidth = (float) ($schema['page']['width_mm'] ?? (($orientation ?? 'landscape') === 'portrait' ? 210 : 297));
+    $paperHeight = (float) ($schema['page']['height_mm'] ?? (($orientation ?? 'landscape') === 'portrait' ? 297 : 210));
+    $paperFormat = $schema['page']['paper_format'] ?? 'a4';
+    $paperName = \App\Services\PaperSizeService::FORMATS[$paperFormat]['name'] ?? 'A4';
+    $resolveAssetUrl = static function (array $element): string {
+        $asset = (string) (($element['asset_base64'] ?? '') ?: (($element['asset_url'] ?? '') ?: ($element['asset_path'] ?? '')));
+        if (preg_match('#^https?://#i', $asset)) {
+            return asset(ltrim((string) parse_url($asset, PHP_URL_PATH), '/'));
+        }
+        if ($asset !== '' && ! preg_match('#^(?:data:|https?://)#i', $asset) && preg_match('#^(?:/?(?:assets|storage)/)#', $asset)) {
+            return asset(ltrim($asset, '/'));
+        }
+
+        return $asset;
+    };
+@endphp
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -36,7 +53,7 @@
                 <h1 class="text-base font-bold text-white flex items-center gap-2">
                     {{ $template->name ?? 'Plantilla' }}
                     <span class="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 font-medium uppercase">
-                        {{ $orientation === 'portrait' ? 'Vertical (A4)' : 'Horizontal (A4)' }}
+                        {{ $paperName }} {{ $orientation === 'portrait' ? 'vertical' : 'horizontal' }} · {{ $paperWidth }} × {{ $paperHeight }} mm
                     </span>
                     <span class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
                         Simulación en Vivo
@@ -65,8 +82,8 @@
     </header>
 
     <!-- Canvas Preview Wrapper -->
-    <div class="canvas-container w-full max-w-5xl bg-white text-slate-900 rounded-lg canvas-shadow overflow-hidden relative"
-         style="{{ $orientation === 'portrait' ? 'aspect-ratio: 210/297; max-width: 680px;' : 'aspect-ratio: 297/210;' }} font-family: {{ $schema['font_family'] ?? 'Helvetica' }}, sans-serif;">
+    <div class="canvas-container w-full max-w-5xl text-slate-900 rounded-lg canvas-shadow overflow-hidden relative"
+         style="aspect-ratio: {{ $paperWidth }}/{{ $paperHeight }}; background: {{ $schema['page']['background_color'] ?? '#ffffff' }}; {{ $orientation === 'portrait' ? 'max-width: 680px;' : '' }} font-family: {{ $schema['font_family'] ?? 'Helvetica' }}, sans-serif;">
 
         <!-- Outer & Inner Borders -->
         <div class="absolute inset-2 border-2 rounded-sm pointer-events-none z-10"
@@ -75,17 +92,21 @@
              style="border-color: {{ $schema['secondary_color'] ?? '#d4af37' }};"></div>
 
         <!-- Render Content -->
-        <div class="w-full h-full {{ (!empty($schema['elements']) && count($schema['elements']) > 0) ? 'p-3.5 relative' : 'p-6 md:p-10 relative flex flex-col justify-between' }} overflow-hidden">
+        <div class="w-full h-full {{ (!empty($schema['elements']) && count($schema['elements']) > 0) ? 'relative' : 'p-6 md:p-10 relative flex flex-col justify-between' }} overflow-hidden">
             @if(!empty($schema['elements']) && count($schema['elements']) > 0)
                 <!-- Dynamic Element-Based Studio Preview -->
                 <div class="relative w-full h-full">
                     @foreach($schema['elements'] as $el)
                         @continue(isset($el['is_visible']) && !$el['is_visible'])
+                        @php($previewAssetUrl = $resolveAssetUrl($el))
+                        @php($previewStyles = array_merge($el, is_array($el['styles'] ?? null) ? $el['styles'] : []))
 
-                        @if($el['type'] === 'watermark')
-                            @if(($el['watermark_type'] ?? '') === 'image' && !empty($el['asset_base64']))
+                        @if(in_array($el['type'], ['shape', 'band', 'rectangle', 'ellipse'], true))
+                            <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 1 }}; transform: rotate({{ $el['rotation'] ?? 0 }}deg); background: {{ $previewStyles['fill'] ?? ($schema['primary_color'] ?? '#024966') }}; border: {{ $previewStyles['border_width'] ?? 0 }}px solid {{ $previewStyles['border_color'] ?? ($schema['secondary_color'] ?? '#d4af37') }}; border-radius: {{ ($el['shape'] ?? $el['type']) === 'ellipse' ? '50%' : (($previewStyles['border_radius'] ?? 0).'px') }};"></div>
+                        @elseif($el['type'] === 'watermark')
+                            @if(($el['watermark_type'] ?? '') === 'image' && $previewAssetUrl !== '')
                                 <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: 1; opacity: {{ $el['opacity'] ?? 0.06 }}; text-align: center; pointer-events: none;">
-                                    <img src="{{ $el['asset_base64'] }}" style="width: 100%; height: 100%; object-fit: contain;">
+                                    <img src="{{ $previewAssetUrl }}" style="width: 100%; height: 100%; object-fit: contain;">
                                 </div>
                             @else
                                 <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: 1; opacity: {{ $el['opacity'] ?? 0.05 }}; text-align: center; transform: rotate({{ $el['rotation'] ?? -25 }}deg); font-size: 40px; font-weight: bold; color: {{ $schema['primary_color'] ?? '#024966' }}; pointer-events: none; font-family: 'Playfair Display', serif;">
@@ -94,16 +115,14 @@
                             @endif
                         @elseif($el['type'] === 'logo' || $el['type'] === 'image')
                             <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 1.0 }}; text-align: center;">
-                                @if(!empty($el['asset_base64']))
-                                    <img src="{{ $el['asset_base64'] }}" style="width: 100%; height: 100%; object-fit: contain;" alt="{{ $el['name'] ?? '' }}">
-                                @elseif(!empty($el['asset_url']))
-                                    <img src="{{ $el['asset_url'] }}" style="width: 100%; height: 100%; object-fit: contain;" alt="{{ $el['name'] ?? '' }}">
+                                @if($previewAssetUrl !== '')
+                                    <img src="{{ $previewAssetUrl }}" style="width: 100%; height: 100%; object-fit: contain;" alt="{{ $el['name'] ?? '' }}">
                                 @else
                                     <div class="w-full h-full flex items-center justify-center border border-dashed border-slate-300 rounded text-slate-400 text-xs">Logo</div>
                                 @endif
                             </div>
                         @elseif($el['type'] === 'text')
-                            <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; text-align: {{ $el['text_align'] ?? 'center' }}; color: {{ $el['text_color'] ?? '#1e293b' }}; font-family: {{ $el['font_family'] ?? $schema['font_family'] ?? 'Helvetica' }}, sans-serif; font-size: {{ $el['font_size'] ?? 12 }}px; font-weight: {{ $el['font_weight'] ?? 'normal' }}; font-style: {{ $el['font_style'] ?? 'normal' }}; line-height: {{ $el['line_height'] ?? 1.3 }}; letter-spacing: {{ $el['letter_spacing'] ?? 0 }}px; {{ !empty($el['border_bottom']) ? 'border-bottom: 2px solid ' . ($el['border_bottom_color'] ?? '#d4af37') . ';' : '' }}">
+                            <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; text-align: {{ $previewStyles['text_align'] ?? 'center' }}; color: {{ $previewStyles['text_color'] ?? '#1e293b' }}; font-family: {{ $previewStyles['font_family'] ?? $schema['font_family'] ?? 'Helvetica' }}, sans-serif; font-size: {{ $previewStyles['font_size'] ?? 12 }}px; font-weight: {{ $previewStyles['font_weight'] ?? 'normal' }}; font-style: {{ $previewStyles['font_style'] ?? 'normal' }}; line-height: {{ $previewStyles['line_height'] ?? 1.3 }}; letter-spacing: {{ $previewStyles['letter_spacing'] ?? 0 }}px; {{ !empty($previewStyles['border_bottom']) ? 'border-bottom: 2px solid ' . ($previewStyles['border_bottom_color'] ?? '#d4af37') . ';' : '' }}">
                                 {!! nl2br(e($el['resolved_content'] ?? strtr($el['content'] ?? '', [
                                     '{{beneficiario.nombre}}' => $certificate->beneficiary_name ?? 'Univ. Rodrigo Quispe Mamani',
                                     '{{beneficiario.documento}}' => $certificate->beneficiary_document ?? 'CI: 8493021 LP',
@@ -116,25 +135,21 @@
                                     '{{vicedecanato.nombre}}' => 'VICEDECANATO',
                                 ]))) !!}
                             </div>
-                        @elseif($el['type'] === 'signature')
+                        @elseif(in_array($el['type'], ['signature', 'signature_block'], true))
                             <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; text-align: center;">
-                                @if(!empty($el['asset_base64']))
-                                    <img src="{{ $el['asset_base64'] }}" style="max-height: 38px; max-width: 90%; margin: 0 auto 2px auto; display: block;" alt="Firma">
-                                @elseif(!empty($el['asset_url']))
-                                    <img src="{{ $el['asset_url'] }}" style="max-height: 38px; max-width: 90%; margin: 0 auto 2px auto; display: block;" alt="Firma">
-                                @else
+                                @if(empty($el['manual_signature']) && $previewAssetUrl !== '')
+                                    <img src="{{ $previewAssetUrl }}" style="max-height: 38px; max-width: 90%; margin: 0 auto 2px auto; display: block;" alt="Firma">
+                                @elseif(empty($el['manual_signature']))
                                     <div style="height: 32px;"></div>
                                 @endif
-                                <div style="width: 80%; border-top: 1px solid #334155; margin: 2px auto 3px auto;"></div>
-                                <div style="font-size: 10px; font-weight: bold; color: #0f172a; line-height: 1.2;">{{ $el['authority_name'] ?? $certificate->authority_name ?? 'Ing. Aniceto Velarde Forest' }}</div>
-                                <div style="font-size: 8.5px; color: #64748b; line-height: 1.2;">{{ $el['authority_title'] ?? $certificate->authority_position ?? 'Vicedecano de Facultad' }}</div>
+                                <div style="width: {{ $el['styles']['signature_line_width'] ?? 80 }}%; border-top: {{ (float) ($el['styles']['signature_line_thickness'] ?? 1) * 4 / 3 }}px solid {{ $el['styles']['signature_line_color'] ?? '#334155' }}; margin: 2px auto 3px auto;"></div>
+                                <div style="overflow-wrap: anywhere; word-break: break-word; font-size: {{ $el['styles']['signature_name_size'] ?? 10 }}px; font-weight: bold; color: #0f172a; line-height: 1.2;">{{ !empty($el['manual_signature']) ? ($el['content'] ?? '') : ($el['authority_name'] ?? $certificate->authority_name ?? 'Ing. Aniceto Velarde Forest') }}</div>
+                                <div style="overflow-wrap: anywhere; word-break: break-word; font-size: {{ $el['styles']['signature_title_size'] ?? 8.5 }}px; color: #64748b; line-height: 1.2;">{{ !empty($el['manual_signature']) ? ($el['subtitle'] ?? '') : ($el['authority_title'] ?? $certificate->authority_position ?? 'Vicedecano de Facultad') }}</div>
                             </div>
                         @elseif($el['type'] === 'stamp')
                             <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 0.9 }}; text-align: center;">
-                                @if(!empty($el['asset_base64']))
-                                    <img src="{{ $el['asset_base64'] }}" style="width: 100%; height: 100%; object-fit: contain;" alt="Sello Oficial">
-                                @elseif(!empty($el['asset_url']))
-                                    <img src="{{ $el['asset_url'] }}" style="width: 100%; height: 100%; object-fit: contain;" alt="Sello Oficial">
+                                @if($previewAssetUrl !== '')
+                                    <img src="{{ $previewAssetUrl }}" style="width: 100%; height: 100%; object-fit: contain;" alt="Sello Oficial">
                                 @else
                                     <div class="w-full h-full rounded-full border border-red-500/50 flex items-center justify-center text-[8px] text-red-600 font-bold">SELLO</div>
                                 @endif
@@ -142,7 +157,7 @@
                         @elseif($el['type'] === 'qr')
                             <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; text-align: center;">
                                 @if(!empty($qr_base64))
-                                    <img src="{{ $qr_base64 }}" style="width: 65px; height: 65px; margin: 0 auto 2px auto; display: block;" alt="QR">
+                                    <img src="{{ $qr_base64 }}" style="width: 100%; height: {{ !empty($el['show_code']) ? '70%' : '100%' }}; object-fit: contain; margin: 0 auto 2px auto; display: block;" alt="QR">
                                 @else
                                     <div class="w-16 h-16 bg-slate-100 border border-slate-300 mx-auto flex items-center justify-center text-[8px] text-slate-500">QR CODE</div>
                                 @endif

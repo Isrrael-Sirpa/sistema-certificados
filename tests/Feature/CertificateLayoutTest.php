@@ -122,6 +122,33 @@ class CertificateLayoutTest extends TestCase
         $this->assertSame(26.5, $snapshot['design_schema']['elements'][0]['styles']['font_size']);
     }
 
+    public function test_academic_hours_expression_is_removed_when_disabled_or_activity_has_zero_hours(): void
+    {
+        $engine = app(TemplateEngineService::class);
+        $element = [
+            'type' => 'body_text',
+            'content' => 'Participó en {{actividad.nombre}}, con una carga horaria de {{actividad.horas}} horas académicas.',
+        ];
+        $context = ['activity' => ['name' => 'Taller de prueba', 'hours' => 24]];
+
+        $this->assertSame(
+            'Participó en Taller de prueba, con una carga horaria de 24 horas académicas.',
+            $engine->interpolateElement($element, $context),
+        );
+        $this->assertSame(
+            'Participó en Taller de prueba.',
+            $engine->interpolateElement([...$element, 'include_academic_hours' => false], $context),
+        );
+        $this->assertSame(
+            'Participó en Taller de prueba.',
+            $engine->interpolateElement($element, ['activity' => ['name' => 'Taller de prueba', 'hours' => 0]]),
+        );
+        $this->assertSame(
+            'Contenido sin carga horaria.',
+            $engine->interpolateElement(['type' => 'body_text', 'content' => 'Contenido sin carga horaria.'], $context),
+        );
+    }
+
     private function sampleCertificate(CertificateTemplate $template): Certificate
     {
         $certificate = new Certificate(['certificate_code' => 'MUESTRA-DISENO-A4', 'verification_token' => 'sample-layout-review', 'issue_date' => '2026-10-29', 'expiration_date' => '2029-10-29', 'validity_type' => 'years', 'score' => 93.5, 'score_label' => 'Distinción académica', 'status' => 'VIGENTE']);
