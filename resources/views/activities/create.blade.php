@@ -65,7 +65,7 @@
             <a href="#activity-audience" class="rounded-xl bg-white border border-border px-4 py-3">02 · Participantes habilitados</a>
             <a href="#activity-certification" class="rounded-xl bg-white border border-border px-4 py-3">03 · Certificado y plantilla</a>
         </nav>
-        <form method="POST" action="{{ route('activities.store') }}" class="space-y-6">
+        <form method="POST" action="{{ route('activities.store') }}" enctype="multipart/form-data" class="space-y-6">
             @csrf
 
             <!-- SECCIÓN 1: DATOS GENERALES DE LA ACTIVIDAD -->
@@ -202,6 +202,7 @@
                                class="w-full py-2 px-3 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand"
                                placeholder="Ej: Res. Facultativa N° 084/2026">
                         <p class="ft-field-help">Opcional. Si no existe una resolución, deja este campo vacío; no se añadirá un número al certificado.</p>
+                        @include('activities.resolution-document-field', ['documentUrl' => null, 'documentName' => null])
                     </div>
 
                     <div>
@@ -264,35 +265,13 @@
 
                 <input type="hidden" name="certificate_type_id" :value="selectedTypeId">
 
-                <!-- Type Selector Cards -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                    @foreach($types as $tp)
-                        <div @click="onTypeSelect('{{ $tp->id }}')"
-                             :class="selectedTypeId == '{{ $tp->id }}' ? 'border-brand bg-brand/5 ring-2 ring-brand/30 shadow-xs' : 'border-slate-200 hover:border-slate-300 bg-white'"
-                             class="p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between group">
-                            <div>
-                                <div class="flex items-center justify-between mb-2">
-                                    <span class="text-2xl">{{ $tp->icon ?? '📜' }}</span>
-                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase transition-all"
-                                          style="background-color: {{ $tp->badge_color ?? '#e2e8f0' }}20; color: {{ $tp->badge_color ?? '#475569' }};"
-                                          x-text="selectedTypeId == '{{ $tp->id }}' ? (isPermanent ? '♾️ Vitalicio' : '⏳ Temporal') : '{{ $tp->validity_mode === 'permanent' ? '♾️ Vitalicio' : '⏳ Temporal' }}'">
-                                        {{ $tp->validity_mode === 'permanent' ? '♾️ Vitalicio' : '⏳ Temporal' }}
-                                    </span>
-                                </div>
-                                <h5 class="text-xs font-bold text-slate-900 group-hover:text-brand">{{ $tp->name }}</h5>
-                                <p class="text-[11px] text-slate-500 mt-1 line-clamp-2">{{ $tp->description }}</p>
-                            </div>
-
-                            <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                                @if($tp->has_score)
-                                    <span class="text-amber-700 font-semibold text-[10px]">📊 Con Calificación</span>
-                                @else
-                                    <span class="text-slate-400 text-[10px]">Acreditación directa</span>
-                                @endif
-                                <span x-show="selectedTypeId == '{{ $tp->id }}'" class="text-brand font-bold text-xs">✓ Elegido</span>
-                            </div>
-                        </div>
-                    @endforeach
+                <div>
+                    <label for="activity-certificate-type" class="sr-only">Tipo de certificado</label>
+                    <select id="activity-certificate-type" :value="selectedTypeId" @change="onTypeSelect($event.target.value)" class="ft-input w-full sm:max-w-xl">
+                        @foreach($types as $tp)
+                            <option value="{{ $tp->id }}">{{ $tp->name }}</option>
+                        @endforeach
+                    </select>
                 </div>
 
                 <!-- Contextual Options for Selected Type -->

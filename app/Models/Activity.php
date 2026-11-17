@@ -34,6 +34,8 @@ class Activity extends Model
         'end_date',
         'academic_hours',
         'resolution_number',
+        'resolution_document_path',
+        'resolution_document_name',
         'target_audience_mode',
         'location',
         'organizer',

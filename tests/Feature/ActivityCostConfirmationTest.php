@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\CertificateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
@@ -54,6 +55,70 @@ class ActivityCostConfirmationTest extends TestCase
         $this->get(route('activities.edit', $activity))->assertOk()->assertSee('Bs 50.25')->assertDontSee('name="cost_amount"', false);
         $this->post(route('activities.store'), [...$this->activityData(), 'name' => 'Evento gratuito', 'requires_payment' => '0', 'cost_amount' => '100'])->assertSessionHas('success');
         $this->assertDatabaseHas('activities', ['name' => 'Evento gratuito', 'requires_payment' => false, 'cost_amount' => 0]);
+    }
+
+    public function test_optional_resolution_pdf_is_private_downloadable_and_retained_until_replaced(): void
+    {
+        Storage::fake('local');
+        $pdf = UploadedFile::fake()->createWithContent('resolution.pdf', "%PDF-1.4\nOfficial resolution\n%%EOF");
+
+        $this->actingAs($this->user)->post(route('activities.store'), [
+            ...$this->activityData(), 'requires_payment' => '0', 'resolution_number' => 'RF-12/2026', 'resolution_document' => $pdf,
+        ])->assertSessionHas('success');
+
+        $activity = Activity::where('name', 'Seminario de Química')->firstOrFail();
+        $originalPath = $activity->resolution_document_path;
+        $this->assertNotEmpty($originalPath);
+        Storage::disk('local')->assertExists($originalPath);
+        $this->actingAs($this->user)->get(route('activities.resolution-document', $activity))->assertOk()->assertHeader('content-type', 'application/pdf')->assertHeader('content-disposition', 'attachment; filename="respaldo-resolucion-'.$activity->id.'.pdf"');
+        $this->get(route('activities.resolution-document', $activity).'?inline=1')->assertOk()->assertHeader('content-disposition', 'inline; filename="respaldo-resolucion-'.$activity->id.'.pdf"');
+        $this->actingAs($this->makeUser(Role::JEFE_CARRERA, $this->otherUnit))
+            ->get(route('activities.resolution-document', $activity))
+            ->assertForbidden();
+        $this->actingAs($this->user);
+        $this->get(route('activities.edit', $activity))
+            ->assertOk()
+            ->assertSee('Ver resolución')
+            ->assertSee('target="_blank"', false)
+            ->assertSee('data-resolution-view-link', false)
+            ->assertSee(route('activities.resolution-document', $activity).'?inline=1', false)
+            ->assertSee('Descargar PDF');
+
+        $this->put(route('activities.update', $activity), $this->activityData())->assertSessionHas('success');
+        $activity->refresh();
+        $this->assertSame($originalPath, $activity->resolution_document_path);
+
+        $replacement = UploadedFile::fake()->createWithContent('replacement.pdf', "%PDF-1.4\nReplacement\n%%EOF");
+        $this->put(route('activities.update', $activity), [...$this->activityData(), 'resolution_document' => $replacement])->assertSessionHas('success');
+        $activity->refresh();
+        $this->assertNotSame($originalPath, $activity->resolution_document_path);
+        Storage::disk('local')->assertMissing($originalPath);
+        Storage::disk('local')->assertExists($activity->resolution_document_path);
+
+        $replacementPath = $activity->resolution_document_path;
+        $this->put(route('activities.update', $activity), [...$this->activityData(), 'remove_resolution_document' => '1'])->assertSessionHas('success');
+        $this->assertNull($activity->fresh()->resolution_document_path);
+        $this->assertNull($activity->fresh()->resolution_document_name);
+        Storage::disk('local')->assertMissing($replacementPath);
+    }
+
+    public function test_resolution_document_rejects_non_pdf_files(): void
+    {
+        $this->actingAs($this->user)->post(route('activities.store'), [
+            ...$this->activityData(), 'requires_payment' => '0', 'resolution_document' => UploadedFile::fake()->create('resolution.txt', 10, 'text/plain'),
+        ])->assertSessionHasErrors('resolution_document');
+    }
+
+    public function test_activity_can_be_created_without_resolution_number_or_document(): void
+    {
+        $this->actingAs($this->user)->get(route('activities.create'))->assertOk()->assertDontSee('data-resolution-view-link', false);
+        $this->actingAs($this->user)->post(route('activities.store'), [
+            ...$this->activityData(), 'requires_payment' => '0',
+        ])->assertSessionHas('success');
+
+        $activity = Activity::where('name', 'Seminario de Química')->firstOrFail();
+        $this->assertNull($activity->resolution_number);
+        $this->assertNull($activity->resolution_document_path);
     }
 
     public static function invalidAmounts(): array

@@ -12,22 +12,22 @@
 
     $assetsData = [
         'logos' => $logos->map(function($a) {
-            return ['id' => $a->id, 'name' => $a->name, 'url' => $a->url, 'category' => $a->type, 'type' => $a->type, 'format' => strtoupper(pathinfo($a->file_path, PATHINFO_EXTENSION))];
+            return ['id' => $a->id, 'name' => $a->name, 'url' => $a->url, 'file_path' => $a->file_path, 'category' => $a->type, 'type' => $a->type, 'format' => strtoupper(pathinfo($a->file_path, PATHINFO_EXTENSION)), 'mime_type' => $a->mime_type];
         })->values(),
         'signatures' => $signatures->map(function($a) {
-            return ['id' => $a->id, 'name' => $a->name, 'url' => $a->url, 'category' => $a->type, 'type' => $a->type, 'format' => strtoupper(pathinfo($a->file_path, PATHINFO_EXTENSION))];
+            return ['id' => $a->id, 'name' => $a->name, 'url' => $a->url, 'file_path' => $a->file_path, 'category' => $a->type, 'type' => $a->type, 'format' => strtoupper(pathinfo($a->file_path, PATHINFO_EXTENSION)), 'mime_type' => $a->mime_type];
         })->values(),
         'stamps' => $stamps->map(function($a) {
-            return ['id' => $a->id, 'name' => $a->name, 'url' => $a->url, 'category' => $a->type, 'type' => $a->type, 'format' => strtoupper(pathinfo($a->file_path, PATHINFO_EXTENSION))];
+            return ['id' => $a->id, 'name' => $a->name, 'url' => $a->url, 'file_path' => $a->file_path, 'category' => $a->type, 'type' => $a->type, 'format' => strtoupper(pathinfo($a->file_path, PATHINFO_EXTENSION)), 'mime_type' => $a->mime_type];
         })->values(),
         'watermarks' => $watermarks->map(function($a) {
-            return ['id' => $a->id, 'name' => $a->name, 'url' => $a->url, 'category' => $a->type, 'type' => $a->type, 'format' => strtoupper(pathinfo($a->file_path, PATHINFO_EXTENSION))];
+            return ['id' => $a->id, 'name' => $a->name, 'url' => $a->url, 'file_path' => $a->file_path, 'category' => $a->type, 'type' => $a->type, 'format' => strtoupper(pathinfo($a->file_path, PATHINFO_EXTENSION)), 'mime_type' => $a->mime_type];
         })->values(),
         'backgrounds' => $backgrounds->map(function($a) {
-            return ['id' => $a->id, 'name' => $a->name, 'url' => $a->url, 'category' => $a->type, 'type' => $a->type, 'format' => strtoupper(pathinfo($a->file_path, PATHINFO_EXTENSION))];
+            return ['id' => $a->id, 'name' => $a->name, 'url' => $a->url, 'file_path' => $a->file_path, 'category' => $a->type, 'type' => $a->type, 'format' => strtoupper(pathinfo($a->file_path, PATHINFO_EXTENSION)), 'mime_type' => $a->mime_type];
         })->values(),
         'decoratives' => $decoratives->map(function($a) {
-            return ['id' => $a->id, 'name' => $a->name, 'url' => $a->url, 'category' => $a->type, 'type' => $a->type, 'format' => strtoupper(pathinfo($a->file_path, PATHINFO_EXTENSION))];
+            return ['id' => $a->id, 'name' => $a->name, 'url' => $a->url, 'file_path' => $a->file_path, 'category' => $a->type, 'type' => $a->type, 'format' => strtoupper(pathinfo($a->file_path, PATHINFO_EXTENSION)), 'mime_type' => $a->mime_type];
         })->values(),
     ];
 @endphp
@@ -36,8 +36,12 @@
 <script>
 window.__CERTIFICATE_STUDIO_CONFIG = {
     templateId: {{ $template->id }},
+    userId: {{ $template->id ? auth()->id() : 'null' }},
     currentVersion: {{ $template->current_version }},
     previewPdfUrl: @json(route('templates.preview', $template)),
+    saveUrl: @json(route('templates.designer.update', $template)),
+    csrfToken: @json(csrf_token()),
+    initialRevision: @json($designerRevision),
     backUrl: @json(route('templates.index')),
     name: @json($template->name),
     category: @json($template->category),
@@ -71,19 +75,25 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
             <span class="ft-studio-version">v{{ $template->current_version }}.0</span>
         </div>
         <div class="ft-studio-header-actions">
-            <span class="ft-studio-save-status" role="status" :class="isDirty ? 'text-amber-700' : 'text-emerald-700'">
+            <span class="ft-studio-save-status" role="status" aria-live="polite"
+                  :class="{
+                      'is-saved': saveStatus === 'saved',
+                      'is-local': ['local-saved', 'offline'].includes(saveStatus),
+                      'is-pending': ['loading', 'pending', 'saving', 'syncing'].includes(saveStatus),
+                      'is-error': ['error', 'storage-error', 'conflict'].includes(saveStatus)
+                  }">
                 <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
-                <span x-text="isDirty ? 'Cambios pendientes' : 'Guardado'"></span>
+                <span x-text="saveStatusText"></span>
             </span>
-            <button type="button" @click="previewPdf()" class="ft-studio-button ft-studio-preview" title="Ver el PDF de la plantilla guardada">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linejoin="round" d="M14 3H6v18h12V7l-4-4Z"/><path d="M14 3v5h4M9 13h6m-6 4h4"/></svg><span>Ver PDF</span>
+            <button type="button" @click="previewPdf()" :disabled="isGeneratingPdf || isRestoringDraft" class="ft-studio-button ft-studio-preview" title="Generar PDF con el diseño actual, incluidos los cambios sin guardar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linejoin="round" d="M14 3H6v18h12V7l-4-4Z"/><path d="M14 3v5h4M9 13h6m-6 4h4"/></svg><span x-text="isGeneratingPdf ? 'Generando PDF…' : 'Ver PDF'"></span>
             </button>
             <div class="ft-studio-save-group" x-data="{ saveMenuOpen: false }" @click.outside="saveMenuOpen = false" @keydown.escape.stop="saveMenuOpen = false">
-                <button type="button" @click="saveTemplate(false)" :disabled="isSaving || !isDirty" class="ft-studio-save" title="Guardar cambios en la versión actual (Ctrl+S)">
+                <button type="button" @click="saveTemplate(false)" :disabled="isSaving || isAutoSaving || isRestoringDraft || isConflict || !isDirty" class="ft-studio-save" title="Guardar cambios inmediatamente en la versión actual (Ctrl+S)">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>
                     <span x-text="isSaving ? 'Guardando…' : 'Guardar cambios'"></span>
                 </button>
-                <button id="studio-version-trigger" type="button" @click="saveMenuOpen = !saveMenuOpen" :disabled="isSaving" :aria-expanded="saveMenuOpen" aria-label="Más opciones de guardado" class="ft-studio-save-more">
+                <button id="studio-version-trigger" type="button" @click="saveMenuOpen = !saveMenuOpen" :disabled="isSaving || isAutoSaving || isRestoringDraft || isConflict" :aria-expanded="saveMenuOpen" aria-label="Más opciones de guardado" class="ft-studio-save-more">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m7 10 5 5 5-5"/></svg>
                 </button>
                 <div x-cloak x-show="saveMenuOpen" class="ft-studio-save-menu">
@@ -118,6 +128,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
             <button type="button" @click="showGrid = !showGrid" :aria-pressed="showGrid" :class="showGrid && 'is-active'" class="ft-studio-button" title="Mostrar guías de alineación">Guías</button>
         </div>
         <div class="ft-studio-tool-group ft-studio-toolbar-end">
+            <button type="button" @click="snapEnabled = !snapEnabled" :aria-pressed="snapEnabled" :class="snapEnabled && 'is-active'" class="ft-studio-button" title="Activar o desactivar ajuste magnético">Ajuste magnético</button>
             <button type="button" @click="autoAdaptLayout()" class="ft-studio-button ft-studio-auto-layout" title="Redistribuir los elementos desbloqueados; puedes deshacer este ajuste">Autoajustar</button>
             <button type="button" @click="toggleRightPanel()" :aria-expanded="isDesktop ? rightPanelOpen : activePanel === 'inspector'" aria-controls="studio-inspector" class="ft-studio-button" :class="(isDesktop ? rightPanelOpen : activePanel === 'inspector') && 'is-active'">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="white"/><circle cx="15" cy="17" r="2" fill="white"/></svg><span>Propiedades</span>
@@ -139,6 +150,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
         <input type="hidden" name="description" :value="description">
         <input type="hidden" name="create_new_version" id="createNewVersionInput" value="0">
         <input type="hidden" name="schema_json" id="schemaJsonInput">
+        <input type="hidden" name="expected_revision" id="expectedRevisionInput" value="{{ $designerRevision }}">
         <input type="hidden" name="change_summary" id="changeSummaryInput" :value="versionChangeSummary">
         @if($returnActivity)
             <input type="hidden" name="return_activity_id" value="{{ $returnActivity->id }}">
@@ -351,7 +363,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                     <a href="{{ route('assets.index') }}" target="_blank"
                        class="w-full py-2 px-3 border border-dashed border-slate-300 hover:border-brand text-slate-600 hover:text-brand rounded-xl text-center flex items-center justify-center gap-1.5 transition-all block">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                        <span>Subir archivo (PNG/JPG/SVG)</span>
+                        <span>Administrar recursos (imágenes y documentos)</span>
                     </a>
 
                     <!-- Grid of Assets -->
@@ -359,8 +371,9 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                         <template x-for="item in filteredAssets" :key="item.id">
                             <div class="p-2 border border-slate-200 rounded-xl hover:border-blue-400 bg-white transition-all flex items-center justify-between gap-2 group">
                                 <div class="flex items-center gap-2.5 overflow-hidden">
-                                    <div class="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center p-1 shrink-0">
-                                        <img :src="item.url" class="max-w-full max-h-full object-contain" :alt="item.name">
+                                    <div class="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center p-1 shrink-0 overflow-hidden">
+                                        <template x-if="isVisualAsset(item)"><img :src="item.url" class="max-w-full max-h-full object-contain" :alt="item.name"></template>
+                                        <template x-if="!isVisualAsset(item)"><span class="rounded bg-white px-1.5 py-1 text-[9px] font-black text-brand shadow-xs" x-text="item.format || 'FILE'"></span></template>
                                     </div>
                                     <div class="overflow-hidden">
                                         <p class="font-bold text-slate-800 text-[11px] truncate" x-text="item.name"></p>
@@ -370,7 +383,8 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                         </div>
                                     </div>
                                 </div>
-                                <button type="button" @click="insertAssetToCanvas(item)"
+                                <a x-show="!isVisualAsset(item)" :href="item.url" target="_blank" rel="noopener" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-[10px] transition-all shrink-0">Consultar</a>
+                                <button x-show="isVisualAsset(item)" type="button" @click="insertAssetToCanvas(item)"
                                         class="px-2.5 py-1.5 bg-blue-50 group-hover:bg-brand text-brand group-hover:text-white rounded-lg font-bold text-[10px] transition-all cursor-pointer shrink-0"
                                         title="Añadir este elemento al lienzo">
                                     + Insertar
@@ -438,33 +452,37 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                 <span class="font-semibold text-brand">Lienzo <span x-text="paperFormatName">{{ $paperFormats[$normalizedSchema['page']['paper_format'] ?? 'a4']['name'] ?? 'A4' }}</span> <span class="ml-1 font-normal text-slate-500" x-text="pageWidthMm + ' × ' + pageHeightMm + ' mm · ' + (orientation === 'landscape' ? 'Horizontal' : 'Vertical')"></span></span>
                 <span class="ft-studio-canvas-hint">Arrastra para mover · Doble clic en el texto para editar</span>
             </div>
-            <div x-ref="canvasViewport" class="ft-studio-viewport" @click.self="selectElement(null)">
-                <div class="ft-studio-canvas-center" @click.self="selectElement(null)">
+            <div x-ref="canvasViewport" class="ft-studio-viewport" @click.self="handleCanvasClick($event)">
+                <div class="ft-studio-canvas-center" @click.self="handleCanvasClick($event)">
                     <div x-ref="canvasStage" class="ft-studio-stage" :style="{ width: stageWidthStyle, height: stageHeightStyle }">
-                        <div id="certificateCanvasSheet" @click.self="selectElement(null)" class="ft-studio-sheet select-none"
+                        <div id="certificateCanvasSheet" @pointerdown.self="startMarquee($event)" @click.self="handleCanvasClick($event)" class="ft-studio-sheet select-none"
                              :style="{ width: canvasWidthStyle, height: canvasHeightStyle, transform: 'scale(' + (zoom / 100) + ')', fontFamily: schema.font_family || 'Helvetica', color: schema.text_color || '#1e293b', backgroundColor: schema.page?.background_color || '#ffffff' }">
 
                     <!-- Outer Decorative Border -->
-                    <div class="absolute inset-4 rounded pointer-events-none transition-all duration-300"
+                    <div x-show="!hasOrnamentalFrameElements" class="absolute inset-4 rounded pointer-events-none transition-all duration-300"
                          :style="{
                              border: (schema.border_style === 'ornamental-double') ? '3px double ' + (schema.secondary_color || '#d4af37') :
                                      (schema.border_style === 'gold-filigree') ? '4px solid ' + (schema.secondary_color || '#d4af37') :
-                                     (schema.border_style === 'none') ? 'none' :
+                                     (schema.border_style === 'institutional') ? '2px solid ' + (schema.primary_color || '#024966') :
+                                     (schema.border_style === 'minimalist') ? '1px solid ' + (schema.primary_color || '#024966') :
+                                     (schema.border_style === 'double-line') ? '3px double ' + (schema.primary_color || '#024966') :
+                                     (schema.border_style === 'none' || schema.border_style === 'decorative-corners') ? 'none' :
                                      '2px solid ' + (schema.primary_color || '#024966')
                          }"></div>
 
                     <!-- Inner Decorative Border -->
-                    <div class="absolute inset-6 rounded pointer-events-none transition-all duration-300"
+                    <div x-show="!hasOrnamentalFrameElements" class="absolute inset-6 rounded pointer-events-none transition-all duration-300"
                          :style="{
                              border: (schema.border_style === 'ornamental-double') ? '1px solid ' + (schema.primary_color || '#024966') :
                                      (schema.border_style === 'gold-filigree') ? '1px dashed ' + (schema.secondary_color || '#d4af37') :
-                                     (schema.border_style === 'none') ? 'none' :
+                                     (schema.border_style === 'minimalist' || schema.border_style === 'decorative-corners' || schema.border_style === 'none') ? 'none' :
+                                     (schema.border_style === 'double-line' || schema.border_style === 'institutional') ? '1px solid ' + (schema.secondary_color || '#d4af37') :
                                      '1px solid ' + (schema.secondary_color || '#d4af37'),
                              opacity: 0.7
                          }"></div>
 
                     <!-- 4 Ornamental Academic Corners -->
-                    <template x-if="schema.border_style === 'ornamental-double' || schema.border_style === 'gold-filigree'">
+                    <template x-if="!hasOrnamentalFrameElements && ['ornamental-double', 'gold-filigree', 'decorative-corners'].includes(schema.border_style)">
                         <div class="pointer-events-none z-10">
                             <img src="{{ asset('assets/institutional/esquinero_tl.svg') }}" class="absolute top-[22px] left-[22px] w-11 h-11 pointer-events-none opacity-85" alt="Esquinero TL">
                             <img src="{{ asset('assets/institutional/esquinero_tr.svg') }}" class="absolute top-[22px] right-[22px] w-11 h-11 pointer-events-none opacity-85" alt="Esquinero TR">
@@ -496,10 +514,10 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                              tabindex="0" role="button" :aria-label="el.name || el.type"
                              @keydown.enter.stop="selectElement(el.id)"
                              @dblclick.stop="selectElement(el.id); openInspector()"
-                             @click.stop="selectElement(el.id)"
+                             @click.stop="selectElement(el.id, $event)"
                              class="absolute transition-shadow group select-none cursor-move touch-none"
                              :class="{
-                                 'ring-2 ring-brand ring-offset-1 shadow-lg bg-blue-50/25': selectedId === el.id,
+                                 'ring-2 ring-brand ring-offset-1 shadow-lg bg-blue-50/25': selectedIds.includes(el.id),
                                  'hover:outline hover:outline-1 hover:outline-blue-400': selectedId !== el.id,
                                  'pointer-events-none': el.is_locked
                              }"
@@ -573,7 +591,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
 
                             <!-- 3. QR CODE ELEMENT -->
                             <template x-if="isShapeType(el.type)">
-                                <div class="w-full h-full pointer-events-none" :style="{ background: el.styles?.fill || schema.primary_color || '#110b51', border: (el.styles?.border_width || 0) + 'px solid ' + (el.styles?.border_color || schema.secondary_color || '#efb43c'), borderRadius: el.shape === 'ellipse' ? '50%' : (el.styles?.border_radius || 0) + 'px' }"></div>
+                                <div class="w-full h-full pointer-events-none" :style="{ background: el.styles?.fill || schema.primary_color || '#110b51', border: (el.styles?.border_width || 0) + 'px ' + (['solid', 'dashed', 'dotted', 'double', 'none'].includes(el.styles?.border_style) ? el.styles.border_style : 'solid') + ' ' + (el.styles?.border_color || schema.secondary_color || '#efb43c'), borderRadius: el.shape === 'ellipse' ? '50%' : (el.styles?.border_radius || 0) + 'px' }"></div>
                             </template>
                             <template x-if="isQrType(el.type)">
                                 <div class="w-full h-full overflow-hidden text-center pointer-events-none">
@@ -620,6 +638,9 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
 
                         </div>
                     </template>
+                    <div x-show="selectionBox" class="absolute z-[60] border border-blue-600 bg-blue-400/15 pointer-events-none" :style="selectionBox ? `left:${selectionBox.left}%;top:${selectionBox.top}%;width:${selectionBox.width}%;height:${selectionBox.height}%;` : ''"></div>
+                    <template x-for="guide in smartGuides" :key="guide.axis + guide.value"><div class="absolute z-[55] bg-fuchsia-500 pointer-events-none" :class="guide.axis === 'x' ? 'top-0 bottom-0 w-px' : 'left-0 right-0 h-px'" :style="guide.axis === 'x' ? `left:${guide.value}%;` : `top:${guide.value}%;`"></div></template>
+                    <div x-show="isDragging && distanceLabel" class="absolute bottom-2 left-1/2 z-[60] -translate-x-1/2 rounded bg-slate-900 px-2 py-1 text-[10px] text-white pointer-events-none" x-text="distanceLabel"></div>
 
                 </div>
 
@@ -687,6 +708,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                 <div class="flex items-center justify-between gap-3"><label for="shape-fill">Color de relleno</label><input id="shape-fill" type="color" x-model="selectedElement.styles.fill" @input="markDirty()" class="h-8 w-10 rounded border border-slate-300"></div>
                                 <div class="flex items-center justify-between gap-3"><label for="shape-border-color">Color del borde</label><input id="shape-border-color" type="color" x-model="selectedElement.styles.border_color" @input="markDirty()" class="h-8 w-10 rounded border border-slate-300"></div>
                                 <div><label for="shape-border-width" class="block mb-1">Grosor del borde</label><input id="shape-border-width" type="number" min="0" max="12" step="0.5" x-model.number="selectedElement.styles.border_width" @input="markDirty()" class="w-full rounded-lg border border-slate-300 px-2 py-1.5"></div>
+                                <div><label for="shape-border-style" class="block mb-1">Estilo del borde</label><select id="shape-border-style" :value="selectedElement.styles.border_style || 'solid'" @change="selectedElement.styles.border_style = $event.target.value; markDirty()" class="w-full rounded-lg border border-slate-300 px-2 py-1.5"><option value="solid">Sólido</option><option value="dashed">Discontinuo</option><option value="dotted">Punteado</option><option value="double">Doble</option><option value="none">Sin borde</option></select></div>
                                 <div x-show="selectedElement.shape !== 'ellipse'"><label for="shape-radius" class="block mb-1">Redondeado de esquinas</label><input id="shape-radius" type="number" min="0" max="200" x-model.number="selectedElement.styles.border_radius" @input="markDirty()" class="w-full rounded-lg border border-slate-300 px-2 py-1.5"></div>
                                 <p class="text-[10px] text-slate-500">Ajusta posición, tamaño y opacidad abajo. Usa Fondo o Frente para cambiar su orden.</p>
                             </section>
@@ -953,7 +975,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                         "
                                         class="w-full py-1.5 px-2 text-xs border border-slate-300 rounded-lg bg-white">
                                     <option value="">-- Usar Recurso Actual --</option>
-                                    <template x-for="item in filteredAssets" :key="item.id">
+                                    <template x-for="item in filteredVisualAssets" :key="item.id">
                                         <option :value="item.id" x-text="item.name + ' (' + item.type + ')'"></option>
                                     </template>
                                 </select>
@@ -980,6 +1002,17 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                         </div>
 
                     </fieldset>
+                </template>
+
+                <template x-if="selectedIds.length > 1">
+                    <section class="rounded-xl border border-blue-200 bg-blue-50 p-3 space-y-2" aria-label="Acciones de selección múltiple">
+                        <p class="text-[11px] font-semibold text-blue-900" x-text="selectedIds.length + ' elementos seleccionados'"></p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" @click="duplicateSelection()" class="rounded-lg border border-blue-200 bg-white px-2 py-2 text-[10px] font-semibold text-blue-900 hover:bg-blue-100">Duplicar selección</button>
+                            <button type="button" @click="deleteSelection()" class="rounded-lg border border-rose-200 bg-white px-2 py-2 text-[10px] font-semibold text-rose-700 hover:bg-rose-50">Eliminar selección</button>
+                        </div>
+                        <p class="text-[9px] text-slate-600">Los elementos bloqueados u obligatorios se conservarán.</p>
+                    </section>
                 </template>
 
                 <!-- ================================================== -->
@@ -1029,18 +1062,31 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                             </div>
 
                             <div>
-                                <label for="studio-control-13" class="block text-[10px] text-slate-500 mb-0.5">Marco Ornamental</label>
-                                <select id="studio-control-13" x-model="schema.border_style" @change="markDirty()" class="w-full py-1.5 px-2 text-xs border border-slate-300 rounded bg-white">
-                                    <option value="ornamental-double">Doble Marco Clásico Institucional</option>
-                                    <option value="gold-filigree">Filigrana Dorada de Honor</option>
-                                    <option value="modern-line">Línea Sólida Moderna</option>
-                                    <option value="none">Sin Marco</option>
+                                <span id="studio-control-13-label" class="block text-[10px] text-slate-500 mb-0.5">Marco Ornamental</span>
+                                <select id="studio-control-13" :value="schema.border_style || 'institutional'" @change="setOrnamentalFrameStyle($event.target.value)" class="w-full py-1.5 px-2 text-xs border border-slate-300 rounded bg-white">
+                                    <option value="institutional">Institucional</option>
+                                    <option value="ornamental-double">Ornamental doble</option>
+                                    <option value="gold-filigree">Filigrana dorada</option>
+                                    <option value="modern-line">Línea moderna</option>
+                                    <option value="minimalist">Minimalista</option>
+                                    <option value="double-line">Línea doble</option>
+                                    <option value="decorative-corners">Esquinas decorativas</option>
+                                    <option value="none">Sin marco</option>
                                 </select>
+                            </div>
+
+                            <div class="space-y-2">
+                                <label for="studio-page-background-color" class="block text-[10px] text-slate-500 mb-0.5">Color de fondo</label>
+                                <div class="flex items-center gap-2">
+                                    <input id="studio-page-background-color" type="color" :value="schema.page?.background_color || '#ffffff'" @input="setPageBackgroundColor($event.target.value)" class="w-8 h-8 rounded border border-slate-300 cursor-pointer">
+                                    <input type="text" :value="schema.page?.background_color || '#ffffff'" @change="setPageBackgroundColor($event.target.value)" class="flex-1 py-1 px-2 text-xs border border-slate-300 rounded font-mono uppercase bg-white" aria-label="Código hexadecimal del fondo">
+                                    <button type="button" @click="setPageBackgroundColor('#ffffff')" class="ft-studio-button">Restablecer</button>
+                                </div>
                             </div>
 
                             <div>
                                 <label for="studio-control-14" class="block text-[10px] text-slate-500 mb-0.5">Tipografía del documento</label>
-                                <select id="studio-control-14" x-model="schema.font_family" @change="markDirty()" class="w-full py-1.5 px-2 text-xs border border-slate-300 rounded bg-white">
+                                <select id="studio-control-14" :value="schema.font_family" @change="setDocumentFontFamily($event.target.value)" class="w-full py-1.5 px-2 text-xs border border-slate-300 rounded bg-white">
                                     <option value="Helvetica">Helvetica (Sans Serif Institucional)</option>
                                     <option value="DejaVu Serif">DejaVu Serif (Formal Solemne)</option>
                                     <option value="DejaVu Sans">DejaVu Sans (Limpio Moderno)</option>
@@ -1088,10 +1134,24 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
     </div>
 
     <footer class="ft-studio-statusbar">
-        <span><span class="ft-studio-status-dot"></span><span x-text="elements.length + ' elementos'"></span><span class="ft-studio-status-selection" x-show="selectedElement" x-text="' · ' + (selectedElement?.name || selectedElement?.type || '')"></span></span>
+        <span><span class="ft-studio-status-dot"></span><span x-text="elements.length + ' elementos'"></span><span class="ft-studio-status-selection" x-show="selectedIds.length" x-text="selectedIds.length > 1 ? ' · ' + selectedIds.length + ' seleccionados' : ' · ' + (selectedElement?.name || selectedElement?.type || '')"></span></span>
         <span class="ft-studio-shortcuts">Flechas: mover · Mayús: mover 4× · Supr: eliminar · Ctrl+S: guardar</span>
         <span>Vista de diseño · Datos de ejemplo</span>
     </footer>
+    <div x-cloak x-show="showPdfPreview" class="ft-studio-modal-backdrop ft-studio-pdf-backdrop" @click.self="closePdfPreview()" @keydown.escape.stop="closePdfPreview()">
+        <section class="ft-studio-pdf-modal" role="dialog" aria-modal="true" aria-labelledby="studio-pdf-title">
+            <header class="ft-studio-pdf-header">
+                <div><h2 id="studio-pdf-title" class="text-sm font-bold text-brand">Vista previa PDF</h2><p class="text-[10px] text-slate-500" x-text="isDirty ? 'Incluye cambios aún no guardados' : 'Diseño guardado'"></p></div>
+                <button type="button" @click="closePdfPreview()" class="ft-studio-icon-button" aria-label="Cerrar vista previa PDF">✕</button>
+            </header>
+            <p class="ft-studio-pdf-metrics" aria-live="polite" x-show="pdfPreviewMetricsText" x-text="pdfPreviewMetricsText"></p>
+            <div class="ft-studio-pdf-frame-wrap">
+                <div x-show="isGeneratingPdf" class="ft-studio-pdf-loading" role="status">Generando PDF…</div>
+                <div x-show="!isGeneratingPdf && previewNotice" class="ft-studio-pdf-error" role="alert" x-text="previewNotice"></div>
+                <iframe x-ref="pdfFrame" :src="previewPdfObjectUrl" @load="markPdfDisplayed()" class="ft-studio-pdf-frame" title="Certificado en formato PDF"></iframe>
+            </div>
+        </section>
+    </div>
     <div x-cloak x-show="showVersionDialog" class="ft-studio-modal-backdrop" @click.self="closeVersionDialog()" @keydown.escape.stop="closeVersionDialog()">
         <section x-ref="versionDialog" role="dialog" aria-modal="true" aria-labelledby="studio-version-title" tabindex="-1" class="ft-studio-modal" @keydown.tab="trapVersionFocus($event)">
             <div class="flex justify-between items-start gap-4"><div><p class="ft-eyebrow">Historial de diseño</p><h2 id="studio-version-title" class="text-xl text-brand font-bold mt-2">Crear versión {{ $template->current_version + 1 }}.0</h2></div><button type="button" @click="closeVersionDialog()" class="ft-studio-icon-button" aria-label="Cerrar ventana">✕</button></div>

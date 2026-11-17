@@ -152,6 +152,34 @@ class CertificateLayoutService
     private function arrange(array &$elements, array $types, string $orientation, string $group, array $page): void
     {
         $indexes = array_keys(array_filter($elements, fn (array $element): bool => in_array($element['type'] ?? '', $types, true) && empty($element['is_locked'])));
+        if ($group === 'signatures') {
+            $signatureIndexes = array_keys(array_filter($elements, fn (array $element): bool => in_array($element['type'] ?? '', $types, true)));
+            $count = count($signatureIndexes);
+            if ($count === 0) {
+                return;
+            }
+
+            $columns = $count <= 3 ? max(1, $count) : 2;
+            $rows = (int) ceil($count / $columns);
+            $width = (56 - 4 * ($columns - 1)) / $columns;
+            $height = min($orientation === 'portrait' ? 10.5 : 13, 18 / $rows);
+
+            foreach ($signatureIndexes as $position => $index) {
+                if (! empty($elements[$index]['is_locked'])) {
+                    continue;
+                }
+
+                $row = intdiv($position, $columns);
+                $rowCount = min($columns, $count - $row * $columns);
+                $rowWidth = $rowCount * $width + max(0, $rowCount - 1) * 4;
+                $x = 50 - $rowWidth / 2 + ($position % $columns) * ($width + 4);
+                $y = ($orientation === 'portrait' ? 82.5 : 81) - ($rows - 1) * $height + $row * $height;
+                $elements[$index] = array_merge($elements[$index], compact('x', 'y', 'width', 'height'));
+            }
+
+            return;
+        }
+
         $count = count($indexes);
         foreach ($indexes as $position => $index) {
             $portrait = $orientation === 'portrait';
@@ -167,14 +195,6 @@ class CertificateLayoutService
                 $x = 96 - $width;
                 $y = 96 - $height;
                 $x = max(3, $x - $position * ($width + 1));
-            } else {
-                $columns = min(3, $count);
-                $rows = (int) ceil($count / max(1, $columns));
-                $width = (56 - 4 * ($columns - 1)) / max(1, $columns);
-                $height = min($portrait ? 10.5 : 13, 18 / $rows);
-                $x = 8 + ($position % $columns) * ($width + 4);
-                $y = ($portrait ? 82.5 : 81) - ($rows - 1) * $height + intdiv($position, $columns) * $height;
-                $elements[$index]['styles']['font_size'] = $columns > 2 ? 10 : 11.5;
             }
             $elements[$index] = array_merge($elements[$index], compact('x', 'y', 'width', 'height'));
         }

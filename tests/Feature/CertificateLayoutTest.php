@@ -66,6 +66,92 @@ class CertificateLayoutTest extends TestCase
         }
     }
 
+    public function test_layout_refresh_distributes_one_to_six_signatures_in_balanced_rows(): void
+    {
+        $expectedX = [
+            1 => [22],
+            2 => [22, 52],
+            3 => [22, 42, 62],
+            4 => [22, 52, 22, 52],
+            5 => [22, 52, 22, 52, 37],
+            6 => [22, 52, 22, 52, 22, 52],
+        ];
+        $expectedY = [
+            1 => [81],
+            2 => [81, 81],
+            3 => [81, 81, 81],
+            4 => [72, 72, 81, 81],
+            5 => [69, 69, 75, 75, 81],
+            6 => [69, 69, 75, 75, 81, 81],
+        ];
+        $layouts = app(CertificateLayoutService::class);
+
+        foreach ($expectedX as $count => $xPositions) {
+            $elements = [];
+            for ($index = 0; $index < $count; $index++) {
+                $elements[] = [
+                    'id' => "signature-{$index}",
+                    'type' => $index % 2 === 0 ? 'signature' : 'signature_block',
+                    'name' => "Firma {$index}",
+                    'manual_signature' => true,
+                    'content' => "Autoridad {$index}",
+                    'subtitle' => "Cargo {$index}",
+                    'x' => 10,
+                    'y' => 20,
+                    'width' => 20,
+                    'height' => 8,
+                    'styles' => ['signature_name_size' => 13, 'signature_title_size' => 10, 'signature_line_color' => '#123456'],
+                ];
+            }
+
+            $schema = $layouts->improve(['page' => ['content_margin_mm' => 12], 'elements' => $elements], 'landscape');
+            $signatures = array_values(array_filter($schema['elements'], fn (array $element): bool => in_array($element['type'], ['signature', 'signature_block'], true)));
+
+            $this->assertCount($count, $signatures);
+            foreach ($signatures as $index => $signature) {
+                $this->assertEqualsWithDelta($xPositions[$index], $signature['x'], 0.01);
+                $this->assertEqualsWithDelta($expectedY[$count][$index], $signature['y'], 0.01);
+                $this->assertSame("Autoridad {$index}", $signature['content']);
+                $this->assertSame("Cargo {$index}", $signature['subtitle']);
+                $this->assertSame(['signature_name_size' => 13, 'signature_title_size' => 10, 'signature_line_color' => '#123456'], $signature['styles']);
+            }
+        }
+    }
+
+    public function test_layout_refresh_leaves_locked_signature_position_and_properties_unchanged(): void
+    {
+        $locked = [
+            'id' => 'locked-signature',
+            'type' => 'signature_block',
+            'name' => 'Firma protegida',
+            'manual_signature' => true,
+            'content' => 'Autoridad bloqueada',
+            'subtitle' => 'Cargo protegido',
+            'x' => 17,
+            'y' => 64,
+            'width' => 19,
+            'height' => 9,
+            'is_locked' => true,
+            'styles' => ['signature_name_size' => 14, 'signature_title_size' => 10, 'signature_line_color' => '#654321'],
+        ];
+        $schema = app(CertificateLayoutService::class)->improve([
+            'page' => ['content_margin_mm' => 12],
+            'elements' => [$locked, [
+                'id' => 'movable-signature',
+                'type' => 'signature_block',
+                'x' => 10,
+                'y' => 20,
+                'width' => 20,
+                'height' => 8,
+                'styles' => ['signature_name_size' => 11],
+            ]],
+        ], 'landscape');
+        $signatures = array_values(array_filter($schema['elements'], fn (array $element): bool => in_array($element['type'], ['signature', 'signature_block'], true)));
+
+        $this->assertSame($locked, $signatures[0]);
+        $this->assertNotSame([$locked['x'], $locked['y']], [$signatures[1]['x'], $signatures[1]['y']]);
+    }
+
     public function test_every_initial_template_renders_on_one_a4_page_with_canonical_styles(): void
     {
         foreach (CertificateTemplate::all() as $template) {

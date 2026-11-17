@@ -18,10 +18,11 @@ use App\Services\TemplateEngineService;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 
 class CertificateTemplateController extends Controller
 {
@@ -35,7 +36,7 @@ class CertificateTemplateController extends Controller
     {
         $user = $request->user();
         $query = CertificateTemplate::select([
-            'id', 'name', 'slug', 'category', 'organizational_unit_id', 'description',
+            'id', 'name', 'slug', 'category', 'organizational_unit_id', 'description', 'updated_at',
             'orientation', 'view_path', 'background_image', 'configuration', 'current_version',
             'is_active', 'is_default', 'created_by_user_id',
         ])->with(['createdBy', 'organizationalUnit'])->withCount('certificates');
@@ -58,20 +59,17 @@ class CertificateTemplateController extends Controller
             $query->where('category', $category);
         }
 
-        if ($orientation = $request->input('orientation')) {
-            $query->where('orientation', $orientation);
+        $sort = $request->input('sort', 'updated');
+        if (! in_array($sort, ['updated', 'name_asc', 'name_desc'], true)) {
+            $sort = 'updated';
         }
+        match ($sort) {
+            'name_asc' => $query->orderBy('name')->orderByDesc('updated_at'),
+            'name_desc' => $query->orderByDesc('name')->orderByDesc('updated_at'),
+            default => $query->orderByDesc('updated_at')->orderByDesc('id'),
+        };
 
-        if ($paperFormat = $request->input('paper_format')) {
-            $query->where(function ($paperQuery) use ($paperFormat): void {
-                $paperQuery->where('configuration->page->paper_format', $paperFormat);
-                if ($paperFormat === 'a4') {
-                    $paperQuery->orWhereNull('configuration->page->paper_format');
-                }
-            });
-        }
-
-        $templates = $query->orderBy('is_default', 'desc')->orderBy('name')->paginate(9)->withQueryString();
+        $templates = $query->paginate(9)->withQueryString();
         $designs = CertificateTemplate::whereKey($templates->getCollection()->modelKeys())
             ->get(['id', 'configuration'])->keyBy('id');
         foreach ($templates as $template) {
@@ -82,7 +80,7 @@ class CertificateTemplateController extends Controller
 
         $paperFormats = $this->templateEngine->paperFormats();
 
-        return view('templates.index', compact('templates', 'categories', 'units', 'paperFormats'));
+        return view('templates.index', compact('templates', 'categories', 'units', 'paperFormats', 'sort'));
     }
 
     public function create(Request $request)
@@ -186,18 +184,28 @@ class CertificateTemplateController extends Controller
      */
     public function designer(Request $request, CertificateTemplate $template): View
     {
+        if ($request->user()->isOperator()) {
+            abort_unless(
+                $template->organizational_unit_id !== null
+                    && (int) $template->organizational_unit_id === (int) $request->user()->organizational_unit_id,
+                403,
+                'Solo puede usar el Diseñador con plantillas de su unidad.',
+            );
+        }
+
         if ($request->user()->isUnitScoped() && $template->organizational_unit_id && $template->organizational_unit_id !== $request->user()->organizational_unit_id) {
             abort(403, 'No tiene autorización para acceder al diseñador de una plantilla de otra carrera o unidad.');
         }
 
         $template->load('organizationalUnit');
-        $logos = InstitutionalAsset::active()->ofType(InstitutionalAsset::TYPE_LOGO)->get();
-        $signatures = InstitutionalAsset::active()->ofType(InstitutionalAsset::TYPE_SIGNATURE)->get();
-        $stamps = InstitutionalAsset::active()->ofType(InstitutionalAsset::TYPE_STAMP)->get();
-        $watermarks = InstitutionalAsset::active()->ofType(InstitutionalAsset::TYPE_WATERMARK)->get();
-        $backgrounds = InstitutionalAsset::active()->ofType(InstitutionalAsset::TYPE_BACKGROUND)->get();
-        $decoratives = InstitutionalAsset::active()->ofType(InstitutionalAsset::TYPE_DECORATIVE)->get();
-        $allAssets = InstitutionalAsset::active()->get();
+        $availableAssets = InstitutionalAsset::visibleTo($request->user())->active();
+        $logos = (clone $availableAssets)->ofType(InstitutionalAsset::TYPE_LOGO)->get();
+        $signatures = (clone $availableAssets)->ofType(InstitutionalAsset::TYPE_SIGNATURE)->get();
+        $stamps = (clone $availableAssets)->ofType(InstitutionalAsset::TYPE_STAMP)->get();
+        $watermarks = (clone $availableAssets)->ofType(InstitutionalAsset::TYPE_WATERMARK)->get();
+        $backgrounds = (clone $availableAssets)->ofType(InstitutionalAsset::TYPE_BACKGROUND)->get();
+        $decoratives = (clone $availableAssets)->ofType(InstitutionalAsset::TYPE_DECORATIVE)->get();
+        $allAssets = (clone $availableAssets)->get();
 
         $schema = $this->templateEngine->normalizeSchema(
             $template->configuration ?? [],
@@ -216,7 +224,9 @@ class CertificateTemplateController extends Controller
             abort_unless($request->user()->canAccessOrganizationalUnit($returnActivity->organizational_unit_id), 403);
         }
 
-        return view('templates.designer', compact('template', 'logos', 'signatures', 'stamps', 'watermarks', 'backgrounds', 'decoratives', 'allAssets', 'schema', 'certificateTypes', 'layoutPresets', 'paperFormats', 'returnActivity'));
+        $designerRevision = $this->designerRevision($template);
+
+        return view('templates.designer', compact('template', 'logos', 'signatures', 'stamps', 'watermarks', 'backgrounds', 'decoratives', 'allAssets', 'schema', 'certificateTypes', 'layoutPresets', 'paperFormats', 'returnActivity', 'designerRevision'));
     }
 
     /**
@@ -224,6 +234,15 @@ class CertificateTemplateController extends Controller
      */
     public function updateDesigner(Request $request, CertificateTemplate $template)
     {
+        if ($request->user()->isOperator()) {
+            abort_unless(
+                $template->organizational_unit_id !== null
+                    && (int) $template->organizational_unit_id === (int) $request->user()->organizational_unit_id,
+                403,
+                'Solo puede guardar cambios en plantillas de su unidad.',
+            );
+        }
+
         if ($request->user()->isUnitScoped()) {
             if ($template->organizational_unit_id === null) {
                 return back()->with('error', 'Las plantillas centrales de la Facultad solo pueden ser editadas por el Administrador Central. Por favor utilice la opción "Duplicar" para adaptar esta plantilla a su carrera.');
@@ -243,12 +262,28 @@ class CertificateTemplateController extends Controller
             'schema_json' => ['nullable', 'string'],
             'change_summary' => ['nullable', 'string', 'max:255'],
             'create_new_version' => ['nullable', 'boolean'],
+            'autosave' => ['nullable', 'boolean'],
+            'expected_revision' => ['nullable', 'string', 'size:64'],
             'return_activity_id' => ['nullable', 'integer', 'exists:activities,id'],
         ]);
 
+        $isAutosave = $request->boolean('autosave');
+        if ($isAutosave && (! $request->filled('expected_revision') || $request->boolean('create_new_version'))) {
+            throw ValidationException::withMessages([
+                'expected_revision' => 'No se pudo validar la revisión actual del diseño.',
+            ]);
+        }
+
         $schema = [];
-        if (! empty($validated['schema_json'])) {
-            $schema = json_decode($validated['schema_json'], true) ?? [];
+        if (isset($validated['schema_json']) && $validated['schema_json'] !== '') {
+            try {
+                $schema = json_decode($validated['schema_json'], true, 512, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                throw ValidationException::withMessages(['schema_json' => 'El diseño enviado no contiene un esquema JSON válido.']);
+            }
+            if (! is_array($schema)) {
+                throw ValidationException::withMessages(['schema_json' => 'El esquema del diseño debe ser un objeto JSON.']);
+            }
         } elseif (! empty($validated['schema'])) {
             $schema = $validated['schema'];
         }
@@ -257,50 +292,126 @@ class CertificateTemplateController extends Controller
         $schema = $this->templateEngine->normalizeSchema($schema, $validated['orientation'], $paperFormat);
         $schema['layout_version'] = CertificateLayoutService::VERSION;
 
-        $newVersionNumber = $template->current_version;
-        if (! empty($validated['create_new_version'])) {
-            $newVersionNumber = $template->current_version + 1;
-        }
-
-        $template->update([
-            'name' => $validated['name'],
-            'category' => $validated['category'],
-            'orientation' => $validated['orientation'],
-            'description' => $validated['description'] ?? $template->description,
-            'configuration' => $schema,
-            'current_version' => $newVersionNumber,
-        ]);
-
-        // Registrar o actualizar versión
-        CertificateTemplateVersion::updateOrCreate(
-            [
-                'certificate_template_id' => $template->id,
-                'version_number' => $newVersionNumber,
-            ],
-            [
-                'name' => "Versión {$newVersionNumber}.0",
-                'orientation' => $template->orientation,
-                'design_schema' => $schema,
-                'change_summary' => $validated['change_summary'] ?? 'Actualización de diseño visual de la plantilla',
-                'created_by_user_id' => $request->user()->id,
-            ]
-        );
-
-        AuditLog::log(
-            'template_updated',
-            "Plantilla '{$template->name}' actualizada a versión {$newVersionNumber}.0",
-            $template
-        );
-
+        $returnActivity = null;
         if (! empty($validated['return_activity_id'])) {
             $returnActivity = Activity::findOrFail($validated['return_activity_id']);
             abort_unless($request->user()->canAccessOrganizationalUnit($returnActivity->organizational_unit_id), 403);
+        }
 
-            return redirect()->route('activities.certificate-preview', ['activity' => $returnActivity, 'template_id' => $template->id])
+        $result = DB::transaction(function () use ($request, $template, $validated, $schema, $isAutosave): array {
+            $currentTemplate = CertificateTemplate::query()->lockForUpdate()->findOrFail($template->id);
+            $expectedRevision = $validated['expected_revision'] ?? null;
+            $currentRevision = $this->designerRevision($currentTemplate);
+
+            if ($expectedRevision !== null && ! hash_equals($currentRevision, $expectedRevision)) {
+                return ['conflict' => true, 'revision' => $currentRevision];
+            }
+
+            $newVersionNumber = $currentTemplate->current_version;
+            if (! $isAutosave && ! empty($validated['create_new_version'])) {
+                $newVersionNumber++;
+            }
+
+            $currentTemplate->update([
+                'name' => $validated['name'],
+                'category' => $validated['category'],
+                'orientation' => $validated['orientation'],
+                'description' => $validated['description'] ?? $currentTemplate->description,
+                'configuration' => $schema,
+                'current_version' => $newVersionNumber,
+            ]);
+
+            CertificateTemplateVersion::updateOrCreate(
+                [
+                    'certificate_template_id' => $currentTemplate->id,
+                    'version_number' => $newVersionNumber,
+                ],
+                [
+                    'name' => "Versión {$newVersionNumber}.0",
+                    'orientation' => $currentTemplate->orientation,
+                    'design_schema' => $schema,
+                    'change_summary' => $validated['change_summary'] ?? 'Actualización de diseño visual de la plantilla',
+                    'created_by_user_id' => $request->user()->id,
+                ]
+            );
+
+            AuditLog::log(
+                'template_updated',
+                "Plantilla '{$currentTemplate->name}' actualizada a versión {$newVersionNumber}.0",
+                $currentTemplate
+            );
+
+            return [
+                'conflict' => false,
+                'template' => $currentTemplate,
+                'version' => $newVersionNumber,
+                'revision' => $this->designerRevision($currentTemplate),
+            ];
+        });
+
+        if ($result['conflict']) {
+            $message = 'La plantilla cambió en el servidor. Se conservaron los cambios locales; recarga el diseñador antes de volver a guardar.';
+
+            if ($isAutosave) {
+                return response()->json(['message' => $message, 'revision' => $result['revision']], 409);
+            }
+
+            return back()->withInput()->with('error', $message);
+        }
+
+        if ($isAutosave) {
+            return response()->json([
+                'revision' => $result['revision'],
+                'version' => $result['version'],
+            ]);
+        }
+
+        $savedTemplate = $result['template'];
+        $newVersionNumber = $result['version'];
+        if ($returnActivity) {
+            return redirect()->route('activities.certificate-preview', ['activity' => $returnActivity, 'template_id' => $savedTemplate->id])
                 ->with('success', 'Diseño de la plantilla guardado. Puede generar una nueva vista previa.');
         }
 
         return back()->with('success', "Diseño de la plantilla guardado exitosamente (Versión {$newVersionNumber}.0).");
+    }
+
+    /**
+     * Creates a stable optimistic-concurrency token from the editable template state.
+     */
+    private function designerRevision(CertificateTemplate $template): string
+    {
+        $state = [
+            'name' => $template->name,
+            'category' => $template->category,
+            'orientation' => $template->orientation,
+            'description' => $template->description,
+            'configuration' => $this->sortRevisionData($template->configuration ?? []),
+            'current_version' => $template->current_version,
+        ];
+
+        return hash('sha256', json_encode($state, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    /**
+     * Sorts object keys without changing ordered schema lists.
+     *
+     * @param  array<mixed>  $value
+     * @return array<mixed>
+     */
+    private function sortRevisionData(array $value): array
+    {
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        foreach ($value as $key => $item) {
+            if (is_array($item)) {
+                $value[$key] = $this->sortRevisionData($item);
+            }
+        }
+
+        return $value;
     }
 
     /**
@@ -406,14 +517,52 @@ class CertificateTemplateController extends Controller
      */
     public function previewPdf(Request $request, CertificateTemplate $template): Response
     {
-        $sample = $request->validate([
+        $rules = [
             'certificate_type_id' => ['nullable', 'integer', 'exists:certificate_types,id'],
             'score' => ['nullable', 'numeric', 'between:0,100'],
             'score_label' => ['nullable', 'string', 'max:255'],
             'validity_type' => ['nullable', 'string', 'in:permanent,years,custom'],
             'issue_date' => ['nullable', 'date_format:Y-m-d'],
             'expiration_date' => ['required_if:validity_type,custom', 'nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
-        ]);
+        ];
+        if ($request->isMethod('post')) {
+            $rules['schema_json'] = ['required', 'string', 'max:2000000'];
+        }
+
+        $startedAt = hrtime(true);
+        $sample = $request->validate($rules);
+        $previewTemplate = $template;
+        if ($request->isMethod('post')) {
+            try {
+                $submittedSchema = json_decode($sample['schema_json'], true, 512, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                throw ValidationException::withMessages(['schema_json' => 'El diseño enviado no contiene un esquema JSON válido.']);
+            }
+
+            if (! is_array($submittedSchema) || ! is_array($submittedSchema['elements'] ?? null)) {
+                throw ValidationException::withMessages(['schema_json' => 'El esquema del diseño no contiene una lista de elementos válida.']);
+            }
+
+            $page = $submittedSchema['page'] ?? null;
+            if (! is_array($page)) {
+                throw ValidationException::withMessages(['schema_json' => 'El esquema del diseño no contiene una página válida.']);
+            }
+
+            $orientation = $page['orientation'] ?? null;
+            $paperFormat = $page['paper_format'] ?? null;
+            if (! in_array($orientation, ['landscape', 'portrait'], true)) {
+                throw ValidationException::withMessages(['schema_json' => 'Selecciona una orientación válida para el diseño.']);
+            }
+            if (! is_string($paperFormat) || ! array_key_exists($paperFormat, $this->templateEngine->paperFormats())) {
+                throw ValidationException::withMessages(['schema_json' => 'Selecciona un tamaño de papel válido para el diseño.']);
+            }
+
+            $submittedSchema = $this->templateEngine->normalizeSchema($submittedSchema, $orientation, $paperFormat);
+            $previewTemplate = clone $template;
+            $previewTemplate->setAttribute('configuration', $submittedSchema);
+            $previewTemplate->setAttribute('orientation', $orientation);
+        }
+
         $type = isset($sample['certificate_type_id'])
             ? CertificateType::where('is_active', true)->findOrFail($sample['certificate_type_id'])
             : (CertificateType::where('is_active', true)->orderBy('name')->first() ?? new CertificateType(['name' => 'Certificado', 'has_score' => false]));
@@ -457,15 +606,29 @@ class CertificateTemplateController extends Controller
             'validity_type' => $validityType,
             'score' => $score,
             'score_label' => $type->has_score ? ($sample['score_label'] ?? null) : null,
-            'certificate_template_id' => $template->id,
+            'certificate_template_id' => $previewTemplate->id,
             'status' => Certificate::STATUS_VIGENTE,
         ]);
         $dummyCertificate->setRelation('beneficiary', $beneficiary);
         $dummyCertificate->setRelation('activity', $activity);
         $dummyCertificate->setRelation('certificateType', $type);
-        $dummyCertificate->setRelation('certificateTemplate', $template);
+        $dummyCertificate->setRelation('certificateTemplate', $previewTemplate);
 
+        $preparationMs = (hrtime(true) - $startedAt) / 1_000_000;
+        $generationStartedAt = hrtime(true);
         $pdf = $this->pdfService->render($dummyCertificate);
+        if ($request->isMethod('post')) {
+            $bytes = $pdf->output();
+            $generationMs = (hrtime(true) - $generationStartedAt) / 1_000_000;
+
+            return response($bytes, 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="vista-previa-'.$template->slug.'.pdf"',
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+                'Server-Timing' => sprintf('preparation;dur=%.2f, generation;dur=%.2f', $preparationMs, $generationMs),
+            ]);
+        }
 
         return $pdf->stream("vista-previa-{$template->slug}.pdf");
     }

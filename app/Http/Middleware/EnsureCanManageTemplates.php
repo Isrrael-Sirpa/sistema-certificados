@@ -14,8 +14,17 @@ class EnsureCanManageTemplates
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
+        $canUseAssignedUnitDesigner = $user?->isOperator()
+            && $user->organizational_unit_id !== null
+            && $request->routeIs(
+                'templates.index',
+                'templates.designer',
+                'templates.designer.update',
+                'templates.preview',
+                'templates.live-preview',
+            );
 
-        if (! $user || ! $user->canManageTemplates()) {
+        if (! $user || (! $user->canManageTemplates() && ! $canUseAssignedUnitDesigner)) {
             abort(403, 'No tiene permisos para gestionar plantillas institucionales.');
         }
 

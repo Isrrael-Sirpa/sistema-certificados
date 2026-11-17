@@ -128,16 +128,18 @@ class CertificatePdfService
             $stampBase64 = $stampRef ? $this->assetManager->getAssetBase64($stampRef) : null;
         }
 
-        $cornersBase64 = [
-            'tl' => $this->assetManager->getAssetBase64('assets/institutional/esquinero_tl.svg'),
-            'tr' => $this->assetManager->getAssetBase64('assets/institutional/esquinero_tr.svg'),
-            'bl' => $this->assetManager->getAssetBase64('assets/institutional/esquinero_bl.svg'),
-            'br' => $this->assetManager->getAssetBase64('assets/institutional/esquinero_br.svg'),
-        ];
-
         // Normalizar esquema asegurando estructura de elementos
         $schema = $this->templateEngine->normalizeSchema($schema, $orientation, $paperFormat);
         $paper = $this->paperSizeService->normalizePage($schema['page'] ?? [], $orientation, $paperFormat);
+        $cornersBase64 = [];
+        if (($schema['border_style'] ?? '') !== 'none') {
+            $cornersBase64 = [
+                'tl' => $this->assetManager->getAssetBase64('assets/institutional/esquinero_tl.svg'),
+                'tr' => $this->assetManager->getAssetBase64('assets/institutional/esquinero_tr.svg'),
+                'bl' => $this->assetManager->getAssetBase64('assets/institutional/esquinero_bl.svg'),
+                'br' => $this->assetManager->getAssetBase64('assets/institutional/esquinero_br.svg'),
+            ];
+        }
 
         // Pre-procesar elementos si existen en el esquema (soporte integral para snapshots y emisión en vivo)
         if (! empty($schema['elements']) && is_array($schema['elements'])) {

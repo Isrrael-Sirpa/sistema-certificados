@@ -37,11 +37,17 @@
             left: 7mm;
             width: {{ $paperWidth - 14 }}mm;
             height: {{ $paperHeight - 14 }}mm;
-            @if(($schema['border_style'] ?? '') === 'ornamental-double')
+            @if(($schema['border_style'] ?? 'ornamental-double') === 'ornamental-double')
                 border: 3px double {{ $schema['secondary_color'] ?? '#d4af37' }};
             @elseif(($schema['border_style'] ?? '') === 'gold-filigree')
                 border: 4px solid {{ $schema['secondary_color'] ?? '#d4af37' }};
-            @elseif(($schema['border_style'] ?? '') === 'none')
+            @elseif(($schema['border_style'] ?? '') === 'institutional')
+                border: 2px solid {{ $schema['primary_color'] ?? '#024966' }};
+            @elseif(($schema['border_style'] ?? '') === 'minimalist')
+                border: 1px solid {{ $schema['primary_color'] ?? '#024966' }};
+            @elseif(($schema['border_style'] ?? '') === 'double-line')
+                border: 3px double {{ $schema['primary_color'] ?? '#024966' }};
+            @elseif(in_array($schema['border_style'] ?? '', ['none', 'decorative-corners'], true))
                 border: none;
             @else
                 border: 2px solid {{ $schema['primary_color'] ?? '#024966' }};
@@ -55,11 +61,11 @@
             left: 10mm;
             width: {{ $paperWidth - 20 }}mm;
             height: {{ $paperHeight - 20 }}mm;
-            @if(($schema['border_style'] ?? '') === 'ornamental-double')
+            @if(($schema['border_style'] ?? 'ornamental-double') === 'ornamental-double')
                 border: 1px solid {{ $schema['primary_color'] ?? '#024966' }};
             @elseif(($schema['border_style'] ?? '') === 'gold-filigree')
                 border: 1px dashed {{ $schema['secondary_color'] ?? '#d4af37' }};
-            @elseif(($schema['border_style'] ?? '') === 'none')
+            @elseif(in_array($schema['border_style'] ?? '', ['none', 'decorative-corners', 'minimalist'], true))
                 border: none;
             @else
                 border: 1px solid {{ $schema['secondary_color'] ?? '#d4af37' }};
@@ -333,7 +339,7 @@
     <div class="border-outer"></div>
     <div class="border-inner">
         
-        @if(!empty($corners_base64) && ($schema['border_style'] ?? '') !== 'none')
+        @if(!empty($corners_base64) && in_array($schema['border_style'] ?? 'ornamental-double', ['ornamental-double', 'gold-filigree', 'decorative-corners'], true))
             @if(!empty($corners_base64['tl']))
                 <img src="{{ $corners_base64['tl'] }}" style="position: absolute; top: -3mm; left: -3mm; width: 22mm; height: 22mm; z-index: 2; pointer-events: none;" alt="esquinero">
             @endif

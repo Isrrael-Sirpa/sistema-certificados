@@ -20,6 +20,7 @@ use App\Services\PaperSizeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -108,6 +109,8 @@ class ActivityController extends Controller
             'requires_payment' => ['required', 'boolean'],
             'cost_amount' => [Rule::excludeIf(fn (): bool => ! $request->boolean('requires_payment')), Rule::requiredIf(fn (): bool => $request->boolean('requires_payment')), 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
             'resolution_number' => ['nullable', 'string', 'max:100'],
+            'resolution_document' => ['nullable', 'file', 'mimes:pdf', 'extensions:pdf', 'max:10240'],
+            'remove_resolution_document' => ['sometimes', 'boolean'],
             'target_audience_mode' => ['nullable', 'string', 'in:own_unit,all_faculty,specific_units'],
             'allowed_unit_ids' => ['nullable', 'array'],
             'allowed_unit_ids.*' => ['exists:organizational_units,id'],
@@ -141,6 +144,14 @@ class ActivityController extends Controller
             ?? ($activityData['organizational_unit_id'] ? Activity::AUDIENCE_OWN_UNIT : Activity::AUDIENCE_ALL_FACULTY);
 
         $activity = Activity::create($activityData);
+        if ($request->hasFile('resolution_document')) {
+            $documentPath = $request->file('resolution_document')->store('activity-resolutions/'.$activity->id, 'local');
+            abort_unless(is_string($documentPath), 500, 'No fue posible almacenar el documento de resolución.');
+            $activity->update([
+                'resolution_document_path' => $documentPath,
+                'resolution_document_name' => basename(str_replace('\\', '/', $request->file('resolution_document')->getClientOriginalName())),
+            ]);
+        }
 
         if ($activity->target_audience_mode === Activity::AUDIENCE_SPECIFIC_UNITS && ! empty($validated['allowed_unit_ids'])) {
             $activity->allowedUnits()->sync($validated['allowed_unit_ids']);
@@ -352,6 +363,8 @@ class ActivityController extends Controller
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'academic_hours' => ['required', 'integer', 'min:0', 'max:1000'],
             'resolution_number' => ['nullable', 'string', 'max:100'],
+            'resolution_document' => ['nullable', 'file', 'mimes:pdf', 'extensions:pdf', 'max:10240'],
+            'remove_resolution_document' => ['sometimes', 'boolean'],
             'target_audience_mode' => ['nullable', 'string', 'in:own_unit,all_faculty,specific_units'],
             'allowed_unit_ids' => ['nullable', 'array'],
             'allowed_unit_ids.*' => ['exists:organizational_units,id'],
@@ -381,11 +394,25 @@ class ActivityController extends Controller
             'target_audience_mode', 'location', 'organizer', 'responsible_authority', 'status',
         ])->toArray();
 
+        $previousResolutionDocumentPath = $activity->resolution_document_path;
+        if ($request->hasFile('resolution_document')) {
+            $documentPath = $request->file('resolution_document')->store('activity-resolutions/'.$activity->id, 'local');
+            abort_unless(is_string($documentPath), 500, 'No fue posible almacenar el documento de resolución.');
+            $activityData['resolution_document_path'] = $documentPath;
+            $activityData['resolution_document_name'] = basename(str_replace('\\', '/', $request->file('resolution_document')->getClientOriginalName()));
+        } elseif ($request->boolean('remove_resolution_document')) {
+            $activityData['resolution_document_path'] = null;
+            $activityData['resolution_document_name'] = null;
+        }
+
         if ($request->user()->isAdmin() && ! empty($validated['organizational_unit_id'])) {
             $activityData['organizational_unit_id'] = $validated['organizational_unit_id'];
         }
 
         $activity->update(array_merge($activityData, $pricing));
+        if (array_key_exists('resolution_document_path', $activityData) && $previousResolutionDocumentPath) {
+            Storage::disk('local')->delete($previousResolutionDocumentPath);
+        }
 
         if (array_key_exists('resolution_number', $validated) && $activity->certificateConfig) {
             $customFields = $activity->certificateConfig->custom_fields_schema ?? [];
@@ -433,6 +460,26 @@ class ActivityController extends Controller
         AuditLog::log('activity_deleted', "Actividad '{$activity->name}' eliminada", $activity);
 
         return redirect()->route('activities.index')->with('success', 'Actividad eliminada correctamente.');
+    }
+
+    public function resolutionDocument(Request $request, Activity $activity)
+    {
+        if ($request->user()->isUnitScoped() && $activity->organizational_unit_id !== $request->user()->organizational_unit_id) {
+            abort(403, 'No tiene autorización para consultar documentos de otra carrera o unidad.');
+        }
+
+        abort_unless($activity->resolution_document_path && Storage::disk('local')->exists($activity->resolution_document_path), 404);
+        $path = Storage::disk('local')->path($activity->resolution_document_path);
+        $filename = 'respaldo-resolucion-'.$activity->id.'.pdf';
+        $disposition = $request->boolean('inline') ? 'inline' : 'attachment';
+
+        return response()->file($path, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => $disposition.'; filename="'.$filename.'"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "sandbox; default-src 'none';",
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     /**

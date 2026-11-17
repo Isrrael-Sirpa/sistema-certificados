@@ -222,7 +222,7 @@ class TemplateEngineService
     }
 
     /**
-     * Definición de las 8 plantillas iniciales profesionales solicitadas.
+     * Definición de las 12 plantillas institucionales iniciales.
      */
     public function getInitialTemplateDefinitions(): array
     {
@@ -894,13 +894,14 @@ class TemplateEngineService
             'width' => round($width / $pageWidth * 100, 4),
             'height' => round($height / $pageHeight * 100, 4),
         ];
-        $addShape = static function (string $id, string $name, float $x, float $y, float $width, float $height, string $fill, float $borderWidth = 0, string $borderColor = '#ffffff', string $shape = 'rectangle', float $rotation = 0) use (&$elements, $position): void {
-            $elements[] = [
+        $addShape = static function (string $id, string $name, float $x, float $y, float $width, float $height, string $fill, float $borderWidth = 0, string $borderColor = '#ffffff', string $shape = 'rectangle', float $rotation = 0, int $zIndex = 2, array $styleOverrides = []) use (&$elements, $position): void {
+            $element = [
                 'id' => $id, 'type' => 'shape', 'shape' => $shape, 'name' => $name,
-                ...$position($x, $y, $width, $height), 'z_index' => 2, 'opacity' => 1,
+                ...$position($x, $y, $width, $height), 'z_index' => $zIndex, 'opacity' => 1,
                 'rotation' => $rotation, 'is_visible' => true, 'is_locked' => false,
-                'styles' => ['fill' => $fill, 'border_width' => $borderWidth, 'border_color' => $borderColor, 'border_radius' => 0],
+                'styles' => array_merge(['fill' => $fill, 'border_width' => $borderWidth, 'border_color' => $borderColor, 'border_style' => 'solid', 'border_radius' => 0], $styleOverrides),
             ];
+            $elements[] = $element;
         };
         $addText = static function (string $id, string $name, string $content, float $x, float $y, float $width, float $height, float $fontSize, string $color, string $weight = 'normal', string $align = 'center', string $font = 'DejaVu Serif') use (&$elements, $position): void {
             $elements[] = [
@@ -930,10 +931,11 @@ class TemplateEngineService
         ];
 
         $frameInset = in_array($composition['style'], ['double', 'elegant', 'honor'], true) ? 8.0 : 6.0;
-        $addShape('preset-'.$definition['slug'].'-frame-outer', 'Marco exterior', $frameInset, $frameInset, $pageWidth - 2 * $frameInset, $pageHeight - 2 * $frameInset, 'transparent', $composition['style'] === 'double' ? 1.4 : 1.1, $secondary);
+        $outerFrameStyle = ['ornamental_frame_role' => 'outer'];
+        $addShape('preset-'.$definition['slug'].'-frame-outer', 'Marco exterior', $frameInset, $frameInset, $pageWidth - 2 * $frameInset, $pageHeight - 2 * $frameInset, 'transparent', $composition['style'] === 'double' ? 1.4 : 1.1, $secondary, 'rectangle', 0, 2, $outerFrameStyle);
         if (in_array($composition['style'], ['double', 'elegant', 'honor'], true)) {
             $innerInset = $frameInset + 3.2;
-            $addShape('preset-'.$definition['slug'].'-frame-inner', 'Filete interior', $innerInset, $innerInset, $pageWidth - 2 * $innerInset, $pageHeight - 2 * $innerInset, 'transparent', .7, $primary);
+            $addShape('preset-'.$definition['slug'].'-frame-inner', 'Filete interior', $innerInset, $innerInset, $pageWidth - 2 * $innerInset, $pageHeight - 2 * $innerInset, 'transparent', .7, $primary, 'rectangle', 0, 2, ['ornamental_frame_role' => 'inner']);
         }
 
         if (in_array($composition['style'], ['gradient', 'conference', 'geometric'], true)) {
@@ -1042,7 +1044,7 @@ class TemplateEngineService
         ];
 
         return [
-            'layout_version' => 2, 'layout_profile' => 'predefined', 'preset_revision' => 3, 'theme' => $composition['style'],
+            'layout_version' => 2, 'layout_profile' => 'predefined', 'preset_revision' => 3, 'ornamental_frames_mode' => 'elements', 'theme' => $composition['style'],
             'primary_color' => $primary, 'secondary_color' => $secondary, 'accent_color' => $secondary,
             'text_color' => '#273746', 'font_family' => $composition['style'] === 'speaker' ? 'DejaVu Sans' : 'DejaVu Serif',
             'border_style' => 'none', 'show_stamp' => false, 'show_qr' => true, 'signatures' => [], 'elements' => $elements,

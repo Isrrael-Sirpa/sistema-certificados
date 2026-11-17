@@ -3,6 +3,28 @@
     $paperHeight = (float) ($schema['page']['height_mm'] ?? (($orientation ?? 'landscape') === 'portrait' ? 297 : 210));
     $paperFormat = $schema['page']['paper_format'] ?? 'a4';
     $paperName = \App\Services\PaperSizeService::FORMATS[$paperFormat]['name'] ?? 'A4';
+    $borderStyle = $schema['border_style'] ?? 'ornamental-double';
+    $hasOrnamentalFrameElements = ($schema['ornamental_frames_mode'] ?? null) === 'elements'
+        || (bool) array_filter(
+            $schema['elements'] ?? [],
+            static fn (array $element): bool => in_array($element['styles']['ornamental_frame_role'] ?? null, ['outer', 'inner', 'corner'], true),
+        );
+    $outerBorder = match ($borderStyle) {
+        'none', 'decorative-corners' => 'none',
+        'ornamental-double' => '3px double '.($schema['secondary_color'] ?? '#d4af37'),
+        'gold-filigree' => '4px solid '.($schema['secondary_color'] ?? '#d4af37'),
+        'institutional' => '2px solid '.($schema['primary_color'] ?? '#024966'),
+        'minimalist' => '1px solid '.($schema['primary_color'] ?? '#024966'),
+        'double-line' => '3px double '.($schema['primary_color'] ?? '#024966'),
+        default => '2px solid '.($schema['primary_color'] ?? '#024966'),
+    };
+    $innerBorder = match ($borderStyle) {
+        'none', 'decorative-corners', 'minimalist' => 'none',
+        'ornamental-double' => '1px solid '.($schema['primary_color'] ?? '#024966'),
+        'gold-filigree' => '1px dashed '.($schema['secondary_color'] ?? '#d4af37'),
+        default => '1px solid '.($schema['secondary_color'] ?? '#d4af37'),
+    };
+    $showFrameCorners = in_array($borderStyle, ['ornamental-double', 'gold-filigree', 'decorative-corners'], true);
     $resolveAssetUrl = static function (array $element): string {
         $asset = (string) (($element['asset_base64'] ?? '') ?: (($element['asset_url'] ?? '') ?: ($element['asset_path'] ?? '')));
         if (preg_match('#^https?://#i', $asset)) {
@@ -86,10 +108,17 @@
          style="aspect-ratio: {{ $paperWidth }}/{{ $paperHeight }}; background: {{ $schema['page']['background_color'] ?? '#ffffff' }}; {{ $orientation === 'portrait' ? 'max-width: 680px;' : '' }} font-family: {{ $schema['font_family'] ?? 'Helvetica' }}, sans-serif;">
 
         <!-- Outer & Inner Borders -->
-        <div class="absolute inset-2 border-2 rounded-sm pointer-events-none z-10"
-             style="border-color: {{ $schema['primary_color'] ?? '#024966' }};"></div>
-        <div class="absolute inset-3.5 border border-dashed rounded-sm pointer-events-none z-10"
-             style="border-color: {{ $schema['secondary_color'] ?? '#d4af37' }};"></div>
+        @if(!$hasOrnamentalFrameElements && $borderStyle !== 'none')
+            <div class="absolute inset-2 rounded-sm pointer-events-none z-10"
+                 style="border: {{ $outerBorder }};"></div>
+            <div class="absolute inset-3.5 rounded-sm pointer-events-none z-10"
+                 style="border: {{ $innerBorder }};"></div>
+        @endif
+        @if($showFrameCorners && $borderStyle !== 'none' && !$hasOrnamentalFrameElements)
+            @foreach(['tl' => 'esquinero_tl.svg', 'tr' => 'esquinero_tr.svg', 'bl' => 'esquinero_bl.svg', 'br' => 'esquinero_br.svg'] as $corner => $asset)
+                <img src="{{ asset('assets/institutional/'.$asset) }}" class="absolute z-10 h-11 w-11 pointer-events-none opacity-85 {{ str_contains($corner, 't') ? 'top-[22px]' : 'bottom-[22px]' }} {{ str_contains($corner, 'l') ? 'left-[22px]' : 'right-[22px]' }}" alt="">
+            @endforeach
+        @endif
 
         <!-- Render Content -->
         <div class="w-full h-full {{ (!empty($schema['elements']) && count($schema['elements']) > 0) ? 'relative' : 'p-6 md:p-10 relative flex flex-col justify-between' }} overflow-hidden">
@@ -102,7 +131,7 @@
                         @php($previewStyles = array_merge($el, is_array($el['styles'] ?? null) ? $el['styles'] : []))
 
                         @if(in_array($el['type'], ['shape', 'band', 'rectangle', 'ellipse'], true))
-                            <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 1 }}; transform: rotate({{ $el['rotation'] ?? 0 }}deg); background: {{ $previewStyles['fill'] ?? ($schema['primary_color'] ?? '#024966') }}; border: {{ $previewStyles['border_width'] ?? 0 }}px solid {{ $previewStyles['border_color'] ?? ($schema['secondary_color'] ?? '#d4af37') }}; border-radius: {{ ($el['shape'] ?? $el['type']) === 'ellipse' ? '50%' : (($previewStyles['border_radius'] ?? 0).'px') }};"></div>
+                            <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 1 }}; transform: rotate({{ $el['rotation'] ?? 0 }}deg); background: {{ $previewStyles['fill'] ?? ($schema['primary_color'] ?? '#024966') }}; border: {{ $previewStyles['border_width'] ?? 0 }}px {{ in_array($previewStyles['border_style'] ?? 'solid', ['solid', 'dashed', 'dotted', 'double', 'none'], true) ? ($previewStyles['border_style'] ?? 'solid') : 'solid' }} {{ $previewStyles['border_color'] ?? ($schema['secondary_color'] ?? '#d4af37') }}; border-radius: {{ ($el['shape'] ?? $el['type']) === 'ellipse' ? '50%' : (($previewStyles['border_radius'] ?? 0).'px') }};"></div>
                         @elseif($el['type'] === 'watermark')
                             @if(($el['watermark_type'] ?? '') === 'image' && $previewAssetUrl !== '')
                                 <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: 1; opacity: {{ $el['opacity'] ?? 0.06 }}; text-align: center; pointer-events: none;">

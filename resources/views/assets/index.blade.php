@@ -64,9 +64,14 @@
                         {{ $asset->is_active ? 'Activo' : 'Inactivo' }}
                     </span>
 
-                    <img src="{{ $asset->url }}"
-                         alt="{{ $asset->name }}"
-                         class="max-h-28 max-w-full object-contain filter drop-shadow-xs transition-transform group-hover:scale-105 duration-300">
+                    @if(str_starts_with((string) $asset->mime_type, 'image/') || in_array(strtolower(pathinfo($asset->file_path, PATHINFO_EXTENSION)), ['svg', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'], true))
+                        <img src="{{ $asset->url }}" alt="{{ $asset->name }}" class="max-h-28 max-w-full object-contain filter drop-shadow-xs transition-transform group-hover:scale-105 duration-300">
+                    @else
+                        <a href="{{ $asset->url }}" target="_blank" rel="noopener" class="flex h-full w-full flex-col items-center justify-center gap-2 text-brand" aria-label="Consultar {{ $asset->name }}">
+                            <span class="rounded-xl bg-white px-4 py-2 text-lg font-black shadow-xs">{{ strtoupper(pathinfo($asset->file_path, PATHINFO_EXTENSION)) ?: 'FILE' }}</span>
+                            <span class="text-[10px] font-semibold">Abrir documento</span>
+                        </a>
+                    @endif
                 </div>
 
                 <!-- Info Box -->
@@ -94,20 +99,24 @@
 
                     <!-- Actions -->
                     <div class="flex items-center justify-between pt-3 border-t border-slate-100">
-                        <form method="POST" action="{{ route('assets.toggle-status', $asset) }}">
-                            @csrf
-                            <button type="submit" class="text-xs font-semibold {{ $asset->is_active ? 'text-amber-600 hover:text-amber-800' : 'text-emerald-600 hover:text-emerald-800' }}">
-                                {{ $asset->is_active ? 'Desactivar' : 'Activar' }}
-                            </button>
-                        </form>
+                        @if(auth()->user()->isAdmin())
+                            <form method="POST" action="{{ route('assets.toggle-status', $asset) }}">
+                                @csrf
+                                <button type="submit" class="text-xs font-semibold {{ $asset->is_active ? 'text-amber-600 hover:text-amber-800' : 'text-emerald-600 hover:text-emerald-800' }}">
+                                    {{ $asset->is_active ? 'Desactivar' : 'Activar' }}
+                                </button>
+                            </form>
+                        @endif
 
-                        <form method="POST" action="{{ route('assets.destroy', $asset) }}" onsubmit="return confirm('¿Seguro que desea eliminar este recurso institucional?');">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="text-xs text-red-500 hover:text-red-700 font-medium">
-                                Eliminar
-                            </button>
-                        </form>
+                        @if($asset->canBeDeletedBy(auth()->user()))
+                            <form method="POST" action="{{ route('assets.destroy', $asset) }}" onsubmit="return confirm('¿Seguro que desea eliminar este recurso institucional?');">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="text-xs text-red-500 hover:text-red-700 font-medium">
+                                    Eliminar
+                                </button>
+                            </form>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -200,24 +209,26 @@
                 <!-- File Upload -->
                 <div class="rounded-2xl border border-dashed border-brand/30 bg-brand-soft/35 p-4">
                     <label for="asset-upload-file" class="ft-field-label">
-                        Archivo de Imagen / Vector <span class="text-red-500">*</span>
+                        Imagen, vector o documento PDF <span class="text-red-500">*</span>
                     </label>
-                    <input id="asset-upload-file" type="file" name="file" accept=".png,.jpg,.jpeg,.svg,.webp" required
+                    <input id="asset-upload-file" type="file" name="file" accept=".png,.jpg,.jpeg,.svg,.webp,.gif,.bmp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.rtf" required
                            class="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-brand file:text-white hover:file:bg-brand-deep cursor-pointer">
                     <p class="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
-                        Formatos: <strong class="text-slate-700">PNG, JPG/JPEG, SVG, WebP</strong> (Máx. 4MB).<br>
+                        Formatos: <strong class="text-slate-700">Imágenes SVG, PNG, JPG, WebP, GIF, BMP; PDF, Word, Excel, PowerPoint, TXT y RTF</strong> (Máx. 5 MB).<br>
+                        <span class="text-slate-400">Los documentos se consultan desde la biblioteca y no se insertan como imágenes en el certificado.</span><br>
                         <span class="text-slate-400">💡 <strong>Marcas de agua y logos:</strong> Se recomienda PNG con fondo transparente o SVG para nitidez perfecta. Las imágenes JPG de alta resolución también son procesadas automáticamente para el motor PDF.</span>
                     </p>
                 </div>
 
-                <!-- Mandatory Identity Toggle -->
-                <div class="flex items-center gap-2 pt-2">
-                    <input type="checkbox" name="is_mandatory" value="1" id="is_mandatory"
-                           class="w-4 h-4 text-brand border-slate-300 rounded focus:ring-brand">
-                    <label for="is_mandatory" class="text-xs text-slate-700 font-medium">
-                        Elemento de identidad institucional obligatoria (no se podrá omitir)
-                    </label>
-                </div>
+                @if(auth()->user()->isAdmin())
+                    <div class="flex items-center gap-2 pt-2">
+                        <input type="checkbox" name="is_mandatory" value="1" id="is_mandatory"
+                               class="w-4 h-4 text-brand border-slate-300 rounded focus:ring-brand">
+                        <label for="is_mandatory" class="text-xs text-slate-700 font-medium">
+                            Elemento de identidad institucional obligatoria (no se podrá omitir)
+                        </label>
+                    </div>
+                @endif
 
                 <div class="ft-dialog-actions">
                     <button type="button" @click="uploadModalOpen = false"

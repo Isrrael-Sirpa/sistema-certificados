@@ -1,0 +1,174 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CertificateTemplate;
+use App\Models\InstitutionalAsset;
+use App\Models\OrganizationalUnit;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class InstitutionalAssetPermissionsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $adminUser;
+
+    protected OrganizationalUnit $aeronautica;
+
+    protected OrganizationalUnit $mecanica;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+
+        $this->adminUser = User::whereHas('role', fn ($query) => $query->where('name', Role::ADMIN))->firstOrFail();
+        $this->aeronautica = OrganizationalUnit::where('code', 'aeronautica')->firstOrFail();
+        $this->mecanica = OrganizationalUnit::where('code', 'electromecanica')->firstOrFail();
+    }
+
+    public function test_uploads_are_shared_with_the_same_unit_across_roles_and_hidden_from_other_units(): void
+    {
+        Storage::fake('public');
+        $director = $this->userInUnit(Role::JEFE_CARRERA, $this->aeronautica);
+        $secretary = $this->userInUnit(Role::SECRETARIA, $this->aeronautica);
+        $otherUnitSecretary = $this->userInUnit(Role::SECRETARIA, $this->mecanica);
+        $asset = $this->createUnitAsset($director, $this->aeronautica, 'Recurso de Aeronáutica');
+
+        $sameUnitLibrary = $this->actingAs($secretary)->get(route('assets.index'));
+        $sameUnitLibrary->assertOk()->assertSee($asset->name);
+        $sameUnitLibrary->assertDontSee('action="'.route('assets.destroy', $asset).'"', false);
+        $this->get(route('assets.file', $asset))->assertOk();
+        $sameUnitDesigner = $this->get(route('templates.designer', CertificateTemplate::firstOrFail()));
+        $sameUnitDesigner->assertOk();
+        $this->assertTrue($sameUnitDesigner->viewData('allAssets')->contains('id', $asset->id));
+
+        $otherUnitLibrary = $this->actingAs($otherUnitSecretary)->get(route('assets.index'));
+        $otherUnitLibrary->assertOk()->assertDontSee($asset->name);
+        $this->get(route('assets.file', $asset))->assertNotFound();
+        $otherUnitDesigner = $this->get(route('templates.designer', CertificateTemplate::firstOrFail()));
+        $otherUnitDesigner->assertOk();
+        $this->assertFalse($otherUnitDesigner->viewData('allAssets')->contains('id', $asset->id));
+    }
+
+    public function test_any_authenticated_role_can_upload_and_new_resources_keep_the_uploaders_unit(): void
+    {
+        Storage::fake('public');
+        $operator = $this->userInUnit(Role::OPERATOR, $this->aeronautica);
+
+        $this->actingAs($operator)->post(route('assets.store'), [
+            'name' => 'Sello de Operaciones',
+            'type' => InstitutionalAsset::TYPE_STAMP,
+            'is_mandatory' => true,
+            'file' => UploadedFile::fake()->image('sello.png'),
+        ])->assertRedirect();
+
+        $asset = InstitutionalAsset::where('name', 'Sello de Operaciones')->firstOrFail();
+        $this->assertSame($operator->id, $asset->created_by_user_id);
+        $this->assertSame($this->aeronautica->id, $asset->organizational_unit_id);
+        $this->assertFalse($asset->is_global);
+        $this->assertFalse($asset->is_mandatory);
+        Storage::disk('public')->assertExists($asset->file_path);
+        $this->get(route('assets.index'))->assertOk()->assertSee($asset->name);
+
+        $template = CertificateTemplate::firstOrFail();
+        $template->organizational_unit_id = $this->aeronautica->id;
+        $template->save();
+
+        $designer = $this->get(route('templates.designer', $template));
+        $designer->assertOk();
+        $this->assertTrue($designer->viewData('allAssets')->contains('id', $asset->id));
+
+        $templateConfiguration = $template->configuration;
+        $this->put(route('templates.designer.update', $template), [
+            'name' => $template->name,
+            'category' => $template->category,
+            'orientation' => $template->orientation,
+            'paper_format' => $templateConfiguration['page']['paper_format'] ?? 'a4',
+            'schema_json' => json_encode($templateConfiguration),
+        ])->assertSessionHas('success');
+
+        $this->get(route('templates.designer', CertificateTemplate::whereNull('organizational_unit_id')->firstOrFail()))
+            ->assertForbidden();
+        $this->get(route('templates.create'))->assertForbidden();
+    }
+
+    public function test_only_the_uploader_can_delete_a_unit_asset_and_superadmin_owns_global_assets(): void
+    {
+        Storage::fake('public');
+        $director = $this->userInUnit(Role::JEFE_CARRERA, $this->aeronautica);
+        $secretary = $this->userInUnit(Role::SECRETARIA, $this->aeronautica);
+        $unitAsset = $this->createUnitAsset($director, $this->aeronautica, 'Marco compartido');
+
+        $this->actingAs($secretary)->get(route('assets.index'))
+            ->assertOk()
+            ->assertDontSee('action="'.route('assets.destroy', $unitAsset).'"', false);
+        $this->delete(route('assets.destroy', $unitAsset))->assertForbidden();
+        $this->actingAs($this->adminUser)->delete(route('assets.destroy', $unitAsset))->assertForbidden();
+        $this->actingAs($director)->delete(route('assets.destroy', $unitAsset))->assertRedirect();
+        $this->assertDatabaseMissing('institutional_assets', ['id' => $unitAsset->id]);
+
+        $this->actingAs($this->adminUser)->post(route('assets.store'), [
+            'name' => 'Marco global UMSA',
+            'type' => InstitutionalAsset::TYPE_DECORATIVE,
+            'file' => UploadedFile::fake()->image('marco-global.png'),
+        ])->assertRedirect();
+        $globalAsset = InstitutionalAsset::where('name', 'Marco global UMSA')->firstOrFail();
+        $this->assertSame($this->adminUser->id, $globalAsset->created_by_user_id);
+        $this->assertNull($globalAsset->organizational_unit_id);
+        $this->assertTrue($globalAsset->is_global);
+        $otherUnitSecretary = $this->userInUnit(Role::SECRETARIA, $this->mecanica);
+        $this->actingAs($secretary)->get(route('assets.index'))->assertOk()->assertSee($globalAsset->name);
+        $this->actingAs($otherUnitSecretary)->get(route('assets.index'))->assertOk()->assertSee($globalAsset->name);
+        $this->delete(route('assets.destroy', $globalAsset))->assertForbidden();
+        $this->actingAs($this->adminUser)->delete(route('assets.destroy', $globalAsset))->assertRedirect();
+        $this->assertDatabaseMissing('institutional_assets', ['id' => $globalAsset->id]);
+    }
+
+    public function test_existing_unowned_resources_remain_global_and_cannot_be_deleted_by_unit_users(): void
+    {
+        $secretary = $this->userInUnit(Role::SECRETARIA, $this->aeronautica);
+        $legacyAsset = InstitutionalAsset::create([
+            'name' => 'Recurso oficial heredado',
+            'type' => InstitutionalAsset::TYPE_DECORATIVE,
+            'file_path' => 'assets/institutional/legacy-official.png',
+            'mime_type' => 'image/png',
+        ])->refresh();
+
+        $this->assertTrue($legacyAsset->is_global);
+        $this->actingAs($secretary)->get(route('assets.index'))->assertOk()->assertSee($legacyAsset->name);
+        $this->delete(route('assets.destroy', $legacyAsset))->assertForbidden();
+    }
+
+    private function userInUnit(string $roleName, OrganizationalUnit $unit): User
+    {
+        $role = Role::where('name', $roleName)->firstOrFail();
+
+        return User::factory()->create([
+            'role_id' => $role->id,
+            'organizational_unit_id' => $unit->id,
+        ]);
+    }
+
+    private function createUnitAsset(User $owner, ?OrganizationalUnit $unit, string $name, bool $isGlobal = false): InstitutionalAsset
+    {
+        $path = 'assets/institutional/'.str($name)->slug().'.png';
+        Storage::disk('public')->put($path, 'asset-content');
+
+        return InstitutionalAsset::create([
+            'name' => $name,
+            'type' => InstitutionalAsset::TYPE_DECORATIVE,
+            'file_path' => $path,
+            'mime_type' => 'image/png',
+            'created_by_user_id' => $owner->id,
+            'organizational_unit_id' => $unit?->id,
+            'is_global' => $isGlobal,
+            'is_active' => true,
+        ]);
+    }
+}

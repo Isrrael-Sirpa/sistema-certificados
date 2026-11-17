@@ -11,6 +11,9 @@ function certificateStudio(config) {
     const listeners = [];
     const handledKeys = new WeakSet();
     let historyTimer = null;
+    let localDraftTimer = null;
+    let autoSaveTimer = null;
+    let draftDatabasePromise = null;
     let resizeObserver = null;
     let savedState = '';
     let initialized = false;
@@ -20,12 +23,14 @@ function certificateStudio(config) {
     let pointerId = null;
     let gestureState = null;
     let gestureRedo = [];
+    let ignoreCanvasClickTimer = null;
     let signatureGroupStart = null;
     let signatureLayoutTimer = null;
     let idSequence = 0;
 
     return {
         templateId: config.templateId,
+        userId: config.userId,
         currentVersion: Number(config.currentVersion) || 1,
         name: config.name || '',
         category: config.category || 'institucional',
@@ -61,9 +66,20 @@ function certificateStudio(config) {
         backLink: config.backUrl || config.backLink || '',
         backUrl: config.backUrl || config.backLink || '',
         previewPdfUrl: config.previewPdfUrl || '',
+        saveUrl: config.saveUrl || '',
+        csrfToken: config.csrfToken || '',
+        baseRevision: config.initialRevision || '',
         leftTab: 'tools',
         libFilter: 'all',
         selectedId: null,
+        selectedIds: [],
+        snapEnabled: true,
+        selectionBox: null,
+        marqueeStart: null,
+        ignoreCanvasClick: false,
+        gestureElements: [],
+        smartGuides: [],
+        distanceLabel: '',
         zoom: 100,
         autoFit: true,
         showGrid: false,
@@ -71,6 +87,12 @@ function certificateStudio(config) {
         showSnapY: false,
         isDirty: false,
         isSaving: false,
+        isAutoSaving: false,
+        isRestoringDraft: true,
+        isConflict: false,
+        saveStatus: 'loading',
+        draftReady: Promise.resolve(),
+        saveSubmission: null,
         activePanel: 'canvas',
         leftPanelOpen: true,
         rightPanelOpen: true,
@@ -78,6 +100,13 @@ function certificateStudio(config) {
         showVersionDialog: false,
         versionChangeSummary: '',
         previewNotice: '',
+        isGeneratingPdf: false,
+        showPdfPreview: false,
+        previewPdfObjectUrl: '',
+        pdfPreviewMetrics: { preparation: null, generation: null, transfer: null, display: null },
+        pdfPreviewStartedAt: 0,
+        pdfPreviewAssignedAt: null,
+        pdfAbortController: null,
         isDragging: false,
         isResizing: false,
         activeElementId: null,
@@ -163,6 +192,15 @@ function certificateStudio(config) {
             listen('pointerup', event => this.handlePointerUp(event));
             listen('pointercancel', event => this.handlePointerCancel(event));
             listen('keydown', event => this.handleKeyDown(event));
+            listen('offline', () => {
+                if (this.isDirty && !this.isConflict) { this.saveStatus = 'offline-pending'; }
+            });
+            listen('online', () => {
+                if (this.isDirty && !this.isConflict) {
+                    this.saveStatus = 'syncing';
+                    this.scheduleAutoSave(0);
+                }
+            });
             listen('beforeunload', event => {
                 this.refreshDirtyState();
                 if (!this.isDirty || this.isSaving || allowNavigation) { return; }
@@ -182,15 +220,23 @@ function certificateStudio(config) {
                 }
                 if (this.autoFit) { this.fitCanvas(); }
             });
+            this.draftReady = this.restoreLocalDraft();
         },
 
         destroy() {
             destroyed = true;
             clearTimeout(historyTimer);
+            clearTimeout(localDraftTimer);
+            clearTimeout(autoSaveTimer);
+            clearTimeout(ignoreCanvasClickTimer);
             historyTimer = null;
+            localDraftTimer = null;
+            autoSaveTimer = null;
+            ignoreCanvasClickTimer = null;
             listeners.splice(0).forEach(remove => remove());
             resizeObserver?.disconnect();
             resizeObserver = null;
+            this.pdfAbortController?.abort();
             this.releasePointer();
             this.isDragging = false;
             this.isResizing = false;
@@ -202,6 +248,39 @@ function certificateStudio(config) {
         },
 
         get selectedElement() { return this.elements.find(element => element.id === this.selectedId) || null; },
+        get selectedElements() { return this.elements.filter(element => this.selectedIds.includes(element.id)); },
+        get hasOrnamentalFrameElements() {
+            return this.schema.ornamental_frames_mode === 'elements' || this.elements.some(element => element.type === 'shape' && (
+                ['outer', 'inner', 'corner'].includes(element.styles?.ornamental_frame_role)
+            ));
+        },
+        get saveStatusText() {
+            return ({
+                loading: 'Verificando borrador local…',
+                pending: 'Cambios pendientes',
+                saving: 'Guardando cambios…',
+                syncing: 'Sincronizando cambios…',
+                saved: 'Todos los cambios guardados',
+                'local-saved': 'Borrador guardado localmente',
+                'offline-pending': 'Sin conexión · guardando borrador local…',
+                offline: 'Sin conexión · cambios locales guardados',
+                error: 'Error al guardar · borrador local conservado',
+                'storage-error': 'No se pudo guardar el borrador local',
+                conflict: 'Conflicto · borrador local conservado',
+            })[this.saveStatus] || 'Cambios pendientes';
+        },
+        get pdfPreviewMetricsText() {
+            const labels = [
+                ['preparation', 'Preparación'],
+                ['generation', 'Generación'],
+                ['transfer', 'Transferencia'],
+                ['display', 'Visualización'],
+            ];
+            return labels
+                .filter(([key]) => Number.isFinite(this.pdfPreviewMetrics[key]))
+                .map(([key, label]) => `${label}: ${Math.round(this.pdfPreviewMetrics[key])} ms`)
+                .join(' · ');
+        },
         get isDesktop() { return this.viewportWidth >= 1024; },
         get sortedLayers() { return [...this.elements].sort((a, b) => (b.z_index || 0) - (a.z_index || 0)); },
         get selectedPaper() { return this.paperFormats[this.paperFormat] || this.paperFormats.a4; },
@@ -308,6 +387,9 @@ function certificateStudio(config) {
             if (this.libFilter === 'all') { return this.allAssets; }
             return this.allAssets.filter(asset => (asset.category || asset.type || '').includes(this.libFilter));
         },
+        get filteredVisualAssets() {
+            return this.filteredAssets.filter(asset => this.isVisualAsset(asset));
+        },
 
         getDocumentState() {
             const schema = clone(this.schema);
@@ -328,9 +410,222 @@ function certificateStudio(config) {
             this.redoStack = [];
             allowNavigation = false;
             this.previewNotice = '';
+            this.saveStatus = this.isConflict ? 'conflict' : (this.isOnline() ? 'pending' : 'offline-pending');
+            this.queuePersistence();
             if (this.isDragging || this.isResizing) { return; }
             clearTimeout(historyTimer);
             historyTimer = setTimeout(() => this.pushHistoryState(), 400);
+        },
+        isOnline() { return window.navigator?.onLine !== false; },
+        draftKey() { return `certificate-studio-v1:${this.userId}:${this.templateId}`; },
+        openDraftDatabase() {
+            if (!window.indexedDB) { return Promise.reject(new Error('Este navegador no permite guardar borradores sin conexión.')); }
+            if (!draftDatabasePromise) {
+                draftDatabasePromise = new Promise((resolve, reject) => {
+                    const request = window.indexedDB.open('certificate-studio-drafts', 1);
+                    request.onupgradeneeded = () => {
+                        const database = request.result;
+                        if (!database.objectStoreNames.contains('drafts')) {
+                            database.createObjectStore('drafts', { keyPath: 'key' });
+                        }
+                    };
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error || new Error('No se pudo abrir el almacenamiento local de borradores.'));
+                    request.onblocked = () => reject(new Error('El almacenamiento local de borradores está bloqueado por otra pestaña.'));
+                });
+            }
+            return draftDatabasePromise;
+        },
+        draftStoreRequest(method, value = null) {
+            return this.openDraftDatabase().then(database => new Promise((resolve, reject) => {
+                const transaction = database.transaction(['drafts'], method === 'get' ? 'readonly' : 'readwrite');
+                const store = transaction.objectStore('drafts');
+                const request = method === 'get'
+                    ? store.get(this.draftKey())
+                    : method === 'delete'
+                        ? store.delete(this.draftKey())
+                        : store.put(value);
+                let result;
+                request.onsuccess = () => { result = request.result; };
+                request.onerror = () => reject(request.error || new Error('No se pudo leer o guardar el borrador local.'));
+                transaction.oncomplete = () => resolve(result);
+                transaction.onerror = () => reject(transaction.error || new Error('Falló la transacción del borrador local.'));
+                transaction.onabort = () => reject(transaction.error || new Error('Se canceló la transacción del borrador local.'));
+            }));
+        },
+        async readLocalDraft() {
+            return this.draftStoreRequest('get');
+        },
+        async writeLocalDraft(snapshot = this.serializeDocument(), revision = this.baseRevision) {
+            if (!this.isDirty || snapshot === savedState) { return true; }
+            try {
+                await this.draftStoreRequest('put', {
+                    key: this.draftKey(),
+                    document: snapshot,
+                    serverDocument: this.persistedDocumentSnapshot(snapshot),
+                    revision,
+                    savedAt: new Date().toISOString(),
+                });
+                if (this.isDirty && !this.isConflict) {
+                    this.saveStatus = this.isOnline() ? 'local-saved' : 'offline';
+                }
+                return true;
+            } catch (error) {
+                this.saveStatus = 'storage-error';
+                this.previewNotice = error.message || 'No se pudo guardar el borrador local.';
+                return false;
+            }
+        },
+        async removeLocalDraft() {
+            try {
+                await this.draftStoreRequest('delete');
+                return true;
+            } catch (error) {
+                this.saveStatus = 'storage-error';
+                this.previewNotice = error.message || 'No se pudo retirar el borrador local confirmado.';
+                return false;
+            }
+        },
+        async restoreLocalDraft() {
+            this.isRestoringDraft = true;
+            this.saveStatus = 'loading';
+            try {
+                const draft = await this.readLocalDraft();
+                if (!draft) {
+                    this.saveStatus = 'saved';
+                    return;
+                }
+                if (draft.serverDocument === this.persistedDocumentSnapshot(this.serializeDocument())) {
+                    const removed = await this.removeLocalDraft();
+                    this.saveStatus = removed ? 'saved' : 'storage-error';
+                    return;
+                }
+                if (draft.revision !== this.baseRevision) {
+                    this.isConflict = true;
+                    this.saveStatus = 'conflict';
+                    this.previewNotice = 'El diseño del servidor cambió desde este borrador. Se conservó la copia local para evitar sobrescribir cambios.';
+                    return;
+                }
+                if (this.isDirty) {
+                    this.isConflict = true;
+                    this.saveStatus = 'conflict';
+                    this.previewNotice = 'Hay cambios actuales y un borrador local pendiente. Se conservaron ambas versiones para evitar sobrescribirlas.';
+                    return;
+                }
+                this.restoreState(draft.document);
+                this.selectedId = null;
+                this.selectedIds = [];
+                this.saveStatus = this.isOnline() ? 'pending' : 'offline-pending';
+            } catch (error) {
+                this.saveStatus = 'storage-error';
+                this.previewNotice = error.message || 'No se pudo recuperar el borrador local.';
+            } finally {
+                this.isRestoringDraft = false;
+                if (this.isDirty && !this.isConflict) { this.queuePersistence(); }
+            }
+        },
+        queuePersistence() {
+            if (destroyed || this.isRestoringDraft || !this.isDirty) { return; }
+            clearTimeout(localDraftTimer);
+            localDraftTimer = setTimeout(() => { this.writeLocalDraft(); }, 350);
+            clearTimeout(autoSaveTimer);
+            autoSaveTimer = null;
+            if (!this.isOnline()) {
+                if (!this.isConflict) { this.saveStatus = 'offline-pending'; }
+                return;
+            }
+            if (!this.isConflict) { this.scheduleAutoSave(1100); }
+        },
+        scheduleAutoSave(delay = 1100) {
+            clearTimeout(autoSaveTimer);
+            autoSaveTimer = setTimeout(() => {
+                autoSaveTimer = null;
+                this.autoSave();
+            }, delay);
+        },
+        async autoSave() {
+            if (this.isRestoringDraft || !this.isDirty || this.isConflict || this.isAutoSaving || this.isSaving) { return false; }
+            if (this.isDragging || this.isResizing) {
+                this.scheduleAutoSave(500);
+                return false;
+            }
+            if (!this.isOnline()) {
+                this.saveStatus = 'offline-pending';
+                await this.writeLocalDraft();
+                return false;
+            }
+            this.flushHistory();
+            const snapshot = this.serializeDocument();
+            const schema = this.buildSchemaForSubmission(JSON.parse(snapshot));
+            const form = document.getElementById('studioForm');
+            const returnActivity = form?.querySelector?.('[name="return_activity_id"]')?.value || null;
+            const payload = {
+                name: this.name,
+                category: this.category,
+                orientation: this.orientation,
+                paper_format: this.paperFormat,
+                description: this.description,
+                schema_json: JSON.stringify(schema),
+                expected_revision: this.baseRevision,
+                autosave: true,
+                create_new_version: false,
+                ...(returnActivity ? { return_activity_id: returnActivity } : {}),
+            };
+            this.isAutoSaving = true;
+            this.saveStatus = this.saveStatus === 'syncing' ? 'syncing' : 'saving';
+            this.previewNotice = '';
+            try {
+                const response = await window.fetch(this.saveUrl, {
+                    method: 'PUT',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': this.csrfToken,
+                    },
+                    body: JSON.stringify(payload),
+                    credentials: 'same-origin',
+                });
+                if (response.status === 409) {
+                    this.isConflict = true;
+                    this.saveStatus = 'conflict';
+                    const conflict = await response.json();
+                    this.previewNotice = conflict.message || 'La plantilla cambió en el servidor. El borrador local se conservó y no se sincronizó.';
+                    await this.writeLocalDraft();
+                    return false;
+                }
+                if (!response.ok) {
+                    let message = 'No fue posible sincronizar el borrador con el servidor.';
+                    try {
+                        const failure = await response.json();
+                        message = failure.message || message;
+                    } catch (error) {
+                        if (error.name !== 'SyntaxError') { throw error; }
+                    }
+                    throw new Error(message);
+                }
+                const result = await response.json();
+                if (typeof result.revision !== 'string' || !result.revision) {
+                    throw new Error('El servidor no confirmó la revisión guardada.');
+                }
+                this.baseRevision = result.revision;
+                savedState = snapshot;
+                this.refreshDirtyState();
+                if (this.serializeDocument() === snapshot) {
+                    this.saveStatus = await this.removeLocalDraft() ? 'saved' : 'storage-error';
+                } else {
+                    await this.writeLocalDraft(this.serializeDocument(), this.baseRevision);
+                    this.saveStatus = this.isDirty ? 'pending' : 'saved';
+                    if (this.isDirty) { this.queuePersistence(); }
+                }
+                return true;
+            } catch (error) {
+                this.saveStatus = this.isOnline() ? 'error' : 'offline';
+                this.previewNotice = error.message || 'No fue posible guardar los cambios.';
+                await this.writeLocalDraft();
+                return false;
+            } finally {
+                this.isAutoSaving = false;
+            }
         },
         flushHistory() {
             clearTimeout(historyTimer);
@@ -341,7 +636,8 @@ function certificateStudio(config) {
             clearTimeout(historyTimer);
             historyTimer = null;
             const snapshot = this.serializeDocument();
-            if (snapshot !== this.undoStack.at(-1)) {
+            const changed = snapshot !== this.undoStack.at(-1);
+            if (changed) {
                 this.undoStack.push(snapshot);
                 if (this.undoStack.length > 60) { this.undoStack.shift(); }
                 this.redoStack = [];
@@ -353,6 +649,7 @@ function certificateStudio(config) {
             for (const property of ['name', 'category', 'description', 'orientation', 'paperFormat', 'schema', 'elements']) { this[property] = state[property]; }
             if (!this.selectedElement) { this.selectedId = null; }
             this.refreshDirtyState();
+            if (this.isDirty) { this.queuePersistence(); }
             if (this.autoFit) { this.nextRender(() => this.fitCanvas()); }
         },
         undo() {
@@ -398,8 +695,7 @@ function certificateStudio(config) {
         isSignatureType(type) { return ['signature', 'signature_block'].includes(type); },
         signatureColumns(count = this.signatureElements.length) {
             if (count <= 3) { return Math.max(1, count); }
-            if (count === 4) { return 2; }
-            return Math.ceil(Math.sqrt(count));
+            return 2;
         },
         defaultSignatureContainer() {
             const margin = this.referenceMarginMm / 10;
@@ -487,7 +783,8 @@ function certificateStudio(config) {
                         if (index >= signatures.length) { break; }
                         const rowCount = Math.min(columns, signatures.length - row * columns);
                         const rowWidth = rowCount * cellWidthMm + Math.max(0, rowCount - 1) * gapMm;
-                        const rowOffset = container.content_alignment === 'center' ? (widthMm - rowWidth) / 2 : container.content_alignment === 'end' ? widthMm - rowWidth : 0;
+                        const rowAlignment = rowCount < columns ? 'center' : container.content_alignment;
+                        const rowOffset = rowAlignment === 'center' ? (widthMm - rowWidth) / 2 : rowAlignment === 'end' ? widthMm - rowWidth : 0;
                         const slotX = container.x_cm * 10 + rowOffset + column * (cellWidthMm + gapMm);
                         slots.push({ x: slotX, y: rowY, width: cellWidthMm, height: rowHeight });
                     }
@@ -496,6 +793,17 @@ function certificateStudio(config) {
 
                 const locked = signatures.filter(element => element.is_locked);
                 const assigned = new Set();
+                const lockedBoxes = locked.map(element => ({
+                    x: Number(element.x) * this.pageWidthMm / 100,
+                    y: Number(element.y) * this.pageHeightMm / 100,
+                    width: Number(element.width) * this.pageWidthMm / 100,
+                    height: Number(element.height) * this.pageHeightMm / 100,
+                }));
+                const placedBoxes = [...lockedBoxes];
+                const overlaps = (first, second) => first.x < second.x + second.width
+                    && first.x + first.width > second.x
+                    && first.y < second.y + second.height
+                    && first.y + first.height > second.y;
                 locked.forEach(element => {
                     const centerX = (Number(element.x) + Number(element.width) / 2) * this.pageWidthMm / 100;
                     const centerY = (Number(element.y) + Number(element.height) / 2) * this.pageHeightMm / 100;
@@ -503,15 +811,51 @@ function certificateStudio(config) {
                     if (nearest) { assigned.add(nearest.index); }
                 });
                 const availableSlots = slots.map((slot, index) => ({ slot, index })).filter(item => !assigned.has(item.index));
-                signatures.filter(element => !element.is_locked).forEach((element, index) => {
-                    const slot = availableSlots[index]?.slot;
-                    if (!slot) { return; }
-                    element.x = round(slot.x / this.pageWidthMm * 100);
-                    element.y = round(slot.y / this.pageHeightMm * 100);
-                    element.width = round(slot.width / this.pageWidthMm * 100);
-                    element.height = round(slot.height / this.pageHeightMm * 100);
+                let couldNotPlace = false;
+                signatures.filter(element => !element.is_locked).forEach(element => {
+                    const elementWidthMm = recalculateDimensions
+                        ? null
+                        : Number(element.width) * this.pageWidthMm / 100;
+                    const elementHeightMm = recalculateDimensions
+                        ? null
+                        : Number(element.height) * this.pageHeightMm / 100;
+                    const available = availableSlots.find(({ slot }) => {
+                        const width = elementWidthMm ?? slot.width;
+                        const height = elementHeightMm ?? slot.height;
+                        const candidate = {
+                            x: slot.x + (slot.width - width) / 2,
+                            y: slot.y + (slot.height - height) / 2,
+                            width,
+                            height,
+                        };
+                        return candidate.x >= marginCm * 10 - 0.01
+                            && candidate.y >= marginCm * 10 - 0.01
+                            && candidate.x + candidate.width <= this.pageWidthMm - marginCm * 10 + 0.01
+                            && candidate.y + candidate.height <= this.pageHeightMm - marginCm * 10 + 0.01
+                            && !placedBoxes.some(box => overlaps(candidate, box));
+                    });
+                    if (!available) { couldNotPlace = true; return; }
+                    const { slot, index } = available;
+                    assigned.add(index);
+                    availableSlots.splice(availableSlots.indexOf(available), 1);
+                    const width = elementWidthMm ?? slot.width;
+                    const height = elementHeightMm ?? slot.height;
+                    const placed = {
+                        x: slot.x + (slot.width - width) / 2,
+                        y: slot.y + (slot.height - height) / 2,
+                        width,
+                        height,
+                    };
+                    element.x = round(placed.x / this.pageWidthMm * 100);
+                    element.y = round(placed.y / this.pageHeightMm * 100);
+                    if (recalculateDimensions) {
+                        element.width = round(slot.width / this.pageWidthMm * 100);
+                        element.height = round(slot.height / this.pageHeightMm * 100);
+                    }
+                    placedBoxes.push(placed);
                 });
-                if (locked.length) { this.previewNotice = 'Las firmas bloqueadas conservaron su posición; se ajustaron las demás.'; }
+                if (couldNotPlace) { this.previewNotice = 'No hay espacio suficiente para acomodar las firmas sin mover o superponer las bloqueadas.'; }
+                else if (locked.length && !this.previewNotice) { this.previewNotice = 'Las firmas bloqueadas conservaron su posición; se ajustaron las demás.'; }
             };
             if (commit) { this.commitChange(apply); } else { apply(); this.markDirty(); }
         },
@@ -734,7 +1078,25 @@ function certificateStudio(config) {
             }
         },
 
-        selectElement(id) { this.selectedId = id; },
+        selectElement(id, event = null) {
+            if (!id) { this.selectedId = null; this.selectedIds = []; return; }
+            if (event?.ctrlKey || event?.metaKey || event?.shiftKey) {
+                this.selectedIds = this.selectedIds.includes(id) ? this.selectedIds.filter(item => item !== id) : [...this.selectedIds, id];
+                this.selectedId = this.selectedIds.at(-1) || null;
+                return;
+            }
+            this.selectedId = id;
+            this.selectedIds = [id];
+        },
+        handleCanvasClick() {
+            if (this.ignoreCanvasClick) {
+                this.ignoreCanvasClick = false;
+                clearTimeout(ignoreCanvasClickTimer);
+                ignoreCanvasClickTimer = null;
+                return;
+            }
+            this.selectElement(null);
+        },
         toggleLeftPanel() {
             if (window.innerWidth < 1024) { this.activePanel = this.activePanel === 'tools' ? 'canvas' : 'tools'; }
             else { this.leftPanelOpen = !this.leftPanelOpen; }
@@ -769,13 +1131,30 @@ function certificateStudio(config) {
             element.y = round(clamp(element.y, 0, 100 - element.height));
         },
         startDrag(event, id) { this.beginPointer(event, id, false); },
+        startMarquee(event) {
+            if (event.button !== 0 || this.isSaving || event.isPrimary === false) { return; }
+            const sheet = document.getElementById('certificateCanvasSheet');
+            const rect = sheet?.getBoundingClientRect();
+            if (!rect?.width || !rect?.height) { return; }
+            const x = (event.clientX - rect.left) / rect.width * 100;
+            const y = (event.clientY - rect.top) / rect.height * 100;
+            this.marqueeStart = { x, y, clientX: event.clientX, clientY: event.clientY, rect, moved: false };
+            this.selectionBox = { left: x, top: y, width: 0, height: 0 };
+            pointerId = event.pointerId ?? null;
+            pointerTarget = event.currentTarget || event.target;
+            if (pointerId !== null && typeof pointerTarget?.setPointerCapture === 'function') {
+                try { pointerTarget.setPointerCapture(pointerId); } catch (error) { pointerTarget = null; }
+            }
+            event.preventDefault();
+        },
         startResize(event, id) { this.beginPointer(event, id, true); },
         beginPointer(event, id, resize) {
             const element = this.elements.find(item => item.id === id);
             if (!element || element.is_locked || this.isSaving || event.isPrimary === false || (event.button !== undefined && event.button !== 0) || this.isDragging || this.isResizing) { return; }
             this.flushHistory();
-            this.selectedId = id;
+            if (!this.selectedIds.includes(id)) { this.selectElement(id, event); }
             this.activeElementId = id;
+            this.gestureElements = (this.selectedIds.length > 1 ? this.selectedElements : [element]).filter(item => !item.is_locked).map(item => ({ id: item.id, x: Number(item.x), y: Number(item.y), width: Number(item.width), height: Number(item.height) }));
             gestureState = this.serializeDocument();
             gestureRedo = [...this.redoStack];
             this.dragStartX = event.clientX;
@@ -795,6 +1174,22 @@ function certificateStudio(config) {
             event.preventDefault?.();
         },
         handlePointerMove(event) {
+            if (this.marqueeStart && (pointerId === null || event.pointerId === pointerId)) {
+                const rect = this.marqueeStart.rect;
+                const x = clamp((event.clientX - rect.left) / rect.width * 100, 0, 100);
+                const y = clamp((event.clientY - rect.top) / rect.height * 100, 0, 100);
+                const left = Math.min(x, this.marqueeStart.x);
+                const top = Math.min(y, this.marqueeStart.y);
+                const right = Math.max(x, this.marqueeStart.x);
+                const bottom = Math.max(y, this.marqueeStart.y);
+                this.selectionBox = { left, top, width: right - left, height: bottom - top };
+                this.marqueeStart.moved = Math.hypot(event.clientX - this.marqueeStart.clientX, event.clientY - this.marqueeStart.clientY) >= 3;
+                this.selectedIds = this.elements
+                    .filter(item => !item.is_locked && item.x < right && item.x + item.width > left && item.y < bottom && item.y + item.height > top)
+                    .map(item => item.id);
+                this.selectedId = this.selectedIds.at(-1) || null;
+                return;
+            }
             if ((!this.isDragging && !this.isResizing) || (pointerId !== null && event.pointerId !== pointerId)) { return; }
             const sheet = document.getElementById('certificateCanvasSheet');
             if (this.activeElementId === '__signature_group__' && signatureGroupStart) {
@@ -827,12 +1222,21 @@ function certificateStudio(config) {
             const dx = (event.clientX - this.dragStartX) / rect.width * 100;
             const dy = (event.clientY - this.dragStartY) / rect.height * 100;
             if (this.isDragging) {
-                element.x = clamp(this.initialElementX + dx, 0, 100 - element.width);
-                element.y = clamp(this.initialElementY + dy, 0, 100 - element.height);
-                this.showSnapX = Math.abs(element.x + element.width / 2 - 50) < 1.2;
-                this.showSnapY = Math.abs(element.y + element.height / 2 - 50) < 1.2;
-                if (this.showSnapX) { element.x = 50 - element.width / 2; }
-                if (this.showSnapY) { element.y = 50 - element.height / 2; }
+                const items = this.gestureElements.length ? this.gestureElements : [{ id: element.id, x: this.initialElementX, y: this.initialElementY, width: element.width, height: element.height }];
+                const minX = Math.min(...items.map(item => item.x)), minY = Math.min(...items.map(item => item.y));
+                const maxX = Math.max(...items.map(item => item.x + item.width)), maxY = Math.max(...items.map(item => item.y + item.height));
+                let moveX = clamp(dx, -minX, 100 - maxX), moveY = clamp(dy, -minY, 100 - maxY);
+                this.smartGuides = []; this.distanceLabel = '';
+                if (this.snapEnabled) {
+                    const moving = items.map(item => ({ l:item.x+moveX, c:item.x+item.width/2+moveX, r:item.x+item.width+moveX, t:item.y+moveY, m:item.y+item.height/2+moveY, b:item.y+item.height+moveY }));
+                    const targets = this.elements.filter(item => !this.selectedIds.includes(item.id) && !item.is_locked);
+                    let bestX = null, bestY = null;
+                    moving.forEach(box => targets.forEach(target => { [[box.l,target.x],[box.c,target.x+target.width/2],[box.r,target.x+target.width+target.width*0]].forEach(([a,b]) => { const d=b-a; if(Math.abs(d)<1.1 && (!bestX||Math.abs(d)<Math.abs(bestX.delta))) bestX={delta:d,line:b}; }); [[box.t,target.y],[box.m,target.y+target.height/2],[box.b,target.y+target.height]].forEach(([a,b]) => { const d=b-a; if(Math.abs(d)<1.1 && (!bestY||Math.abs(d)<Math.abs(bestY.delta))) bestY={delta:d,line:b}; }); }));
+                    if(bestX){ moveX+=bestX.delta; this.smartGuides.push({axis:'x',value:bestX.line}); } if(bestY){ moveY+=bestY.delta; this.smartGuides.push({axis:'y',value:bestY.line}); }
+                }
+                this.gestureElements.forEach(start => { const item=this.elements.find(candidate=>candidate.id===start.id); if(item){item.x=round(start.x+moveX);item.y=round(start.y+moveY);item._studioGeometryManual=true;} });
+                this.showSnapX=this.smartGuides.some(guide=>guide.axis==='x'); this.showSnapY=this.smartGuides.some(guide=>guide.axis==='y');
+                this.distanceLabel=`Δ ${round(moveX)}% × ${round(moveY)}%`;
             } else {
                 element.width = clamp(this.initialElementW + dx, 1, 100 - element.x);
                 element.height = clamp(this.initialElementH + dy, 1, 100 - element.y);
@@ -850,6 +1254,20 @@ function certificateStudio(config) {
             pointerId = null;
         },
         handlePointerUp(event = {}) {
+            if (this.marqueeStart) {
+                const moved = this.marqueeStart.moved;
+                this.marqueeStart = null;
+                this.selectionBox = null;
+                this.releasePointer();
+                if (moved) {
+                    this.ignoreCanvasClick = true;
+                    clearTimeout(ignoreCanvasClickTimer);
+                    ignoreCanvasClickTimer = setTimeout(() => { this.ignoreCanvasClick = false; }, 0);
+                } else {
+                    this.selectElement(null);
+                }
+                return;
+            }
             if ((!this.isDragging && !this.isResizing) || (pointerId !== null && event.pointerId !== undefined && event.pointerId !== pointerId)) { return; }
             this.releasePointer();
             this.isDragging = false;
@@ -898,16 +1316,36 @@ function certificateStudio(config) {
             if (editing || this.showVersionDialog || this.isSaving) { return; }
             if (modifier && key === 'z') { event.preventDefault(); event.shiftKey ? this.redo() : this.undo(); return; }
             if (modifier && key === 'y') { event.preventDefault(); this.redo(); return; }
+            if (modifier && key === 'd') {
+                if (this.selectedIds.length > 1) { this.duplicateSelection(); }
+                else if (this.selectedId) { this.duplicateElement(this.selectedId); }
+                event.preventDefault();
+                return;
+            }
+            if ((key === 'delete' || key === 'backspace') && this.selectedIds.length > 1) {
+                event.preventDefault();
+                this.deleteSelection();
+                return;
+            }
             const element = this.selectedElement;
             if (!element || element.is_locked || event.altKey || modifier) { return; }
             const step = event.shiftKey ? 2 : 0.5;
             if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
                 event.preventDefault();
-                if (event.key === 'ArrowLeft') { element.x = Number(element.x) - step; }
-                if (event.key === 'ArrowRight') { element.x = Number(element.x) + step; }
-                if (event.key === 'ArrowUp') { element.y = Number(element.y) - step; }
-                if (event.key === 'ArrowDown') { element.y = Number(element.y) + step; }
-                this.boundElement(element);
+                const targets = (this.selectedIds.length > 1 ? this.selectedElements : [element]).filter(item => !item.is_locked);
+                const minX = Math.min(...targets.map(item => Number(item.x)));
+                const minY = Math.min(...targets.map(item => Number(item.y)));
+                const maxX = Math.max(...targets.map(item => Number(item.x) + Number(item.width)));
+                const maxY = Math.max(...targets.map(item => Number(item.y) + Number(item.height)));
+                const moveX = event.key === 'ArrowLeft' ? -step : (event.key === 'ArrowRight' ? step : 0);
+                const moveY = event.key === 'ArrowUp' ? -step : (event.key === 'ArrowDown' ? step : 0);
+                const deltaX = clamp(moveX, -minX, 100 - maxX);
+                const deltaY = clamp(moveY, -minY, 100 - maxY);
+                targets.forEach(item => {
+                    item.x = round(Number(item.x) + deltaX);
+                    item.y = round(Number(item.y) + deltaY);
+                    item._studioGeometryManual = true;
+                });
                 this.markDirty();
             } else if (key === 'delete' || key === 'backspace') {
                 event.preventDefault();
@@ -992,7 +1430,16 @@ function certificateStudio(config) {
             this.commitChange(() => { element._studioAdded = true; this.schema.layout_version = 2; this.elements.push(element); this.selectedId = element.id; });
             this.activePanel = 'canvas';
         },
+        isVisualAsset(asset) {
+            const mimeType = String(asset?.mime_type || '').toLowerCase();
+            const format = String(asset?.format || '').toLowerCase();
+            return mimeType.startsWith('image/') || ['svg', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'].includes(format);
+        },
         insertAssetToCanvas(asset) {
+            if (!this.isVisualAsset(asset)) {
+                this.previewNotice = 'Este archivo es un documento de consulta y no se puede insertar como imagen en el certificado.';
+                return;
+            }
             const category = asset.category || asset.type;
             const type = ({ logo: 'logo', watermark: 'watermark', stamp: 'stamp', background: 'background', signature: 'signature' })[category] || 'image';
             const watermark = type === 'watermark';
@@ -1004,6 +1451,7 @@ function certificateStudio(config) {
             if (!element || element.is_locked || element.is_mandatory) { return; }
             this.commitChange(() => {
                 this.elements = this.elements.filter(item => item.id !== id);
+                this.selectedIds = this.selectedIds.filter(selectedId => selectedId !== id);
                 if (this.selectedId === id) { this.selectedId = null; }
                 if (this.isSignatureType(element.type)) {
                     if (this.signatureElements.length) { this.fitSignatureBlock({ commit: false, recalculateDimensions: true }); }
@@ -1011,12 +1459,62 @@ function certificateStudio(config) {
                 }
             });
         },
+        deleteSelection() {
+            const selectedIds = new Set(this.selectedIds);
+            const removable = this.elements.filter(element => selectedIds.has(element.id) && !element.is_locked && !element.is_mandatory);
+            if (!removable.length) { return false; }
+            this.commitChange(() => {
+                const removedSignature = removable.some(element => this.isSignatureType(element.type));
+                const removedIds = new Set(removable.map(element => element.id));
+                this.elements = this.elements.filter(element => !removedIds.has(element.id));
+                this.selectedIds = this.selectedIds.filter(id => !removedIds.has(id));
+                this.selectedId = this.selectedIds.at(-1) || null;
+                if (removedSignature) {
+                    if (this.signatureElements.length) { this.fitSignatureBlock({ commit: false, recalculateDimensions: true }); }
+                    else if (this.schema.page?.signature_container) { delete this.schema.page.signature_container; }
+                }
+            });
+            return true;
+        },
         duplicateElement(id) {
             const original = this.elements.find(item => item.id === id);
             if (!original || original.is_locked) { return; }
             const copy = { ...clone(original), id: `el_${Date.now()}_${++idSequence}`, name: `${original.name || original.type} (Copia)`, x: Number(original.x) + 2, y: Number(original.y) + 2, is_mandatory: false, is_locked: false };
             this.boundElement(copy);
             this.insertElement(copy);
+        },
+        duplicateSelection() {
+            const originals = this.selectedElements.filter(element => !element.is_locked);
+            if (!originals.length) { return false; }
+            const minX = Math.min(...originals.map(element => Number(element.x)));
+            const minY = Math.min(...originals.map(element => Number(element.y)));
+            const maxX = Math.max(...originals.map(element => Number(element.x) + Number(element.width)));
+            const maxY = Math.max(...originals.map(element => Number(element.y) + Number(element.height)));
+            const offsetX = maxX + 2 <= 100 ? 2 : (minX >= 2 ? -2 : 0);
+            const offsetY = maxY + 2 <= 100 ? 2 : (minY >= 2 ? -2 : 0);
+            this.commitChange(() => {
+                const copies = originals.map(original => {
+                    const copy = {
+                        ...clone(original),
+                        id: `el_${Date.now()}_${++idSequence}`,
+                        name: `${original.name || original.type} (Copia)`,
+                        x: Number(original.x) + offsetX,
+                        y: Number(original.y) + offsetY,
+                        is_mandatory: false,
+                        is_locked: false,
+                        _studioAdded: true,
+                    };
+                    this.boundElement(copy);
+                    return copy;
+                });
+                this.elements.push(...copies);
+                this.selectedIds = copies.map(copy => copy.id);
+                this.selectedId = copies.at(-1)?.id || null;
+                if (copies.some(copy => this.isSignatureType(copy.type))) {
+                    this.fitSignatureBlock({ commit: false, recalculateDimensions: true });
+                }
+            });
+            return true;
         },
         toggleVisibility(id) {
             const element = this.elements.find(item => item.id === id);
@@ -1231,12 +1729,204 @@ function certificateStudio(config) {
                 });
 
                 const protectedAdditions = addedElements.filter(element => element.is_locked || element._studioGeometryManual === true);
-                this.resolveContentOverlaps(movable, protectedAdditions);
+                this.resolveContentOverlaps(movable.filter(element => !signatures.includes(element)), protectedAdditions);
+                const excludedOverlapTypes = new Set(['shape', 'watermark', 'background']);
+                const overlappingSignatures = movable.filter(element => signatures.includes(element) && this.elements.some(other =>
+                    other.id !== element.id
+                    && other.is_visible !== false
+                    && !excludedOverlapTypes.has(other.type)
+                    && !this.isLineType(other.type)
+                    && element.x < Number(other.x) + Number(other.width) - 0.01
+                    && element.x + element.width > Number(other.x) + 0.01
+                    && element.y < Number(other.y) + Number(other.height) - 0.01
+                    && element.y + element.height > Number(other.y) + 0.01
+                ));
+                if (overlappingSignatures.length) { this.resolveContentOverlaps(overlappingSignatures, protectedAdditions); }
                 if (textY > footerTopMm) { this.previewNotice = 'El texto supera el espacio disponible entre el contenido y las firmas.'; }
             });
             if (this.autoFit) { this.nextRender(() => this.fitCanvas()); }
         },
         isTextType(type) { return ['text', 'header_title', 'header_subtitle', 'certificate_type', 'beneficiary_name', 'beneficiary_document', 'body_text', 'activity_dates', 'metadata_code'].includes(type); },
+        setDocumentFontFamily(fontFamily) {
+            if (typeof fontFamily !== 'string' || fontFamily.trim() === '') { return; }
+            const previousFontFamily = this.schema.font_family || 'Helvetica';
+            const isPredefinedTemplate = this.schema.layout_profile === 'predefined';
+            this.schema.font_family = fontFamily;
+            this.elements.forEach(element => {
+                if (!this.isTextType(element.type) && !this.isSignatureType(element.type)) { return; }
+                element.styles = element.styles || {};
+                const elementFontFamily = element.styles.font_family || element.font_family;
+                const isPresetDefaultFont = isPredefinedTemplate && elementFontFamily === 'DejaVu Serif';
+                if (!elementFontFamily || elementFontFamily === previousFontFamily || isPresetDefaultFont) {
+                    element.styles.font_family = fontFamily;
+                }
+            });
+            this.markDirty();
+        },
+        setOrnamentalFrameStyle(style) {
+            const appearances = {
+                institutional: {
+                    outer: { border_width: 1.2, border_color: this.schema.primary_color || '#024966', border_style: 'solid' },
+                    inner: { border_width: 0.6, border_color: this.schema.secondary_color || '#d4af37', border_style: 'solid' },
+                    corners: false
+                },
+                'ornamental-double': {
+                    outer: { border_width: 1.4, border_color: this.schema.secondary_color || '#d4af37', border_style: 'double' },
+                    inner: { border_width: 0.7, border_color: this.schema.primary_color || '#024966', border_style: 'solid' },
+                    corners: false
+                },
+                'gold-filigree': {
+                    outer: { border_width: 1.8, border_color: this.schema.secondary_color || '#d4af37', border_style: 'solid' },
+                    inner: { border_width: 0.7, border_color: this.schema.secondary_color || '#d4af37', border_style: 'dashed' },
+                    corners: false
+                },
+                'modern-line': {
+                    outer: { border_width: 1.2, border_color: this.schema.primary_color || '#024966', border_style: 'solid' },
+                    inner: null,
+                    corners: false
+                },
+                minimalist: {
+                    outer: { border_width: 0.65, border_color: this.schema.primary_color || '#024966', border_style: 'solid' },
+                    inner: null,
+                    corners: false
+                },
+                'double-line': {
+                    outer: { border_width: 1.4, border_color: this.schema.primary_color || '#024966', border_style: 'double' },
+                    inner: { border_width: 0.7, border_color: this.schema.secondary_color || '#d4af37', border_style: 'solid' },
+                    corners: false
+                },
+                'decorative-corners': {
+                    outer: { border_width: 0.8, border_color: this.schema.secondary_color || '#d4af37', border_style: 'solid' },
+                    inner: null,
+                    corners: true
+                },
+                none: { outer: null, inner: null, corners: false }
+            };
+            const selectedAppearance = appearances[style];
+            if (!selectedAppearance) { return; }
+            this.schema.border_style = style;
+
+            if (this.schema.layout_profile !== 'predefined') {
+                this.markDirty();
+                return;
+            }
+
+            this.schema.ornamental_frames_mode = 'elements';
+            this.schema.page = this.schema.page || {};
+            this.schema.page.border_style = style;
+            const getFrameRole = element => element.styles?.ornamental_frame_role
+                || (element.id || '').match(/-frame-(outer|inner|corner)(?:-|$)/)?.[1]
+                || null;
+
+            let frames = this.elements.filter(element => element.type === 'shape' && getFrameRole(element));
+            let outer = frames.find(element => getFrameRole(element) === 'outer');
+
+            if (style !== 'none' && !outer) {
+                const insetX = 6 / this.pageWidthMm * 100;
+                const insetY = 6 / this.pageHeightMm * 100;
+                outer = this.createElement('shape', {
+                    name: 'Marco exterior',
+                    shape: 'rectangle',
+                    x: insetX,
+                    y: insetY,
+                    width: 100 - insetX * 2,
+                    height: 100 - insetY * 2,
+                    z_index: 1,
+                    styles: { fill: 'transparent', border_radius: 0, ornamental_frame_role: 'outer' }
+                });
+                this.elements.push(outer);
+                frames.push(outer);
+            }
+
+            let inner = frames.find(element => getFrameRole(element) === 'inner');
+            if (style !== 'none' && selectedAppearance.inner && outer && !outer.is_locked && !inner) {
+                const insetX = 3.2 / this.pageWidthMm * 100;
+                const insetY = 3.2 / this.pageHeightMm * 100;
+                inner = this.createElement('shape', {
+                    name: 'Filete interior',
+                    shape: 'rectangle',
+                    x: Number(outer.x) + insetX,
+                    y: Number(outer.y) + insetY,
+                    width: Number(outer.width) - insetX * 2,
+                    height: Number(outer.height) - insetY * 2,
+                    z_index: 1,
+                    styles: { fill: 'transparent', border_radius: 0, ornamental_frame_role: 'inner' }
+                });
+                this.elements.push(inner);
+                frames.push(inner);
+            }
+
+            if (style === 'decorative-corners' && outer && !outer.is_locked) {
+                const lengthX = 7 / this.pageWidthMm * 100;
+                const lengthY = 7 / this.pageHeightMm * 100;
+                const thicknessX = 0.8 / this.pageWidthMm * 100;
+                const thicknessY = 0.8 / this.pageHeightMm * 100;
+                const right = Number(outer.x) + Number(outer.width);
+                const bottom = Number(outer.y) + Number(outer.height);
+                const cornerSegments = [
+                    ['top-left-horizontal', outer.x, outer.y, lengthX, thicknessY],
+                    ['top-left-vertical', outer.x, outer.y, thicknessX, lengthY],
+                    ['top-right-horizontal', right - lengthX, outer.y, lengthX, thicknessY],
+                    ['top-right-vertical', right - thicknessX, outer.y, thicknessX, lengthY],
+                    ['bottom-left-horizontal', outer.x, bottom - thicknessY, lengthX, thicknessY],
+                    ['bottom-left-vertical', outer.x, bottom - lengthY, thicknessX, lengthY],
+                    ['bottom-right-horizontal', right - lengthX, bottom - thicknessY, lengthX, thicknessY],
+                    ['bottom-right-vertical', right - thicknessX, bottom - lengthY, thicknessX, lengthY]
+                ];
+
+                cornerSegments.forEach(([corner, x, y, width, height]) => {
+                    let element = frames.find(item => getFrameRole(item) === 'corner' && item.styles?.ornamental_frame_corner === corner);
+                    if (element?.is_locked) { return; }
+                    if (!element) {
+                        element = this.createElement('shape', {
+                            name: 'Esquina decorativa',
+                            shape: 'rectangle',
+                            z_index: 1,
+                            styles: { ornamental_frame_role: 'corner', ornamental_frame_corner: corner }
+                        });
+                        this.elements.push(element);
+                        frames.push(element);
+                    }
+                    Object.assign(element, { x, y, width, height, is_visible: true });
+                    element.styles = {
+                        ...element.styles,
+                        fill: this.schema.secondary_color || '#d4af37',
+                        border_color: this.schema.secondary_color || '#d4af37',
+                        border_width: 0,
+                        border_style: 'solid',
+                        ornamental_frame_role: 'corner',
+                        ornamental_frame_corner: corner
+                    };
+                });
+            }
+
+            frames.forEach(element => {
+                if (element.is_locked) { return; }
+                const role = getFrameRole(element);
+                if (role === 'corner') {
+                    element.is_visible = style !== 'none' && selectedAppearance.corners;
+                    return;
+                }
+                const appearance = selectedAppearance[role];
+                element.is_visible = style !== 'none' && Boolean(appearance);
+                if (!appearance) { return; }
+                element.styles = {
+                    ...element.styles,
+                    ...appearance,
+                    fill: 'transparent',
+                    ornamental_frame_role: role
+                };
+            });
+
+            this.markDirty();
+        },
+        setPageBackgroundColor(color) {
+            if (!/^#[0-9a-f]{6}$/i.test(String(color))) { return; }
+            this.schema.page = this.schema.page || {};
+            this.schema.page.background_color = color.toLowerCase();
+            this.schema.page.background_asset_id = null;
+            this.markDirty();
+        },
         getAutoFitRole(element) {
             const content = `${element.name || ''} ${element.content || ''}`.toLowerCase();
             if (element.type === 'header_title') { return 'header'; }
@@ -1322,7 +2012,7 @@ function certificateStudio(config) {
         },
         arrangeAssetGroup(group, region, signatures) {
             if (!group.length) { return; }
-            const columns = signatures ? Math.min(3, group.length) : group.length;
+            const columns = signatures ? this.signatureColumns(group.length) : group.length;
             const rows = Math.ceil(group.length / columns);
             const gap = signatures ? 8 / this.pageWidthMm * 100 : 0;
             const rowHeight = region.height / rows;
@@ -1392,26 +2082,103 @@ function certificateStudio(config) {
             allowNavigation = true;
             return true;
         },
-        previewPdf() {
+        async previewPdf() {
             this.refreshDirtyState();
-            if (this.isDirty) {
-                this.previewNotice = 'Guarde los cambios antes de abrir el PDF. La vista PDF corresponde al último diseño guardado.';
-                return false;
-            }
+            if (this.isGeneratingPdf || this.isRestoringDraft) { return false; }
             if (this.sampleError) { this.previewNotice = this.sampleError; return false; }
             if (!this.previewPdfUrl) { this.previewNotice = 'La vista previa PDF no está disponible para esta plantilla.'; return false; }
             this.previewNotice = '';
-            let url = this.previewPdfUrl;
-            if (this.selectedSampleType) {
-                const parameters = { certificate_type_id: this.sampleTypeId, score: this.sampleSupportsScore ? (this.sampleData.score ?? '') : '', score_label: this.sampleSupportsScore ? this.sampleData.scoreLabel : '', validity_type: this.sampleData.validityType, issue_date: this.sampleIssueDate, expiration_date: this.sampleData.validityType === 'permanent' ? '' : this.sampleExpirationDate };
-                url += (url.includes('?') ? '&' : '?') + Object.entries(parameters).map(([key, value]) => encodeURIComponent(key) + '=' + encodeURIComponent(value ?? '')).join('&');
+            this.showPdfPreview = true;
+            this.isGeneratingPdf = true;
+            this.pdfPreviewStartedAt = window.performance?.now?.() ?? Date.now();
+            this.pdfPreviewMetrics = { preparation: null, generation: null, transfer: null, display: null };
+            const requestStartedAt = window.performance?.now?.() ?? Date.now();
+            this.pdfAbortController = typeof AbortController === 'undefined' ? null : new AbortController();
+            const sample = {
+                certificate_type_id: this.selectedSampleType ? this.sampleTypeId : '',
+                score: this.sampleSupportsScore ? (this.sampleData.score ?? '') : '',
+                score_label: this.sampleSupportsScore ? this.sampleData.scoreLabel : '',
+                validity_type: this.sampleData.validityType,
+                issue_date: this.sampleIssueDate,
+                expiration_date: this.sampleData.validityType === 'permanent' ? '' : this.sampleExpirationDate,
+                schema_json: JSON.stringify(this.buildSchemaForSubmission()),
+            };
+            try {
+                const response = await window.fetch(this.previewPdfUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/pdf, application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': this.csrfToken,
+                    },
+                    body: JSON.stringify(sample),
+                    credentials: 'same-origin',
+                    ...(this.pdfAbortController ? { signal: this.pdfAbortController.signal } : {}),
+                });
+                const headersReceivedAt = window.performance?.now?.() ?? Date.now();
+                if (!response.ok) {
+                    let message = 'No fue posible generar la vista previa PDF.';
+                    try {
+                        const failure = await response.json();
+                        message = failure.message || Object.values(failure.errors || {}).flat()[0] || message;
+                    } catch (error) {
+                        if (error.name !== 'SyntaxError') { throw error; }
+                    }
+                    throw new Error(message);
+                }
+                const contentType = response.headers?.get?.('content-type') || '';
+                if (!contentType.includes('application/pdf')) {
+                    throw new Error('El servidor no devolvió un documento PDF.');
+                }
+                const serverTiming = response.headers?.get?.('server-timing') || '';
+                const timings = Object.fromEntries([...serverTiming.matchAll(/([a-z_-]+);dur=([\d.]+)/gi)].map(([, name, duration]) => [name.toLowerCase(), Number(duration)]));
+                const blob = await response.blob();
+                const blobReadyAt = window.performance?.now?.() ?? Date.now();
+                if (!this.showPdfPreview) { return false; }
+                this.pdfPreviewMetrics = {
+                    preparation: timings.preparation ?? null,
+                    generation: timings.generation ?? null,
+                    transfer: Math.max(0, blobReadyAt - headersReceivedAt),
+                    display: null,
+                };
+                const nextObjectUrl = window.URL.createObjectURL(blob);
+                const previousObjectUrl = this.previewPdfObjectUrl;
+                this.previewPdfObjectUrl = nextObjectUrl;
+                this.pdfPreviewAssignedAt = window.performance?.now?.() ?? Date.now();
+                this.isGeneratingPdf = false;
+                this.pdfAbortController = null;
+                if (previousObjectUrl) { window.URL.revokeObjectURL(previousObjectUrl); }
+                this.pdfPreviewMetrics.request = Math.max(0, blobReadyAt - requestStartedAt);
+                return true;
+            } catch (error) {
+                if (error.name === 'AbortError') { return false; }
+                this.previewNotice = error.message || 'No fue posible generar la vista previa PDF.';
+                return false;
+            } finally {
+                this.isGeneratingPdf = false;
+                this.pdfAbortController = null;
             }
-            window.open(url, '_blank', 'noopener,noreferrer');
-            return true;
         },
-        buildSchemaForSubmission() {
-            const schema = clone(this.schema);
-            schema.elements = clone(this.elements);
+        markPdfDisplayed() {
+            if (!this.previewPdfObjectUrl || this.pdfPreviewAssignedAt === null) { return; }
+            const now = window.performance?.now?.() ?? Date.now();
+            this.pdfPreviewMetrics.display = Math.max(0, now - this.pdfPreviewAssignedAt);
+        },
+        closePdfPreview() {
+            this.showPdfPreview = false;
+            this.pdfAbortController?.abort();
+            this.pdfAbortController = null;
+            const frame = this.$refs?.pdfFrame;
+            if (frame) { frame.src = 'about:blank'; }
+            if (this.previewPdfObjectUrl) {
+                window.URL.revokeObjectURL(this.previewPdfObjectUrl);
+                this.previewPdfObjectUrl = '';
+            }
+            this.pdfPreviewAssignedAt = null;
+        },
+        buildSchemaForSubmission(documentState = this.getDocumentState()) {
+            const schema = clone(documentState.schema);
+            schema.elements = clone(documentState.elements);
             for (const element of schema.elements) {
                 delete element._studioAdded;
                 delete element._studioGeometryManual;
@@ -1421,15 +2188,33 @@ function certificateStudio(config) {
             }
             schema.page = {
                 ...(schema.page || {}),
-                paper_format: this.paperFormat,
-                orientation: this.orientation,
-                width_mm: this.pageWidthMm,
-                height_mm: this.pageHeightMm
+                paper_format: documentState.paperFormat,
+                orientation: documentState.orientation,
+                width_mm: documentState.orientation === 'portrait'
+                    ? (this.paperFormats[documentState.paperFormat] || this.paperFormats.a4).width_mm
+                    : (this.paperFormats[documentState.paperFormat] || this.paperFormats.a4).height_mm,
+                height_mm: documentState.orientation === 'portrait'
+                    ? (this.paperFormats[documentState.paperFormat] || this.paperFormats.a4).height_mm
+                    : (this.paperFormats[documentState.paperFormat] || this.paperFormats.a4).width_mm,
             };
             return schema;
         },
+        persistedDocumentSnapshot(snapshot = this.serializeDocument()) {
+            const state = JSON.parse(snapshot);
+            const schema = this.buildSchemaForSubmission(state);
+            return stable({
+                name: state.name,
+                category: state.category,
+                description: state.description,
+                orientation: state.orientation,
+                paperFormat: state.paperFormat,
+                schema,
+            });
+        },
         saveTemplate(createNewVersion = false) {
-            if (this.isSaving) { return false; }
+            if (this.isSaving || this.isAutoSaving || this.isRestoringDraft || this.isConflict) { return false; }
+            clearTimeout(autoSaveTimer);
+            autoSaveTimer = null;
             this.flushHistory();
             if (!String(this.name).trim() || this.name.length > 150 || !String(this.category).trim() || this.category.length > 60 || this.description.length > 255 || (createNewVersion && this.versionChangeSummary.length > 255)) {
                 this.previewNotice = 'Revise el nombre, la categoría y la descripción. El resumen de versión admite hasta 255 caracteres.';
@@ -1439,7 +2224,8 @@ function certificateStudio(config) {
             const schemaInput = document.getElementById('schemaJsonInput');
             const versionInput = document.getElementById('createNewVersionInput');
             const summaryInput = document.getElementById('changeSummaryInput');
-            if (!form || !schemaInput || !versionInput || !summaryInput) {
+            const revisionInput = document.getElementById('expectedRevisionInput');
+            if (!form || !schemaInput || !versionInput || !summaryInput || !revisionInput) {
                 this.previewNotice = 'No se pudo preparar el formulario. Sus cambios siguen disponibles en el diseñador.';
                 return false;
             }
@@ -1447,15 +2233,30 @@ function certificateStudio(config) {
             schemaInput.value = JSON.stringify(this.buildSchemaForSubmission());
             versionInput.value = createNewVersion ? '1' : '0';
             summaryInput.value = createNewVersion ? this.versionChangeSummary.trim() : '';
+            revisionInput.value = this.baseRevision;
             for (const property of ['name', 'category', 'orientation', 'paper_format', 'description']) {
                 const stateProperty = property === 'paper_format' ? 'paperFormat' : property;
                 const input = form.querySelector?.(`[name="${property}"]`);
                 if (input) { input.value = this[stateProperty]; }
             }
+            if (!this.isOnline()) {
+                this.saveStatus = 'offline-pending';
+                this.isSaving = true;
+                if (createNewVersion) { this.previewNotice = 'Crear una nueva versión requiere conexión. El borrador se conservará localmente.'; }
+                this.saveSubmission = this.writeLocalDraft().finally(() => { this.isSaving = false; });
+                return !createNewVersion;
+            }
             this.isSaving = true;
+            this.saveStatus = 'saving';
             this.previewNotice = '';
-            try { form.submit(); }
-            catch (error) { this.isSaving = false; this.previewNotice = 'No fue posible enviar el diseño. Intente guardarlo de nuevo.'; return false; }
+            this.saveSubmission = this.writeLocalDraft().then(() => {
+                try { form.submit(); }
+                catch (error) {
+                    this.isSaving = false;
+                    this.saveStatus = 'error';
+                    this.previewNotice = error.message || 'No fue posible enviar el diseño. Intente guardarlo de nuevo.';
+                }
+            });
             return true;
         }
     };

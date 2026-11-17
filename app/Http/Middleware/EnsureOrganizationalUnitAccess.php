@@ -29,7 +29,7 @@ class EnsureOrganizationalUnitAccess
             return redirect()->route('login')->withErrors(['email' => 'Su cuenta se encuentra desactivada por la administración.']);
         }
 
-        if (! $user?->isUnitScoped() || $request->routeIs('certificates.download', 'certificates.preview', 'activities.download-zip')) {
+        if (! $user?->isUnitScoped() || $request->routeIs('certificates.download', 'certificates.preview', 'activities.download-zip', 'assets.*')) {
             return $next($request);
         }
 

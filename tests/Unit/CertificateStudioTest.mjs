@@ -33,34 +33,39 @@ test('un tipo sin nota elimina puntajes de muestra y el permanente no inventa ve
     assert.equal(studio.isDirty, false);
 });
 
-test('la nota cero y una mención se prueban sin alterar la aprobación mínima ni el documento', () => {
-    const { studio, opened } = createStudio({ certificateTypes });
+test('la nota cero y una mención se prueban sin alterar la aprobación mínima ni el documento', async () => {
+    const { studio, fetchRequests } = createStudio({ certificateTypes });
+    await studio.draftReady;
     studio.sampleData.score = '0';
     studio.sampleData.scoreLabel = 'Requiere refuerzo';
     assert.equal(studio.sampleHasScore, true);
     assert.equal(studio.sampleIsPassing, false);
     assert.equal(studio.interpolateText('{{certificado.puntaje}}'), '0');
-    assert.equal(studio.previewPdf(), true);
-    const parameters = new URL(opened[0][0], 'http://localhost').searchParams;
-    assert.equal(parameters.get('score'), '0');
-    assert.equal(parameters.get('score_label'), 'Requiere refuerzo');
-    assert.equal(parameters.get('certificate_type_id'), '21');
+    assert.equal(await studio.previewPdf(), true);
+    const request = fetchRequests[0];
+    const payload = JSON.parse(request.init.body);
+    assert.equal(request.init.method, 'POST');
+    assert.equal(payload.score, '0');
+    assert.equal(payload.score_label, 'Requiere refuerzo');
+    assert.equal(payload.certificate_type_id, '21');
+    assert.ok(payload.schema_json.includes('"elements"'));
     assert.equal(studio.isDirty, false);
 });
 
-test('la muestra valida puntaje y fecha personalizada antes de abrir un PDF', () => {
-    const { studio, opened } = createStudio({ certificateTypes, sampleIssueDate: '2026-10-29' });
+test('la muestra valida puntaje y fecha personalizada antes de generar un PDF', async () => {
+    const { studio, fetchRequests } = createStudio({ certificateTypes, sampleIssueDate: '2026-10-29' });
+    await studio.draftReady;
     studio.sampleData.score = '101';
-    assert.equal(studio.previewPdf(), false);
+    assert.equal(await studio.previewPdf(), false);
     studio.sampleData.score = '';
     studio.sampleData.validityType = 'custom';
     studio.sampleExpirationDate = '2026-10-28';
     studio.updateSampleDates();
-    assert.equal(studio.previewPdf(), false);
+    assert.equal(await studio.previewPdf(), false);
     studio.sampleExpirationDate = '2027-01-01';
     studio.updateSampleDates();
-    assert.equal(studio.previewPdf(), true);
-    assert.equal(new URL(opened[0][0], 'http://localhost').searchParams.get('expiration_date'), '2027-01-01');
+    assert.equal(await studio.previewPdf(), true);
+    assert.equal(JSON.parse(fetchRequests[0].init.body).expiration_date, '2027-01-01');
     assert.equal(studio.validSampleDate('2026-02-30'), false);
     assert.equal(studio.validSampleDate('2028-02-29'), true);
 });
@@ -180,11 +185,13 @@ test('calificación, mención y vigencia comparten el espacio libre inferior sin
     }
 });
 
-test('el formulario guarda la regla de visibilidad y nunca guarda los ejemplos de notas', () => {
+test('el formulario guarda la regla de visibilidad y nunca guarda los ejemplos de notas', async () => {
     const { studio, nodes } = createStudio({ certificateTypes });
+    await studio.draftReady;
     studio.addCertificateField('expiration');
     studio.sampleData.score = 88;
     studio.saveTemplate();
+    await studio.saveSubmission;
     const schema = JSON.parse(nodes.schemaJsonInput.value);
     assert.equal(schema.elements[1].visibility_rule, 'temporary');
     assert.equal(schema.elements[1].data_field, 'expiration');
@@ -194,6 +201,7 @@ test('el formulario guarda la regla de visibilidad y nunca guarda los ejemplos d
 });
 
 const controllerPath = new URL('../../resources/views/templates/studio-controller.blade.php', import.meta.url);
+const designerPath = new URL('../../resources/views/templates/designer.blade.php', import.meta.url);
 const paperFormats = {
     a4: { name: 'A4', width_mm: 210, height_mm: 297 },
     letter: { name: 'Carta', width_mm: 215.9, height_mm: 279.4 },
@@ -227,13 +235,15 @@ for (const [paperFormat, paper] of Object.entries(paperFormats)) {
 }
 }
 
-test('el QR nuevo mide 32 mm y su tamaño personalizado viaja en el formulario de la plantilla', () => {
+test('el QR nuevo mide 32 mm y su tamaño personalizado viaja en el formulario de la plantilla', async () => {
     const { studio, nodes } = createStudio();
+    await studio.draftReady;
     studio.addQrElement();
     assert.equal(studio.qrSizeMm(), 32);
     studio.resizeQr(40);
 
     studio.saveTemplate(false);
+    await studio.saveSubmission;
 
     const schema = JSON.parse(nodes.schemaJsonInput.value);
     const qr = schema.elements.find(item => item.type === 'qr');
@@ -442,6 +452,7 @@ function createTimers() {
             }
             now = end;
         },
+        get now() { return now; },
         get size() { return pending.size; },
     };
 }
@@ -461,6 +472,63 @@ function eventTarget() {
     };
 }
 
+function createIndexedDb() {
+    const records = new Map();
+    const database = {
+        objectStoreNames: { contains: name => name === 'drafts' },
+        createObjectStore() {},
+        transaction() {
+            const transaction = {};
+            transaction.objectStore = () => ({
+                get(key) {
+                    return makeRequest(() => records.get(key), transaction);
+                },
+                put(value) {
+                    return makeRequest(() => {
+                        records.set(value.key, structuredClone(value));
+                        return value.key;
+                    }, transaction);
+                },
+                delete(key) {
+                    return makeRequest(() => records.delete(key), transaction);
+                },
+            });
+            return transaction;
+        },
+    };
+    const makeRequest = (operation, transaction) => {
+        const request = {};
+        queueMicrotask(() => {
+            try {
+                request.result = operation();
+                request.onsuccess?.();
+                queueMicrotask(() => transaction.oncomplete?.());
+            } catch (error) {
+                request.error = error;
+                request.onerror?.();
+                transaction.onerror?.();
+            }
+        });
+        return request;
+    };
+    return {
+        records,
+        open() {
+            const request = {};
+            queueMicrotask(() => {
+                request.result = database;
+                request.onupgradeneeded?.();
+                request.onsuccess?.();
+            });
+            return request;
+        },
+    };
+}
+
+async function flushMicrotasks() {
+    for (let index = 0; index < 40; index++) { await Promise.resolve(); }
+}
+
 function element(attributes = {}) {
     return {
         id: 'heading', type: 'text', name: 'Título', content: 'Contenido de prueba',
@@ -476,19 +544,22 @@ function createStudio(overrides = {}, options = {}) {
     const documentEvents = eventTarget();
     const opened = [];
     const observers = [];
+    const fetchRequests = [];
+    const indexedDB = options.indexedDB || createIndexedDb();
+    const navigator = { ...eventTarget(), onLine: options.online !== false };
     const viewport = {
         clientWidth: options.width ?? 1000,
         clientHeight: options.height ?? 700,
         scrollLeft: 0, scrollTop: 0,
-        getBoundingClientRect() { return { x: 0, y: 0, width: this.clientWidth, height: this.clientHeight }; },
+        getBoundingClientRect() { return { x: 0, y: 0, left: 0, top: 0, width: this.clientWidth, height: this.clientHeight }; },
     };
     const style = () => ({ setProperty(name, value) { this[name] = value; } });
     const stage = { style: style() };
     const sheet = {
         style: style(),
-        getBoundingClientRect: () => ({ width: 820, height: 580, x: 0, y: 0 }),
+        getBoundingClientRect: () => ({ width: 820, height: 580, x: 0, y: 0, left: 0, top: 0 }),
     };
-    const nodes = Object.fromEntries(['schemaJsonInput', 'createNewVersionInput', 'changeSummaryInput'].map(id => [id, { value: '' }]));
+    const nodes = Object.fromEntries(['schemaJsonInput', 'createNewVersionInput', 'changeSummaryInput', 'expectedRevisionInput'].map(id => [id, { value: '' }]));
     const form = {
         submissions: 0,
         checkValidity: () => true,
@@ -499,6 +570,7 @@ function createStudio(overrides = {}, options = {}) {
             if (selector.includes('create_new_version')) { return nodes.createNewVersionInput; }
             if (selector.includes('change_summary')) { return nodes.changeSummaryInput; }
             if (selector.includes('schema_json')) { return nodes.schemaJsonInput; }
+            if (selector.includes('expected_revision')) { return nodes.expectedRevisionInput; }
             return null;
         },
     };
@@ -516,10 +588,28 @@ function createStudio(overrides = {}, options = {}) {
     const window = {
         ...browserEvents,
         get listenerCount() { return browserEvents.listenerCount; },
+        navigator,
+        indexedDB,
         innerWidth: options.width ?? 1400,
         innerHeight: options.height ?? 900,
+        performance: { now: () => timers.now },
+        URL: {
+            createObjectURL(blob) { const url = `blob:studio/${fetchRequests.length}/${blob.size || 0}`; return url; },
+            revokeObjectURL(url) { window.revokedUrls.push(url); },
+        },
+        revokedUrls: [],
         confirm: () => false,
         open(...args) { opened.push(args); },
+        fetch: options.fetch || (async (url, init) => {
+            fetchRequests.push({ url, init });
+            return {
+                ok: true,
+                status: 200,
+                headers: { get: name => name === 'content-type' ? (init?.method === 'POST' ? 'application/pdf' : 'application/json') : (name === 'server-timing' ? 'preparation;dur=2.5, generation;dur=8' : null) },
+                json: async () => ({ revision: 'a'.repeat(64) }),
+                blob: async () => ({ type: 'application/pdf', size: 12 }),
+            };
+        }),
         location: { href: '', assign(value) { this.href = value; } },
         setTimeout: timers.setTimeout,
         clearTimeout: timers.clearTimeout,
@@ -545,18 +635,19 @@ function createStudio(overrides = {}, options = {}) {
     vm.runInContext(source, context, { filename: controllerPath.pathname });
     const studio = context.certificateStudio({
         templateId: 7, name: 'Plantilla académica', category: 'academica', description: 'Descripción inicial',
+        userId: 9, saveUrl: '/plantillas/7/disenador', csrfToken: 'csrf-token', initialRevision: '0'.repeat(64),
         orientation: 'landscape', initialSchema: { primary_color: '#110b51', retained_option: 'preserve' },
         initialElements: [element()], assets: {},
         previewPdfUrl: '/plantillas/7/previsualizar-pdf', backLink: '/plantillas',
         ...overrides,
     });
-    studio.$refs = { canvasViewport: viewport, canvasStage: stage };
+    studio.$refs = { canvasViewport: viewport, canvasStage: stage, pdfFrame: { src: '' } };
     studio.$nextTick = callback => callback();
     studio.$watch = () => () => {};
     studio.init();
     timers.advance(0);
 
-    return { studio, timers, viewport, stage, sheet, nodes, form, window, document, opened, observers };
+    return { studio, timers, viewport, stage, sheet, nodes, form, window, document, opened, observers, indexedDB, fetchRequests };
 }
 
 function pointer(overrides = {}) {
@@ -706,6 +797,308 @@ test('los comandos de edición respetan elementos bloqueados y obligatorios', ()
     studio.elements[0].is_mandatory = true;
     studio.deleteElement('heading');
     assert.equal(studio.elements.length, 1);
+});
+
+test('el rectángulo de selección selecciona solo elementos desbloqueados dentro del lienzo', () => {
+    const { studio, window } = createStudio({
+        initialElements: [
+            element({ id: 'first', x: 10, y: 10, width: 20, height: 10 }),
+            element({ id: 'second', x: 32, y: 20, width: 12, height: 6 }),
+            element({ id: 'locked', x: 12, y: 12, is_locked: true }),
+            element({ id: 'outside', x: 70, y: 70 }),
+        ],
+    });
+    const start = pointer({ clientX: 80, clientY: 45 });
+    studio.startMarquee(start);
+    assert.ok(studio.marqueeStart);
+
+    studio.handlePointerMove(pointer({ clientX: 360, clientY: 180 }));
+
+    assert.deepEqual(JSON.parse(JSON.stringify(studio.selectedIds)), ['first', 'second']);
+    assert.ok(studio.selectionBox.width > 0);
+    assert.ok(studio.selectionBox.height > 0);
+    window.dispatch('pointerup', pointer());
+    assert.equal(studio.selectionBox, null);
+});
+
+test('el marco del preset se selecciona, mueve, edita y elimina como una forma normal', () => {
+    const frame = element({
+        id: 'preset-institucional-clasica-frame-outer',
+        type: 'shape',
+        name: 'Marco exterior',
+        x: 5,
+        y: 5,
+        width: 60,
+        height: 50,
+        z_index: 1,
+        is_reference_margin: false,
+        styles: { fill: 'transparent', border_color: '#950d1f' },
+    });
+    const content = element({ id: 'content', x: 10, y: 10, width: 20, height: 10, z_index: 20 });
+    const { studio } = createStudio({
+        initialSchema: { layout_profile: 'predefined', ornamental_frames_mode: 'elements', border_style: 'institutional' },
+        initialElements: [frame, content],
+    });
+
+    assert.equal(studio.sortedLayers.at(-1).id, frame.id);
+    studio.selectElement(frame.id);
+    assert.equal(studio.selectedId, frame.id);
+    studio.startDrag(pointer({ clientX: 100, clientY: 100 }), frame.id);
+    studio.handlePointerMove(pointer({ clientX: 182, clientY: 158 }));
+    studio.handlePointerUp(pointer());
+    studio.selectedElement.styles.border_color = '#123456';
+    studio.selectedElement.styles.border_width = 2.5;
+    studio.selectedElement.styles.border_style = 'dashed';
+    studio.markDirty();
+    const editedFrame = studio.elements.find(item => item.id === frame.id);
+
+    assert.equal(editedFrame.x, 15);
+    assert.equal(editedFrame.y, 15);
+    assert.equal(editedFrame.styles.border_color, '#123456');
+    assert.equal(editedFrame.styles.border_width, 2.5);
+    assert.equal(editedFrame.styles.border_style, 'dashed');
+    assert.match(readFileSync(designerPath, 'utf8'), /@click="deleteElement\(selectedElement\.id\)"\s+:disabled="selectedElement\.is_mandatory"/);
+    studio.deleteElement(frame.id);
+    assert.equal(studio.elements.some(item => item.id === frame.id), false);
+    assert.equal(studio.elements.some(item => item.id === content.id), true);
+    assert.equal(studio.hasOrnamentalFrameElements, true);
+    assert.match(readFileSync(designerPath, 'utf8'), /'pointer-events-none': el\.is_locked/);
+    assert.match(readFileSync(designerPath, 'utf8'), /zIndex: el\.z_index \|\| 10/);
+    assert.doesNotMatch(readFileSync(controllerPath, 'utf8'), /isReferenceMargin/);
+    assert.doesNotMatch(readFileSync(controllerPath, 'utf8'), /editReferenceMargins|toggleReferenceMarginEditing/);
+    assert.doesNotMatch(readFileSync(designerPath, 'utf8'), /Editar márgenes|editReferenceMargins|toggleReferenceMarginEditing/);
+});
+
+test('Marco ornamental actualiza las formas de preset sin cambiar su geometría y restaura estilos ocultos', () => {
+    const outer = element({
+        id: 'preset-institucional-clasica-frame-outer',
+        type: 'shape',
+        x: 5.25,
+        y: 4.5,
+        width: 89.5,
+        height: 91,
+        z_index: 1,
+        styles: { fill: 'transparent', ornamental_frame_role: 'outer' },
+    });
+    const originalGeometry = { x: outer.x, y: outer.y, width: outer.width, height: outer.height };
+    const { studio } = createStudio({
+        initialSchema: {
+            layout_profile: 'predefined',
+            primary_color: '#112233',
+            secondary_color: '#aabbcc',
+            border_style: 'institutional',
+        },
+        initialElements: [outer],
+    });
+
+    studio.setOrnamentalFrameStyle('ornamental-double');
+
+    const updatedOuter = studio.elements.find(item => item.id === outer.id);
+    const inner = studio.elements.find(item => item.styles?.ornamental_frame_role === 'inner');
+    assert.deepEqual({ x: updatedOuter.x, y: updatedOuter.y, width: updatedOuter.width, height: updatedOuter.height }, originalGeometry);
+    assert.equal(updatedOuter.styles.border_style, 'double');
+    assert.equal(updatedOuter.styles.border_color, '#aabbcc');
+    assert.equal(updatedOuter.is_visible, true);
+    assert.equal(inner.styles.border_style, 'solid');
+    assert.equal(inner.is_visible, true);
+    assert.equal(studio.schema.border_style, 'ornamental-double');
+    assert.equal(studio.schema.page.border_style, 'ornamental-double');
+    assert.equal(studio.hasOrnamentalFrameElements, true);
+
+    studio.setOrnamentalFrameStyle('none');
+    assert.equal(studio.elements.some(item => item.styles?.ornamental_frame_role && item.is_visible), false);
+    studio.setOrnamentalFrameStyle('modern-line');
+    assert.equal(updatedOuter.is_visible, true);
+    assert.equal(inner.is_visible, false);
+
+    studio.setOrnamentalFrameStyle('decorative-corners');
+    const corners = studio.elements.filter(item => item.styles?.ornamental_frame_role === 'corner');
+    assert.equal(corners.length, 8);
+    assert.ok(corners.every(item => item.type === 'shape' && item.is_visible && !item.is_locked));
+    assert.ok(corners.every(item => item.styles.border_width === 0));
+});
+
+test('Marco ornamental conserva el comportamiento anterior en plantillas personalizadas', () => {
+    const content = element({ id: 'custom-content', x: 17, y: 23, width: 31, height: 12 });
+    const { studio } = createStudio({
+        initialSchema: { layout_profile: 'custom', border_style: 'none' },
+        initialElements: [content],
+    });
+
+    studio.setOrnamentalFrameStyle('institutional');
+
+    assert.equal(studio.schema.border_style, 'institutional');
+    assert.equal(studio.schema.ornamental_frames_mode, undefined);
+    assert.equal(studio.elements.find(item => item.id === content.id).x, 17);
+    assert.equal(studio.elements.find(item => item.id === content.id).y, 23);
+    assert.equal(studio.elements.filter(item => item.styles?.ornamental_frame_role).length, 0);
+    assert.equal(studio.schema.page, undefined);
+});
+
+test('Marco ornamental no modifica ni duplica los marcos bloqueados', () => {
+    const lockedFrame = element({
+        id: 'preset-institucional-clasica-frame-outer',
+        type: 'shape',
+        is_locked: true,
+        styles: { fill: 'transparent', border_color: '#778899', border_width: 2, border_style: 'dashed' },
+    });
+    const { studio } = createStudio({
+        initialSchema: { layout_profile: 'predefined', border_style: 'minimalist' },
+        initialElements: [lockedFrame],
+    });
+
+    studio.setOrnamentalFrameStyle('ornamental-double');
+
+    assert.equal(studio.elements.length, 1);
+    assert.equal(lockedFrame.styles.border_color, '#778899');
+    assert.equal(lockedFrame.styles.border_width, 2);
+    assert.equal(lockedFrame.styles.border_style, 'dashed');
+    assert.equal(lockedFrame.is_locked, true);
+});
+
+test('los márgenes heredados participan en selección y los elementos normales conservan su movimiento', () => {
+    const margin = element({
+        id: 'custom-reference-margin',
+        type: 'shape',
+        name: 'Margen de referencia',
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+        styles: { fill: '#ffffff' },
+    });
+    const first = element({ id: 'first', x: 10, y: 10 });
+    const second = element({ id: 'second', x: 40, y: 30 });
+    const { studio } = createStudio({ initialElements: [margin, first, second] });
+
+    studio.startMarquee(pointer({ clientX: 0, clientY: 0 }));
+    studio.handlePointerMove(pointer({ clientX: 820, clientY: 580 }));
+
+    assert.deepEqual(JSON.parse(JSON.stringify(studio.selectedIds)), [margin.id, 'first', 'second']);
+    studio.handlePointerUp(pointer({ clientX: 820, clientY: 580 }));
+    studio.selectElement('first');
+    studio.startDrag(pointer({ clientX: 100, clientY: 100 }), 'first');
+    studio.handlePointerMove(pointer({ clientX: 150, clientY: 140 }));
+    studio.handlePointerUp(pointer({ clientX: 150, clientY: 140 }));
+    const unchangedMargin = studio.elements.find(item => item.id === margin.id);
+
+    assert.equal(studio.elements.find(item => item.id === first.id).x, 16.1);
+    assert.equal(studio.elements.find(item => item.id === first.id).y, 16.9);
+    assert.equal(studio.elements.find(item => item.id === second.id).x, 40);
+    assert.equal(studio.elements.find(item => item.id === second.id).y, 30);
+    assert.equal(unchangedMargin.x, 0);
+    assert.equal(unchangedMargin.y, 0);
+});
+
+test('marcos normales participan en selección múltiple, movimiento, duplicación y eliminación conjunta', () => {
+    const frame = element({
+        id: 'preset-mixto-frame-outer',
+        type: 'shape',
+        name: 'Marco exterior',
+        x: 5,
+        y: 5,
+        width: 70,
+        height: 60,
+        z_index: 1,
+        is_reference_margin: false,
+    });
+    const first = element({ id: 'first', x: 10, y: 10 });
+    const second = element({ id: 'second', x: 40, y: 30 });
+    const customMargin = element({ id: 'custom-reference-margin', type: 'shape', name: 'Margen de referencia', is_reference_margin: true, x: 6, y: 6, width: 68, height: 58 });
+    const locked = element({ id: 'locked', x: 12, y: 12, is_locked: true });
+    const { studio } = createStudio({ initialElements: [frame, first, second, customMargin, locked] });
+
+    studio.startMarquee(pointer({ clientX: 0, clientY: 0 }));
+    studio.handlePointerMove(pointer({ clientX: 820, clientY: 580 }));
+    assert.deepEqual(JSON.parse(JSON.stringify(studio.selectedIds)), [frame.id, 'first', 'second', customMargin.id]);
+    studio.handlePointerUp(pointer({ clientX: 820, clientY: 580 }));
+
+    studio.startDrag(pointer({ clientX: 100, clientY: 100 }), 'first');
+    studio.handlePointerMove(pointer({ clientX: 150, clientY: 140 }));
+    studio.handlePointerUp(pointer({ clientX: 150, clientY: 140 }));
+
+    assert.equal(studio.elements.find(item => item.id === frame.id).x, 11.1);
+    assert.equal(studio.elements.find(item => item.id === frame.id).y, 11.9);
+    assert.equal(studio.elements.find(item => item.id === 'first').x, 16.1);
+    assert.equal(studio.elements.find(item => item.id === 'first').y, 16.9);
+    assert.equal(studio.elements.find(item => item.id === 'second').x, 46.1);
+    assert.equal(studio.elements.find(item => item.id === 'second').y, 36.9);
+    assert.equal(studio.elements.find(item => item.id === customMargin.id).x, 12.1);
+    assert.equal(studio.elements.find(item => item.id === customMargin.id).y, 12.9);
+    assert.equal(studio.elements.find(item => item.id === locked.id).x, 12);
+
+    assert.equal(studio.duplicateSelection(), true);
+    assert.equal(studio.selectedElements.length, 4);
+    assert.equal(studio.selectedElements[0].is_reference_margin, false);
+    assert.equal(studio.deleteSelection(), true);
+    assert.equal(studio.elements.filter(item => item.id !== locked.id).length, 4);
+    assert.equal(studio.elements.find(item => item.id === customMargin.id).x, 12.1);
+    assert.equal(studio.elements.find(item => item.id === locked.id).x, 12);
+});
+
+test('arrastrar una selección múltiple conserva distancias y no mueve elementos bloqueados', () => {
+    const locked = element({ id: 'locked', x: 15, y: 15, is_locked: true });
+    const { studio } = createStudio({
+        initialElements: [
+            element({ id: 'first', x: 10, y: 10 }),
+            element({ id: 'second', x: 40, y: 30 }),
+            locked,
+        ],
+    });
+    studio.selectElement('first');
+    studio.selectElement('second', { ctrlKey: true });
+    const start = pointer({ clientX: 100, clientY: 100 });
+    studio.startDrag(start, 'first');
+
+    studio.handlePointerMove(pointer({ clientX: 150, clientY: 140 }));
+    studio.handlePointerUp(start);
+
+    assert.equal(studio.elements[0].x, 16.1);
+    assert.equal(studio.elements[0].y, 16.9);
+    assert.equal(studio.elements[1].x, 46.1);
+    assert.equal(studio.elements[1].y, 36.9);
+    assert.equal(studio.elements[2].x, locked.x);
+    assert.equal(studio.elements[2].y, locked.y);
+});
+
+test('duplicar una selección crea copias con el mismo desplazamiento relativo y excluye bloqueados', () => {
+    const { studio } = createStudio({
+        initialElements: [
+            element({ id: 'first', x: 10, y: 10 }),
+            element({ id: 'second', x: 40, y: 30 }),
+            element({ id: 'locked', x: 20, y: 20, is_locked: true }),
+        ],
+    });
+    studio.selectElement('first');
+    studio.selectElement('second', { ctrlKey: true });
+
+    studio.duplicateSelection();
+
+    assert.equal(studio.elements.length, 5);
+    const copies = studio.selectedElements;
+    assert.equal(copies.length, 2);
+    assert.equal(copies[1].x - copies[0].x, 30);
+    assert.equal(copies[1].y - copies[0].y, 20);
+    assert.equal(copies[0].is_locked, false);
+    assert.equal(studio.elements[2].id, 'locked');
+});
+
+test('eliminar una selección múltiple conserva bloqueados y elementos obligatorios', () => {
+    const { studio } = createStudio({
+        initialElements: [
+            element({ id: 'first' }),
+            element({ id: 'locked', is_locked: true }),
+            element({ id: 'mandatory', is_mandatory: true }),
+        ],
+    });
+    studio.selectElement('first');
+    studio.selectElement('mandatory', { ctrlKey: true });
+    studio.selectElement('locked', { ctrlKey: true });
+
+    studio.deleteSelection();
+
+    assert.deepEqual(JSON.parse(JSON.stringify(studio.elements.map(item => item.id))), ['locked', 'mandatory']);
+    assert.deepEqual(JSON.parse(JSON.stringify([...studio.selectedIds].sort())), ['locked', 'mandatory']);
 });
 
 test('el arrastre usa captura de puntero, ignora otros punteros y respeta todos los bordes', () => {
@@ -912,14 +1305,78 @@ test('el inspector recibe los estilos tipográficos heredados sin sobrescribir l
     assert.equal(studio.isDirty, false);
 });
 
-test('guardar serializa el esquema completo una sola vez sin crear una versión nueva', () => {
+test('la tipografía general actualiza textos y firmas sin cambiar tamaños ni geometría', () => {
+    const text = element({
+        id: 'text',
+        type: 'text',
+        x: 12,
+        y: 18,
+        width: 35,
+        height: 8,
+        styles: { font_family: 'Helvetica', font_size: 20 },
+    });
+    const signature = element({
+        id: 'signature',
+        type: 'signature_block',
+        x: 15,
+        y: 70,
+        width: 30,
+        height: 18,
+        styles: { signature_name_size: 12, signature_title_size: 8 },
+    });
+    const customFont = element({
+        id: 'custom-font',
+        type: 'text',
+        styles: { font_family: 'Courier', font_size: 14 },
+    });
+    const oldPresetText = element({
+        id: 'old-preset-text',
+        type: 'text',
+        styles: { font_family: 'DejaVu Serif', font_size: 16 },
+    });
+    const image = element({ id: 'image', type: 'image', styles: { object_fit: 'contain' } });
+    const { studio } = createStudio({
+        initialSchema: { font_family: 'Helvetica' },
+        initialElements: [text, signature, customFont, image],
+    });
+    const originalGeometry = studio.elements.map(({ x, y, width, height, styles }) => ({
+        x, y, width, height, fontSize: styles.font_size, signatureNameSize: styles.signature_name_size,
+    }));
+
+    studio.setDocumentFontFamily('Times-Roman');
+
+    assert.equal(studio.schema.font_family, 'Times-Roman');
+    assert.equal(studio.elements[0].styles.font_family, 'Times-Roman');
+    assert.equal(studio.elements[1].styles.font_family, 'Times-Roman');
+    assert.equal(studio.elements[2].styles.font_family, 'Courier');
+    assert.equal(Object.hasOwn(studio.elements[3].styles, 'font_family'), false);
+    assert.deepEqual(studio.elements.map(({ x, y, width, height, styles }) => ({
+        x, y, width, height, fontSize: styles.font_size, signatureNameSize: styles.signature_name_size,
+    })), originalGeometry);
+    assert.match(readFileSync(designerPath, 'utf8'), /:value="schema\.font_family" @change="setDocumentFontFamily\(\$event\.target\.value\)"/);
+
+    const { studio: presetStudio } = createStudio({
+        initialSchema: { font_family: 'DejaVu Sans', layout_profile: 'predefined' },
+        initialElements: [
+            oldPresetText,
+            element({ id: 'preset-custom-font', type: 'text', styles: { font_family: 'Courier', font_size: 14 } }),
+        ],
+    });
+    presetStudio.setDocumentFontFamily('Times-Roman');
+    assert.equal(presetStudio.elements[0].styles.font_family, 'Times-Roman');
+    assert.equal(presetStudio.elements[1].styles.font_family, 'Courier');
+});
+
+test('guardar serializa el esquema completo una sola vez sin crear una versión nueva', async () => {
     const { studio, form, nodes } = createStudio();
+    await studio.draftReady;
     studio.elements[0].content = 'Texto definitivo';
     studio.markDirty();
     studio.versionChangeSummary = 'No debe enviarse en un guardado normal';
 
     studio.saveTemplate(false);
     studio.saveTemplate(false);
+    await studio.saveSubmission;
 
     assert.equal(form.submissions, 1);
     assert.equal(studio.isSaving, true);
@@ -930,7 +1387,7 @@ test('guardar serializa el esquema completo una sola vez sin crear una versión 
     assert.equal(schema.elements[0].content, 'Texto definitivo');
 });
 
-test('guardar conserva estilos canónicos y actualiza la hoja sin modificar el modelo del editor', () => {
+test('guardar conserva estilos canónicos y actualiza la hoja sin modificar el modelo del editor', async () => {
     const { studio, nodes } = createStudio({
         orientation: 'portrait',
         initialSchema: {
@@ -948,9 +1405,11 @@ test('guardar conserva estilos canónicos y actualiza la hoja sin modificar el m
             element({ id: 'photo', type: 'image', object_fit: 'contain', styles: { object_fit: 'cover' } }),
         ],
     });
+    await studio.draftReady;
     const before = studio.serializeDocument();
 
     studio.saveTemplate(false);
+    await studio.saveSubmission;
 
     const schema = JSON.parse(nodes.schemaJsonInput.value);
     const text = schema.elements[0];
@@ -969,17 +1428,19 @@ test('guardar conserva estilos canónicos y actualiza la hoja sin modificar el m
     assert.equal(studio.elements[1].object_fit, 'contain');
 });
 
-test('guardar conserva los aliases heredados cuando no existe su equivalente en styles', () => {
+test('guardar conserva los aliases heredados cuando no existe su equivalente en styles', async () => {
     const { studio, nodes } = createStudio({
         initialElements: [
             element({ font_family: 'Times-Roman', font_size: 18 }),
             element({ id: 'photo', type: 'image', object_fit: 'contain' }),
         ],
     });
+    await studio.draftReady;
     delete studio.elements[0].styles.font_size;
     delete studio.elements[0].styles.font_family;
 
     studio.saveTemplate(false);
+    await studio.saveSubmission;
 
     const schema = JSON.parse(nodes.schemaJsonInput.value);
     assert.equal(schema.elements[0].font_family, 'Times-Roman');
@@ -989,12 +1450,14 @@ test('guardar conserva los aliases heredados cuando no existe su equivalente en 
     assert.equal(Object.hasOwn(schema.elements[1].styles, 'object_fit'), false);
 });
 
-test('confirmar una nueva versión envía el resumen por el formulario existente', () => {
+test('confirmar una nueva versión envía el resumen por el formulario existente', async () => {
     const { studio, form, nodes } = createStudio();
+    await studio.draftReady;
     studio.showVersionDialog = true;
     studio.versionChangeSummary = 'Distribución de firmas revisada';
 
     studio.saveTemplate(true);
+    await studio.saveSubmission;
 
     assert.equal(form.submissions, 1);
     assert.equal(nodes.createNewVersionInput.value, '1');
@@ -1047,8 +1510,9 @@ test('un modal sin controles disponibles mantiene el foco en el propio diálogo'
     assert.equal(document.activeElement, dialog);
 });
 
-test('un formulario inválido no se envía ni deja el guardado bloqueado', () => {
+test('un formulario inválido no se envía ni deja el guardado bloqueado', async () => {
     const { studio, form } = createStudio();
+    await studio.draftReady;
     studio.name = '';
     studio.markDirty();
 
@@ -1061,30 +1525,154 @@ test('un formulario inválido no se envía ni deja el guardado bloqueado', () =>
     assert.ok(studio.previewNotice);
 });
 
-test('el PDF solo se abre para el documento guardado y avisa si hay cambios', () => {
-    const { studio, opened } = createStudio();
-    studio.name = 'Nombre modificado';
+test('el PDF usa el diseño actual sin guardar y evita solicitudes duplicadas', async () => {
+    const { studio, timers, fetchRequests, window } = createStudio();
+    await studio.draftReady;
+    studio.elements[0].content = 'Texto no guardado';
     studio.markDirty();
 
-    studio.previewPdf();
+    const preview = studio.previewPdf();
+    assert.equal(await studio.previewPdf(), false);
+    assert.equal(await preview, true);
 
-    assert.equal(opened.length, 0);
-    assert.ok(studio.previewNotice);
-    studio.undo();
-    studio.previewPdf();
-    assert.equal(opened.length, 1);
-    assert.equal(opened[0][0], '/plantillas/7/previsualizar-pdf');
+    assert.equal(fetchRequests.length, 1);
+    assert.equal(fetchRequests[0].url, '/plantillas/7/previsualizar-pdf');
+    assert.equal(fetchRequests[0].init.method, 'POST');
+    assert.equal(JSON.parse(fetchRequests[0].init.body).schema_json.includes('Texto no guardado'), true);
+    assert.equal(studio.isDirty, true);
+    assert.ok(studio.previewPdfObjectUrl.startsWith('blob:'));
+    assert.equal(studio.pdfPreviewMetrics.preparation, 2.5);
+    assert.equal(studio.pdfPreviewMetrics.generation, 8);
+    const assignedAt = studio.pdfPreviewAssignedAt;
+    timers.advance(12);
+    studio.markPdfDisplayed();
+    assert.equal(studio.pdfPreviewMetrics.display, Math.max(0, timers.now - assignedAt));
+    studio.closePdfPreview();
+    assert.equal(window.revokedUrls.length, 1);
 });
 
-test('Ctrl o Cmd S guarda incluso al editar un campo del inspector', () => {
+test('un error al generar el PDF queda visible y libera el estado de procesamiento', async () => {
+    const fetch = async () => ({
+        ok: false,
+        status: 500,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ message: 'No se pudo generar el PDF.' }),
+    });
+    const { studio } = createStudio({}, { fetch });
+    await studio.draftReady;
+
+    assert.equal(await studio.previewPdf(), false);
+
+    assert.equal(studio.isGeneratingPdf, false);
+    assert.equal(studio.showPdfPreview, true);
+    assert.equal(studio.previewNotice, 'No se pudo generar el PDF.');
+    assert.equal(studio.previewPdfObjectUrl, '');
+});
+
+test('el autoguardado espera la pausa y confirma la revisión sin crear una versión nueva', async () => {
+    const { studio, timers, indexedDB, fetchRequests } = createStudio();
+    await studio.draftReady;
+    studio.elements[0].content = 'Cambio automático';
+    studio.markDirty();
+
+    timers.advance(349);
+    await flushMicrotasks();
+    assert.equal(indexedDB.records.size, 0);
+    assert.equal(fetchRequests.length, 0);
+    timers.advance(1);
+    await flushMicrotasks();
+    assert.equal(indexedDB.records.size, 1);
+    assert.equal(fetchRequests.length, 0);
+
+    timers.advance(750);
+    await flushMicrotasks();
+
+    assert.equal(fetchRequests.length, 1);
+    assert.equal(fetchRequests[0].init.method, 'PUT');
+    const payload = JSON.parse(fetchRequests[0].init.body);
+    assert.equal(payload.autosave, true);
+    assert.equal(payload.create_new_version, false);
+    assert.equal(payload.expected_revision, '0'.repeat(64));
+    assert.equal(studio.baseRevision, 'a'.repeat(64));
+    assert.equal(studio.saveStatus, 'saved');
+    assert.equal(indexedDB.records.size, 0);
+});
+
+test('sin conexión guarda localmente y sincroniza al recuperar la red', async () => {
+    const { studio, timers, indexedDB, fetchRequests, window } = createStudio({}, { online: false });
+    await studio.draftReady;
+    studio.elements[0].content = 'Borrador sin conexión';
+    studio.markDirty();
+    timers.advance(350);
+    await flushMicrotasks();
+
+    assert.equal(studio.saveStatus, 'offline');
+    assert.equal(indexedDB.records.size, 1);
+    assert.equal(fetchRequests.length, 0);
+
+    window.navigator.onLine = true;
+    window.dispatch('online', {});
+    timers.advance(0);
+    await flushMicrotasks();
+
+    assert.equal(fetchRequests.length, 1);
+    assert.equal(studio.saveStatus, 'saved');
+    assert.equal(indexedDB.records.size, 0);
+});
+
+test('restaura el borrador local para el mismo usuario y plantilla', async () => {
+    const first = createStudio({}, { online: false });
+    await first.studio.draftReady;
+    first.studio.elements[0].content = 'Cambio recuperable';
+    first.studio.markDirty();
+    first.timers.advance(350);
+    await flushMicrotasks();
+
+    const second = createStudio({}, { indexedDB: first.indexedDB, online: false });
+    await second.studio.draftReady;
+
+    assert.equal(second.studio.elements[0].content, 'Cambio recuperable');
+    assert.equal(second.studio.isDirty, true);
+    assert.equal(second.studio.saveStatus, 'offline-pending');
+    assert.equal(second.indexedDB.records.size, 1);
+});
+
+test('un conflicto mantiene el borrador local y detiene la sincronización automática', async () => {
+    const requests = [];
+    const fetch = async (url, init) => {
+        requests.push({ url, init });
+        return {
+            ok: false,
+            status: 409,
+            headers: { get: () => 'application/json' },
+            json: async () => ({ message: 'La plantilla cambió.' }),
+        };
+    };
+    const { studio, timers, indexedDB } = createStudio({}, { fetch });
+    await studio.draftReady;
+    studio.elements[0].content = 'Cambio en conflicto';
+    studio.markDirty();
+    timers.advance(1100);
+    await flushMicrotasks();
+
+    assert.equal(studio.isConflict, true);
+    assert.equal(studio.saveStatus, 'conflict');
+    assert.match(studio.previewNotice, /cambió/);
+    assert.equal(indexedDB.records.size, 1);
+    assert.equal(requests.length, 1);
+});
+
+test('Ctrl o Cmd S guarda incluso al editar un campo del inspector', async () => {
     for (const modifier of ['ctrlKey', 'metaKey']) {
         const { studio, form } = createStudio();
+        await studio.draftReady;
         const event = {
             key: 's', [modifier]: true, target: { tagName: 'INPUT', isContentEditable: false },
             preventDefault() { this.prevented = true; },
         };
 
         studio.handleKeyDown(event);
+        await studio.saveSubmission;
 
         assert.equal(event.prevented, true);
         assert.equal(form.submissions, 1);
@@ -1110,7 +1698,7 @@ test('los atajos de flechas y deshacer/rehacer mantienen el historial del elemen
 
 for (const [paperFormat, paper] of Object.entries(paperFormats)) {
   for (const orientation of ['landscape', 'portrait']) {
-    for (const count of [1, 2, 3, 8]) {
+    for (const count of [1, 2, 3, 4, 5, 6, 8]) {
         test(`adaptar ${paperFormat} ${orientation} distribuye ${count} firmas y logos sin superponer ni desbordar`, () => {
             const items = [];
             for (let i = 0; i < count; i++) {
@@ -1124,12 +1712,186 @@ for (const [paperFormat, paper] of Object.entries(paperFormats)) {
 
             assert.equal(studio.orientation, orientation);
             for (const item of studio.elements) { assertInsideSheet(item); }
-            assertNoOverlaps(studio.elements.filter(item => item.type === 'signature'));
+            const signatures = studio.elements.filter(item => item.type === 'signature');
+            const columns = count <= 3 ? count : 2;
+            const rows = [...Map.groupBy(signatures, item => item.y + item.height / 2).entries()].sort((first, second) => first[0] - second[0]);
+            assert.equal(rows.length, Math.ceil(count / columns), `${paperFormat} ${orientation}, ${count} firmas: ${JSON.stringify(signatures.map(({ x, y, width, height }) => ({ x, y, width, height })))}`);
+            for (const [rowIndex, [, row]] of rows.entries()) {
+                assert.equal(row.length, Math.min(columns, count - rowIndex * columns));
+                const rowLeft = Math.min(...row.map(item => item.x));
+                const rowRight = Math.max(...row.map(item => item.x + item.width));
+                assert.ok(Math.abs((rowLeft + rowRight) / 2 - 50) < 0.02, `${count} firmas en fila ${rowIndex}: ${rowLeft}, ${rowRight}`);
+            }
+            assertNoOverlaps(signatures);
             assertNoOverlaps(studio.elements.filter(item => item.type === 'logo'));
         });
     }
 }
 }
+
+test('el bloque de firmas usa una, dos o tres columnas segun la cantidad y centra la ultima fila', () => {
+    for (const count of [1, 2, 3, 4, 5, 6]) {
+        const signatures = Array.from({ length: count }, (_, index) => element({
+            id: `signature-${index}`,
+            type: 'signature_block',
+            manual_signature: true,
+            content: `Autoridad ${index + 1}`,
+            subtitle: `Cargo ${index + 1}`,
+            x: 8,
+            y: 30,
+            width: 20,
+            height: 8,
+            styles: { signature_name_size: 12, signature_title_size: 9, signature_line_color: '#123456' },
+        }));
+        const { studio } = createStudio({ initialElements: signatures });
+        const originalProperties = studio.signatureElements.map(({ id, content, subtitle, manual_signature, styles }) => ({ id, content, subtitle, manual_signature, styles: JSON.parse(JSON.stringify(styles)) }));
+
+        studio.fitSignatureBlock({ commit: false, recalculateDimensions: true });
+
+        const columns = count <= 3 ? count : 2;
+        const rows = Math.ceil(count / columns);
+        const groupedRows = [...Map.groupBy(studio.signatureElements, signature => signature.y + signature.height / 2).entries()];
+        assert.equal(studio.signatureColumns(count), columns);
+        assert.equal(groupedRows.length, rows);
+        for (const [rowIndex, [, row]] of groupedRows.sort((first, second) => first[0] - second[0]).entries()) {
+            const rowCount = Math.min(columns, count - rowIndex * columns);
+            assert.equal(row.length, rowCount);
+            const rowLeft = Math.min(...row.map(signature => signature.x));
+            const rowRight = Math.max(...row.map(signature => signature.x + signature.width));
+            assert.ok(Math.abs((rowLeft + rowRight) / 2 - 50) < 0.02, `${count} firmas en fila ${rowIndex}: ${rowLeft}, ${rowRight}`);
+        }
+        for (const signature of studio.signatureElements) {
+            const marginX = studio.referenceMarginMm / studio.pageWidthMm * 100;
+            const marginY = studio.referenceMarginMm / studio.pageHeightMm * 100;
+            assert.ok(signature.x >= marginX - 0.01);
+            assert.ok(signature.y >= marginY - 0.01);
+            assert.ok(signature.x + signature.width <= 100 - marginX + 0.01);
+            assert.ok(signature.y + signature.height <= 100 - marginY + 0.01);
+        }
+        assertNoOverlaps(studio.signatureElements);
+        assert.deepEqual(studio.signatureElements.map(({ id, content, subtitle, manual_signature, styles }) => ({ id, content, subtitle, manual_signature, styles: JSON.parse(JSON.stringify(styles)) })), originalProperties);
+    }
+});
+
+test('la fila incompleta de firmas siempre queda centrada aunque el bloque esté alineado a la izquierda', () => {
+    const signatures = Array.from({ length: 5 }, (_, index) => element({ id: `signature-${index}`, type: 'signature_block' }));
+    const { studio } = createStudio({
+        initialSchema: { page: { signature_container: { content_alignment: 'start' } } },
+        initialElements: signatures,
+    });
+
+    studio.fitSignatureBlock({ commit: false, recalculateDimensions: true });
+
+    const lastRow = studio.signatureElements.slice(-1);
+    assert.equal(lastRow.length, 1);
+    assert.ok(Math.abs(lastRow[0].x + lastRow[0].width / 2 - 50) < 0.02);
+});
+
+test('agregar, editar y eliminar firmas vuelve a distribuir el mismo bloque sin perder propiedades', () => {
+    const { studio, timers } = createStudio({ initialSchema: { layout_profile: 'blank' }, initialElements: [] });
+    const signature = index => element({
+        id: `signature-${index}`,
+        type: 'signature_block',
+        manual_signature: true,
+        content: `Autoridad ${index}`,
+        subtitle: `Cargo ${index}`,
+        asset_id: 50 + index,
+        asset_url: `/storage/firma-${index}.png`,
+        styles: { signature_name_size: 13, signature_title_size: 10, signature_line_color: '#123456' },
+    });
+
+    for (let count = 1; count <= 6; count++) {
+        studio.insertElement(signature(count));
+        assert.equal(studio.signatureElements.length, count);
+        assert.equal(studio.signatureColumns(count), count <= 3 ? count : 2);
+    }
+
+    const edited = studio.signatureElements[0];
+    const originalDimensions = { width: edited.width, height: edited.height };
+    edited.authority_name = 'Nombre actualizado';
+    edited.authority_title = 'Cargo actualizado';
+    studio.scheduleSignatureBlockFit();
+    timers.advance(180);
+    assert.deepEqual({ width: edited.width, height: edited.height }, originalDimensions);
+    assert.equal(edited.authority_name, 'Nombre actualizado');
+    assert.equal(edited.authority_title, 'Cargo actualizado');
+    assert.equal(edited.asset_id, 51);
+    assert.equal(edited.asset_url, '/storage/firma-1.png');
+    assert.deepEqual(JSON.parse(JSON.stringify(edited.styles)), { signature_name_size: 13, signature_title_size: 10, signature_line_color: '#123456' });
+
+    studio.deleteElement('signature-6');
+    assert.equal(studio.signatureElements.length, 5);
+    assert.equal(studio.signatureColumns(), 2);
+    studio.deleteElement('signature-1');
+    assert.equal(studio.signatureElements.length, 4);
+    studio.deleteElement('signature-2');
+    studio.deleteElement('signature-3');
+    studio.deleteElement('signature-4');
+    studio.deleteElement('signature-5');
+    assert.equal(studio.signatureElements.length, 0);
+    assert.equal(studio.signatureContainer, null);
+});
+
+test('ajustar firmas respeta las bloqueadas y mantiene sus propiedades', () => {
+    const locked = element({
+        id: 'locked-signature',
+        type: 'signature_block',
+        is_locked: true,
+        x: 11,
+        y: 80,
+        width: 15,
+        height: 6,
+        name: 'Firma protegida',
+        content: 'Autoridad bloqueada',
+        subtitle: 'Cargo protegido',
+        asset_id: 99,
+        styles: { signature_name_size: 14, signature_line_color: '#654321' },
+    });
+    const { studio } = createStudio({ initialElements: [
+        locked,
+        ...[1, 2, 3].map(index => element({ id: `free-${index}`, type: 'signature_block', x: 20, y: 40 })),
+    ] });
+    const originalLocked = JSON.parse(JSON.stringify(studio.signatureElements[0]));
+
+    studio.fitSignatureBlock({ commit: false, recalculateDimensions: true });
+
+    assert.deepEqual(JSON.parse(JSON.stringify(studio.signatureElements[0])), originalLocked);
+    assertNoOverlaps(studio.signatureElements);
+    for (const signature of studio.signatureElements.filter(item => !item.is_locked)) {
+        assertInsideSheet(signature);
+    }
+});
+
+test('arrastrar la guía de firmas mueve el grupo conservando las posiciones relativas', () => {
+    const { studio } = createStudio({ initialSchema: { layout_profile: 'blank' }, initialElements: [] });
+    [1, 2, 3].forEach(index => studio.insertElement(element({ id: `signature-${index}`, type: 'signature_block' })));
+    studio.schema.page.signature_container = {
+        ...studio.signatureContainer,
+        x_cm: 4,
+        y_cm: 10,
+        width_cm: 18,
+        height_cm: 8,
+        position: 'custom',
+    };
+    studio.fitSignatureBlock({ commit: false, preservePosition: true });
+    const original = studio.signatureElements.map(({ id, x, y }) => ({ id, x, y }));
+    const event = pointer({ clientX: 100, clientY: 100 });
+
+    studio.beginSignatureContainerDrag(event);
+    studio.handlePointerMove(pointer({ clientX: 141, clientY: 129 }));
+    studio.handlePointerUp(pointer());
+
+    const moved = studio.signatureElements.map(({ id, x, y }) => ({ id, x, y }));
+    const deltaX = moved[0].x - original[0].x;
+    const deltaY = moved[0].y - original[0].y;
+    assert.ok(deltaX > 0);
+    assert.ok(deltaY > 0);
+    for (let index = 0; index < moved.length; index++) {
+        assert.equal(moved[index].id, original[index].id);
+        assert.ok(Math.abs(moved[index].x - original[index].x - deltaX) < 0.02);
+        assert.ok(Math.abs(moved[index].y - original[index].y - deltaY) < 0.02);
+    }
+});
 
 test('adaptar conserva la geometría de elementos bloqueados', () => {
     const locked = element({ id: 'locked', type: 'signature', is_locked: true, x: 40, y: 70, width: 20, height: 15 });

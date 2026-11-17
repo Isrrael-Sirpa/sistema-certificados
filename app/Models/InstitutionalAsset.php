@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,10 +13,15 @@ class InstitutionalAsset extends Model
     use HasFactory;
 
     public const TYPE_LOGO = 'logo';
+
     public const TYPE_SIGNATURE = 'signature';
+
     public const TYPE_STAMP = 'stamp';
+
     public const TYPE_WATERMARK = 'watermark';
+
     public const TYPE_BACKGROUND = 'background';
+
     public const TYPE_DECORATIVE = 'decorative';
 
     protected $fillable = [
@@ -26,6 +32,8 @@ class InstitutionalAsset extends Model
         'metadata',
         'is_mandatory',
         'is_active',
+        'organizational_unit_id',
+        'is_global',
         'display_order',
         'created_by_user_id',
     ];
@@ -40,6 +48,7 @@ class InstitutionalAsset extends Model
             'metadata' => 'array',
             'is_mandatory' => 'boolean',
             'is_active' => 'boolean',
+            'is_global' => 'boolean',
             'display_order' => 'integer',
         ];
     }
@@ -49,15 +58,43 @@ class InstitutionalAsset extends Model
         return $this->belongsTo(User::class, 'created_by_user_id');
     }
 
-    public function getUrlAttribute(): string
+    public function organizationalUnit(): BelongsTo
     {
-        // 1. Si existe físicamente en public/ (ej. recursos predeterminados como public/assets/institutional/logo_umsa.svg)
-        if (file_exists(public_path($this->file_path))) {
-            return asset($this->file_path);
+        return $this->belongsTo(OrganizationalUnit::class);
+    }
+
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->isAdmin()) {
+            return $query;
         }
 
-        // 2. Si fue cargado dinámicamente y reside en storage/app/public/
-        return Storage::disk('public')->url($this->file_path);
+        return $query->where(function (Builder $visibilityQuery) use ($user): void {
+            $visibilityQuery->where('is_global', true)
+                ->orWhere('created_by_user_id', $user->id);
+
+            if ($user->organizational_unit_id !== null) {
+                $visibilityQuery->orWhere('organizational_unit_id', $user->organizational_unit_id);
+            }
+        });
+    }
+
+    public function canBeDeletedBy(User $user): bool
+    {
+        if ($this->is_mandatory) {
+            return false;
+        }
+
+        if ((int) $this->created_by_user_id === (int) $user->id) {
+            return true;
+        }
+
+        return $user->isAdmin() && ($this->is_global || $this->created_by_user_id === null);
+    }
+
+    public function getUrlAttribute(): string
+    {
+        return route('assets.file', $this);
     }
 
     /**
@@ -65,22 +102,33 @@ class InstitutionalAsset extends Model
      */
     public function getBase64DataUriAttribute(): ?string
     {
+        $extension = strtolower(pathinfo($this->file_path, PATHINFO_EXTENSION));
+        $isImage = str_starts_with((string) $this->mime_type, 'image/')
+            || in_array($extension, ['svg', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'], true);
+
+        if (! $isImage) {
+            return null;
+        }
+
         if (file_exists(public_path($this->file_path))) {
             $content = file_get_contents(public_path($this->file_path));
-            $ext = strtolower(pathinfo($this->file_path, PATHINFO_EXTENSION));
-            $mime = match ($ext) {
+            $mime = match ($extension) {
                 'svg' => 'image/svg+xml',
                 'jpg', 'jpeg' => 'image/jpeg',
                 'webp' => 'image/webp',
+                'gif' => 'image/gif',
+                'bmp' => 'image/bmp',
                 default => 'image/png',
             };
-            return 'data:' . $mime . ';base64,' . base64_encode($content);
+
+            return 'data:'.$mime.';base64,'.base64_encode($content);
         }
 
         if (Storage::disk('public')->exists($this->file_path)) {
             $content = Storage::disk('public')->get($this->file_path);
             $mime = $this->mime_type ?? 'image/png';
-            return 'data:' . $mime . ';base64,' . base64_encode($content);
+
+            return 'data:'.$mime.';base64,'.base64_encode($content);
         }
 
         return null;

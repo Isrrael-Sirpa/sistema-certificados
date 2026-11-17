@@ -77,6 +77,7 @@ Route::middleware(['auth', EnsureOrganizationalUnitAccess::class])->group(functi
     Route::resource('actividades', ActivityController::class)
         ->names('activities')
         ->parameters(['actividades' => 'activity']);
+    Route::get('/actividades/{activity}/resolucion/respaldo', [ActivityController::class, 'resolutionDocument'])->name('activities.resolution-document');
     Route::post('/actividades/{activity}/emision-masiva', [ActivityController::class, 'batchIssue'])->name('activities.batch-issue');
     Route::post('/actividades/{activity}/nomina/preview', [ActivityController::class, 'previewRoster'])->name('activities.roster.preview');
     Route::post('/actividades/{activity}/nomina/confirmar', [ActivityController::class, 'confirmRosterIssuance'])->name('activities.roster.confirm');
@@ -96,6 +97,12 @@ Route::middleware(['auth', EnsureOrganizationalUnitAccess::class])->group(functi
         Route::get('/reportes', [ReportController::class, 'index'])->name('reports.index');
     });
 
+    Route::resource('recursos-institucionales', InstitutionalAssetController::class)
+        ->names('assets')
+        ->parameters(['recursos-institucionales' => 'asset'])
+        ->only(['index', 'store', 'destroy']);
+    Route::get('/recursos-institucionales/{asset}/archivo', [InstitutionalAssetController::class, 'file'])->name('assets.file');
+
     // Módulo de Plantillas y Diseñador (Acceso: Super Admin, Jefe de Carrera y Secretaría)
     Route::middleware([EnsureCanManageTemplates::class])->group(function () {
         Route::resource('plantillas', CertificateTemplateController::class)
@@ -106,7 +113,7 @@ Route::middleware(['auth', EnsureOrganizationalUnitAccess::class])->group(functi
         Route::post('/plantillas/{template}/duplicar', [CertificateTemplateController::class, 'duplicate'])->name('templates.duplicate');
         Route::post('/plantillas/{template}/toggle-estado', [CertificateTemplateController::class, 'toggleStatus'])->name('templates.toggle-status');
         Route::post('/plantillas/{template}/hacer-predeterminada', [CertificateTemplateController::class, 'setDefault'])->name('templates.set-default');
-        Route::get('/plantillas/{template}/previsualizar-pdf', [CertificateTemplateController::class, 'previewPdf'])->name('templates.preview');
+        Route::match(['get', 'post'], '/plantillas/{template}/previsualizar-pdf', [CertificateTemplateController::class, 'previewPdf'])->name('templates.preview');
         Route::post('/plantillas/{template}/previsualizar-en-vivo', [CertificateTemplateController::class, 'livePreview'])->name('templates.live-preview');
     });
 
@@ -123,10 +130,6 @@ Route::middleware(['auth', EnsureOrganizationalUnitAccess::class])->group(functi
             ->name('carreras-departamentos.toggle');
 
         // Biblioteca de Recursos Institucionales (Logos, Firmas, Sellos, Marcas de Agua)
-        Route::resource('recursos-institucionales', InstitutionalAssetController::class)
-            ->names('assets')
-            ->parameters(['recursos-institucionales' => 'asset'])
-            ->only(['index', 'store', 'destroy']);
         Route::post('/recursos-institucionales/{asset}/toggle-estado', [InstitutionalAssetController::class, 'toggleStatus'])->name('assets.toggle-status');
 
         // Gestión de Usuarios

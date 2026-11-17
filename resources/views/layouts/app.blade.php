@@ -133,7 +133,7 @@
                 <span>Actividades Académicas</span>
             </a>
 
-            @if(auth()->user()->canManageTemplates())
+            @if(auth()->user()->canManageTemplates() || (auth()->user()->isOperator() && auth()->user()->organizational_unit_id !== null))
                 <a href="{{ route('templates.index') }}"
                    aria-current="{{ request()->routeIs('templates.*') ? 'page' : 'false' }}"
                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('templates.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
@@ -141,6 +141,13 @@
                     <span>Plantillas y Diseñador</span>
                 </a>
             @endif
+
+            <a href="{{ route('assets.index') }}"
+               aria-current="{{ request()->routeIs('assets.*') ? 'page' : 'false' }}"
+               class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('assets.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
+                <svg class="w-5 h-5 {{ request()->routeIs('assets.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 00-2-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                <span>Recursos Institucionales</span>
+            </a>
 
             @if(auth()->user()->canAccessReports())
                 <a href="{{ route('reports.index') }}"
@@ -159,13 +166,6 @@
                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('carreras-departamentos.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
                     <svg class="w-5 h-5 {{ request()->routeIs('carreras-departamentos.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
                     <span>Carreras y Departamentos</span>
-                </a>
-
-                <a href="{{ route('assets.index') }}"
-                   aria-current="{{ request()->routeIs('assets.*') ? 'page' : 'false' }}"
-                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('assets.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
-                    <svg class="w-5 h-5 {{ request()->routeIs('assets.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                    <span>Recursos Institucionales</span>
                 </a>
 
                 <a href="{{ route('users.index') }}"

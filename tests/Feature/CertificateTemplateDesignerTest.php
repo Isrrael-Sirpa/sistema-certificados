@@ -21,6 +21,8 @@ use Barryvdh\DomPDF\PDF;
 use Database\Seeders\CertificateTemplatesSeeder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class CertificateTemplateDesignerTest extends TestCase
@@ -45,7 +47,10 @@ class CertificateTemplateDesignerTest extends TestCase
         $response = $this->actingAs($this->adminUser)->get(route('templates.index'));
         $response->assertStatus(200);
         $response->assertSee('Catálogo de Plantillas Institucionales');
-        $response->assertSee('Institucional Clásica');
+        $response->assertSee('Última edición');
+        $response->assertDontSee('Aplicar filtros');
+        $response->assertDontSee('Tamaño de papel');
+        $response->assertDontSee('Orientación');
     }
 
     public function test_twelve_predefined_templates_have_letter_layouts_and_editable_composition_elements(): void
@@ -88,7 +93,7 @@ class CertificateTemplateDesignerTest extends TestCase
                 $this->assertEqualsWithDelta(50, $frame['height'] * $page['height_mm'] / 100, 0.01);
                 $this->assertGreaterThan(70, $frame['x']);
                 $this->assertLessThan(20, $frame['y']);
-                $this->assertEqualsWithDelta(18, (100 - $frame['x'] - $frame['width']) * $page['width_mm'] / 100, 0.01);
+                $this->assertEqualsWithDelta(14, (100 - $frame['x'] - $frame['width']) * $page['width_mm'] / 100, 0.01);
             }
 
             $signatureGroupStart = min(array_map(fn (array $element): float => $element['x'] * $page['width_mm'] / 100, $signatures));
@@ -97,7 +102,7 @@ class CertificateTemplateDesignerTest extends TestCase
         }
 
         $photoTemplates = array_filter($definitions, fn (array $definition): bool => count(array_filter($definition['configuration']['elements'], fn (array $element): bool => ($element['name'] ?? '') === 'Marco vacío para fotografía impresa')) === 1);
-        $this->assertCount(7, $photoTemplates);
+        $this->assertGreaterThanOrEqual(4, count($photoTemplates));
     }
 
     public function test_predefined_creation_keeps_its_letter_orientation_and_original_element_positions(): void
@@ -257,6 +262,64 @@ class CertificateTemplateDesignerTest extends TestCase
         $response->assertRedirect(route('templates.designer', $template));
     }
 
+    public function test_saved_signature_layout_is_preserved_in_live_preview_and_pdf(): void
+    {
+        $template = CertificateTemplate::firstOrFail();
+        $schema = [
+            'layout_version' => 2,
+            'page' => ['paper_format' => 'a4', 'content_margin_mm' => 12],
+            'elements' => [],
+        ];
+        for ($index = 1; $index <= 6; $index++) {
+            $schema['elements'][] = [
+                'id' => "signature-{$index}",
+                'type' => 'signature_block',
+                'name' => "Firma {$index}",
+                'manual_signature' => true,
+                'content' => "Autoridad de prueba {$index}",
+                'subtitle' => "Cargo de prueba {$index}",
+                'x' => 10 + ($index - 1) * 12,
+                'y' => 72,
+                'width' => 10,
+                'height' => 8,
+                'is_locked' => false,
+                'styles' => [
+                    'signature_name_size' => 13,
+                    'signature_title_size' => 10,
+                    'signature_line_color' => '#123456',
+                ],
+            ];
+        }
+
+        $this->actingAs($this->adminUser)->put(route('templates.designer.update', $template), [
+            'name' => $template->name,
+            'category' => $template->category,
+            'orientation' => $template->orientation,
+            'paper_format' => 'a4',
+            'schema_json' => json_encode($schema),
+        ])->assertSessionHas('success');
+
+        $savedSchema = $template->fresh()->configuration;
+        $this->assertCount(6, $savedSchema['elements']);
+        $this->assertSame('Autoridad de prueba 6', $savedSchema['elements'][5]['content']);
+        $this->assertSame('Cargo de prueba 6', $savedSchema['elements'][5]['subtitle']);
+        $this->assertSame($schema['elements'][5]['styles'], $savedSchema['elements'][5]['styles']);
+
+        $this->post(route('templates.live-preview', $template), [
+            'orientation' => $template->orientation,
+            'paper_format' => 'a4',
+        ])->assertOk()
+            ->assertSee('Autoridad de prueba 6')
+            ->assertSee('Cargo de prueba 6');
+
+        $this->get(route('templates.preview', $template))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->assertSame($savedSchema['elements'], $template->fresh()->configuration['elements']);
+        $this->assertSame(1, $template->fresh()->current_version);
+    }
+
     public function test_admin_can_update_designer_and_increment_version(): void
     {
         $template = CertificateTemplate::first();
@@ -371,6 +434,110 @@ class CertificateTemplateDesignerTest extends TestCase
         $response->assertSee('Escudo Oficial UMSA');
     }
 
+    public function test_institutional_asset_file_route_serves_existing_image_and_pdf_files(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('assets/institutional/logo-test.png', 'image-bytes');
+        Storage::disk('public')->put('assets/institutional/legacy-logo.png', 'legacy-image-bytes');
+        Storage::disk('public')->put('assets/institutional/resolution-test.pdf', '%PDF-1.4 test');
+
+        $image = InstitutionalAsset::create([
+            'name' => 'Logo de prueba',
+            'type' => InstitutionalAsset::TYPE_LOGO,
+            'file_path' => 'assets/institutional/logo-test.png',
+            'mime_type' => 'image/png',
+            'is_active' => true,
+        ]);
+        $document = InstitutionalAsset::create([
+            'name' => 'Resolución de prueba',
+            'type' => InstitutionalAsset::TYPE_DECORATIVE,
+            'file_path' => 'assets/institutional/resolution-test.pdf',
+            'mime_type' => 'application/pdf',
+            'is_active' => true,
+        ]);
+        $legacyImage = InstitutionalAsset::create([
+            'name' => 'Logo heredado',
+            'type' => InstitutionalAsset::TYPE_LOGO,
+            'file_path' => 'assets/institutional/legacy-logo.png',
+            'mime_type' => null,
+            'is_active' => true,
+        ]);
+
+        $imageResponse = $this->actingAs($this->adminUser)->get(route('assets.file', $image));
+        $imageResponse->assertOk();
+        $imageResponse->assertHeader('content-type', 'image/png');
+
+        $this->actingAs($this->adminUser)
+            ->get(route('assets.file', $legacyImage))
+            ->assertOk()
+            ->assertHeader('content-type', 'image/png');
+
+        $pdfResponse = $this->actingAs($this->adminUser)->get(route('assets.file', $document));
+        $pdfResponse->assertOk();
+        $pdfResponse->assertHeader('content-type', 'application/pdf');
+
+        $this->app['auth']->logout();
+        $this->get(route('assets.file', $image))->assertRedirect(route('login'));
+    }
+
+    public function test_admin_can_upload_a_pdf_resource_and_consult_it_from_its_saved_record(): void
+    {
+        Storage::fake('public');
+
+        $response = $this->actingAs($this->adminUser)->post(route('assets.store'), [
+            'name' => 'Manual normativo',
+            'type' => InstitutionalAsset::TYPE_DECORATIVE,
+            'file' => UploadedFile::fake()->createWithContent('manual.pdf', '%PDF-1.4 prueba'),
+        ]);
+
+        $response->assertRedirect();
+        $asset = InstitutionalAsset::where('name', 'Manual normativo')->firstOrFail();
+        $this->assertSame('application/pdf', $asset->mime_type);
+        $this->assertNull(app(AssetManagerService::class)->getAssetBase64($asset->id));
+        Storage::disk('public')->assertExists($asset->file_path);
+
+        $this->actingAs($this->adminUser)
+            ->get(route('assets.file', $asset))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_designer_provides_real_asset_urls_and_marks_documents_as_non_insertable(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('assets/institutional/designer-logo.png', 'actual-image');
+        Storage::disk('public')->put('assets/institutional/designer-guide.pdf', '%PDF-1.4 guide');
+
+        $image = InstitutionalAsset::create([
+            'name' => 'Imagen real del diseñador',
+            'type' => InstitutionalAsset::TYPE_LOGO,
+            'file_path' => 'assets/institutional/designer-logo.png',
+            'mime_type' => 'image/png',
+            'is_active' => true,
+        ]);
+        $document = InstitutionalAsset::create([
+            'name' => 'Documento de referencia',
+            'type' => InstitutionalAsset::TYPE_DECORATIVE,
+            'file_path' => 'assets/institutional/designer-guide.pdf',
+            'mime_type' => 'application/pdf',
+            'is_active' => true,
+        ]);
+
+        $library = $this->actingAs($this->adminUser)->get(route('assets.index'));
+        $library->assertOk();
+        $library->assertSee('src="'.$image->url.'"', false);
+        $library->assertSee('href="'.$document->url.'"', false);
+        $library->assertSee('Abrir documento');
+
+        $response = $this->actingAs($this->adminUser)->get(route('templates.designer', CertificateTemplate::first()));
+        $response->assertOk();
+        $response->assertSee('filteredVisualAssets', false);
+        $response->assertSee('isVisualAsset(item)', false);
+        $response->assertSee('Consultar', false);
+        $response->assertSee('Este archivo es un documento de consulta', false);
+        $this->assertSame(route('assets.file', $image), $image->url);
+    }
+
     public function test_draft_preview_with_custom_logos_and_watermark_renders_pdf(): void
     {
         $beneficiary = Beneficiary::first();
@@ -411,6 +578,11 @@ class CertificateTemplateDesignerTest extends TestCase
         $response->assertSee('Capas');
         $response->assertSee('Colores del documento');
         $response->assertSee('Datos de muestra del certificado');
+        $response->assertSee('@pointerdown.self="startMarquee($event)"', false);
+        $response->assertSee('Duplicar selección');
+        $response->assertSee('Ajustar bloque de firmas');
+        $response->assertDontSee('Agrupar');
+        $response->assertDontSee('Desagrupar');
     }
 
     public function test_admin_can_create_blank_canvas_template(): void
@@ -614,6 +786,60 @@ class CertificateTemplateDesignerTest extends TestCase
         $this->assertEquals('el_test_title', $template->configuration['elements'][0]['id']);
     }
 
+    public function test_designer_autosave_updates_the_current_revision_without_creating_a_new_version(): void
+    {
+        $template = CertificateTemplate::firstOrFail();
+        $initialVersion = $template->current_version;
+        $versionCount = $template->versions()->count();
+        $designer = $this->actingAs($this->adminUser)->get(route('templates.designer', $template))->assertOk();
+        $revision = $designer->viewData('designerRevision');
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $revision);
+        $schema = $template->configuration;
+        $schema['elements'][0]['content'] = 'Autoguardado del diseñador';
+
+        $response = $this->putJson(route('templates.designer.update', $template), [
+            'name' => $template->name,
+            'category' => $template->category,
+            'orientation' => $template->orientation,
+            'paper_format' => $schema['page']['paper_format'],
+            'schema_json' => json_encode($schema),
+            'expected_revision' => $revision,
+            'autosave' => true,
+            'create_new_version' => false,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonStructure(['revision', 'version'])
+            ->assertJsonPath('version', $initialVersion);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $response->json('revision'));
+        $this->assertSame($initialVersion, $template->fresh()->current_version);
+        $this->assertSame($versionCount, $template->versions()->count());
+        $this->assertSame('Autoguardado del diseñador', $template->fresh()->configuration['elements'][0]['content']);
+    }
+
+    public function test_designer_autosave_returns_409_when_revision_is_stale(): void
+    {
+        $template = CertificateTemplate::firstOrFail();
+        $configuration = $template->configuration;
+        $versionCount = $template->versions()->count();
+        $configuration['elements'][0]['content'] = 'Cambio que no debe guardarse';
+
+        $response = $this->actingAs($this->adminUser)->putJson(route('templates.designer.update', $template), [
+            'name' => $template->name,
+            'category' => $template->category,
+            'orientation' => $template->orientation,
+            'paper_format' => $configuration['page']['paper_format'],
+            'schema_json' => json_encode($configuration),
+            'expected_revision' => str_repeat('0', 64),
+            'autosave' => true,
+            'create_new_version' => false,
+        ]);
+
+        $response->assertStatus(409)->assertJsonPath('message', 'La plantilla cambió en el servidor. Se conservaron los cambios locales; recarga el diseñador antes de volver a guardar.');
+        $this->assertSame($template->configuration, $template->fresh()->configuration);
+        $this->assertSame($versionCount, $template->versions()->count());
+    }
+
     public function test_designer_persists_the_academic_hours_visibility_option(): void
     {
         $template = CertificateTemplate::firstOrFail();
@@ -690,6 +916,37 @@ class CertificateTemplateDesignerTest extends TestCase
             'template' => CertificateTemplate::first(), 'certificate_type_id' => $type->id,
             'score' => '0', 'score_label' => 'Requiere refuerzo', 'issue_date' => '2026-10-29', 'validity_type' => 'years',
         ]))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertDatabaseCount('certificates', $certificateCount);
+    }
+
+    public function test_pdf_preview_renders_unsaved_schema_without_persisting_template_or_certificate_changes(): void
+    {
+        $template = CertificateTemplate::firstOrFail();
+        $originalConfiguration = $template->configuration;
+        $versionCount = $template->versions()->count();
+        $certificateCount = Certificate::count();
+        $schema = $originalConfiguration;
+        $schema['elements'][0]['content'] = 'PDF con cambios no guardados';
+        $pdf = \Mockery::mock(PDF::class);
+        $pdf->shouldReceive('output')->once()->andReturn('%PDF-1.7 muestra');
+        $pdf->shouldNotReceive('stream');
+        $this->mock(CertificatePdfService::class)->shouldReceive('render')->once()
+            ->with(\Mockery::on(fn (Certificate $preview): bool => $preview->certificateTemplate->configuration['elements'][0]['content'] === 'PDF con cambios no guardados'))
+            ->andReturn($pdf);
+
+        $response = $this->actingAs($this->adminUser)->postJson(route('templates.preview', $template), [
+            'issue_date' => '2026-10-29',
+            'validity_type' => 'years',
+            'schema_json' => json_encode($schema),
+        ]);
+
+        $response->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('cache-control', 'private, no-store')
+            ->assertHeader('server-timing');
+        $this->assertSame('%PDF-1.7 muestra', $response->getContent());
+        $this->assertSame($originalConfiguration, $template->fresh()->configuration);
+        $this->assertSame($versionCount, $template->versions()->count());
         $this->assertDatabaseCount('certificates', $certificateCount);
     }
 

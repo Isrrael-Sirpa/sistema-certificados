@@ -13,16 +13,16 @@ class AssetManagerService
 {
     /**
      * Sube y registra un recurso institucional en disco y base de datos.
-     * Admite archivos PNG, JPG, JPEG, SVG y WebP.
+     * Admite imágenes vectoriales y documentos institucionales permitidos por el controlador.
      */
     public function storeAsset(UploadedFile $file, array $data, ?User $user = null): InstitutionalAsset
     {
         $extension = strtolower($file->getClientOriginalExtension());
-        $safeName = Str::slug($data['name']) . '-' . Str::random(6) . '.' . $extension;
+        $safeName = Str::slug($data['name']).'-'.Str::random(6).'.'.$extension;
         $path = $file->storeAs('assets/institutional', $safeName, 'public');
 
         $metadata = $data['metadata'] ?? [];
-        
+
         // Extraer dimensiones de la imagen para respetar proporciones en el lienzo
         if (in_array($extension, ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']) && file_exists($file->getRealPath())) {
             $imgSize = @getimagesize($file->getRealPath());
@@ -45,10 +45,12 @@ class AssetManagerService
             'file_path' => $path,
             'mime_type' => $file->getMimeType(),
             'metadata' => $metadata,
-            'is_mandatory' => !empty($data['is_mandatory']),
+            'is_mandatory' => ($user?->isAdmin() ?? false) && ! empty($data['is_mandatory']),
             'is_active' => true,
             'display_order' => $data['display_order'] ?? 0,
             'created_by_user_id' => $user?->id,
+            'organizational_unit_id' => $user?->isAdmin() ? null : $user?->organizational_unit_id,
+            'is_global' => $user?->isAdmin() ?? true,
         ]);
     }
 
@@ -78,24 +80,36 @@ class AssetManagerService
         // 1. Verificar en disco public de Storage
         if (Storage::disk('public')->exists($storagePath)) {
             $mime = Storage::disk('public')->mimeType($storagePath) ?? $this->detectMimeByExtension($storagePath);
+            if (! str_starts_with($mime, 'image/')) {
+                return null;
+            }
             $content = Storage::disk('public')->get($storagePath);
-            return 'data:' . $mime . ';base64,' . base64_encode($content);
+
+            return 'data:'.$mime.';base64,'.base64_encode($content);
         }
 
         // 2. Verificar en public_path() directo
         $publicPath = public_path($cleanPath);
         if (File::exists($publicPath)) {
             $mime = File::mimeType($publicPath) ?? $this->detectMimeByExtension($cleanPath);
+            if (! str_starts_with($mime, 'image/')) {
+                return null;
+            }
             $content = File::get($publicPath);
-            return 'data:' . $mime . ';base64,' . base64_encode($content);
+
+            return 'data:'.$mime.';base64,'.base64_encode($content);
         }
 
         // 3. Verificar en public/storage/
-        $publicStoragePath = public_path('storage/' . $storagePath);
+        $publicStoragePath = public_path('storage/'.$storagePath);
         if (File::exists($publicStoragePath)) {
             $mime = File::mimeType($publicStoragePath) ?? $this->detectMimeByExtension($storagePath);
+            if (! str_starts_with($mime, 'image/')) {
+                return null;
+            }
             $content = File::get($publicStoragePath);
-            return 'data:' . $mime . ';base64,' . base64_encode($content);
+
+            return 'data:'.$mime.';base64,'.base64_encode($content);
         }
 
         return null;
@@ -107,6 +121,7 @@ class AssetManagerService
     protected function detectMimeByExtension(string $path): string
     {
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+
         return match ($ext) {
             'png' => 'image/png',
             'jpg', 'jpeg' => 'image/jpeg',
@@ -114,7 +129,7 @@ class AssetManagerService
             'webp' => 'image/webp',
             'gif' => 'image/gif',
             'bmp' => 'image/bmp',
-            default => 'image/png',
+            default => 'application/octet-stream',
         };
     }
 }

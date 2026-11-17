@@ -7,6 +7,28 @@
     $primary = $schema['primary_color'] ?? '#110b51';
     $secondary = $schema['secondary_color'] ?? '#efb43c';
     $baseFont = $schema['font_family'] ?? 'DejaVu Serif';
+    $borderStyle = $schema['border_style'] ?? 'ornamental-double';
+    $hasOrnamentalFrameElements = ($schema['ornamental_frames_mode'] ?? null) === 'elements'
+        || (bool) array_filter(
+            $schema['elements'] ?? [],
+            static fn (array $element): bool => in_array($element['styles']['ornamental_frame_role'] ?? null, ['outer', 'inner', 'corner'], true),
+        );
+    $outerBorder = match ($borderStyle) {
+        'none', 'decorative-corners' => 'none',
+        'ornamental-double' => '3pt double '.$secondary,
+        'gold-filigree' => '4pt solid '.$secondary,
+        'institutional' => '2pt solid '.$primary,
+        'minimalist' => '1pt solid '.$primary,
+        'double-line' => '3pt double '.$primary,
+        default => '2pt solid '.$primary,
+    };
+    $innerBorder = match ($borderStyle) {
+        'none', 'decorative-corners', 'minimalist' => 'none',
+        'ornamental-double' => '1pt solid '.$primary,
+        'gold-filigree' => '1pt dashed '.$secondary,
+        default => '1pt solid '.$secondary,
+    };
+    $showFrameCorners = in_array($borderStyle, ['ornamental-double', 'gold-filigree', 'decorative-corners'], true);
     $hasScore = ($certificate->score !== null || filled($certificate->score_label)) && ($certificate->activity?->certificateConfig?->show_score_on_pdf ?? true);
     $permanent = $certificate->isPermanent();
     $fitFont = static function (string $text, array $styles, float $width, float $height) use ($font_metrics, $baseFont, $unit): float {
@@ -50,8 +72,8 @@
         body { font-family: '{{ $baseFont }}', 'DejaVu Serif', serif; color: {{ $schema['text_color'] ?? '#1e293b' }}; }
         .sheet { position: relative; width: {{ $paperWidth }}mm; height: {{ $paperHeight }}mm; overflow: hidden; background: {{ $schema['page']['background_color'] ?? '#ffffff' }}; }
         .frame-outer, .frame-inner { position: absolute; z-index: 3; }
-        .frame-outer { left: 6mm; top: 6mm; width: {{ $paperWidth - 12 }}mm; height: {{ $paperHeight - 12 }}mm; border: 2pt {{ ($schema['border_style'] ?? '') === 'ornamental-double' ? 'double' : 'solid' }} {{ $secondary }}; }
-        .frame-inner { left: 8mm; top: 8mm; width: {{ $paperWidth - 16 }}mm; height: {{ $paperHeight - 16 }}mm; border: .5pt solid {{ $primary }}; }
+        .frame-outer { left: 6mm; top: 6mm; width: {{ $paperWidth - 12 }}mm; height: {{ $paperHeight - 12 }}mm; border: {{ $outerBorder }}; }
+        .frame-inner { left: 8mm; top: 8mm; width: {{ $paperWidth - 16 }}mm; height: {{ $paperHeight - 16 }}mm; border: {{ $innerBorder }}; }
         .element { position: absolute; margin: 0; padding: 0; }
         .text { overflow: hidden; overflow-wrap: break-word; }
         .asset { text-align: center; overflow: hidden; }
@@ -73,13 +95,13 @@
     </style>
 </head>
 <body><div class="sheet">
-    @if(($schema['border_style'] ?? '') !== 'none')
+    @if(!$hasOrnamentalFrameElements && $borderStyle !== 'none')
         <div class="frame-outer"></div><div class="frame-inner"></div>
-        @if(in_array($schema['border_style'] ?? '', ['ornamental-double', 'gold-filigree'], true))
-            @foreach(['tl' => ['left', 'top'], 'tr' => ['right', 'top'], 'bl' => ['left', 'bottom'], 'br' => ['right', 'bottom']] as $corner => [$horizontal, $vertical])
-                @if(!empty($corners_base64[$corner]))<img src="{{ $corners_base64[$corner] }}" style="position:absolute;{{ $horizontal }}:6mm;{{ $vertical }}:6mm;width:11mm;height:11mm;z-index:4;" alt="">@endif
-            @endforeach
-        @endif
+    @endif
+    @if($showFrameCorners && $borderStyle !== 'none' && !$hasOrnamentalFrameElements)
+        @foreach(['tl' => ['left', 'top'], 'tr' => ['right', 'top'], 'bl' => ['left', 'bottom'], 'br' => ['right', 'bottom']] as $corner => [$horizontal, $vertical])
+            @if(!empty($corners_base64[$corner]))<img src="{{ $corners_base64[$corner] }}" style="position:absolute;{{ $horizontal }}:6mm;{{ $vertical }}:6mm;width:11mm;height:11mm;z-index:4;" alt="">@endif
+        @endforeach
     @endif
     @foreach($schema['elements'] ?? [] as $element)
         @continue(($element['is_visible'] ?? true) === false)
@@ -93,9 +115,13 @@
             $height = (float) ($element['height'] ?? 8) / 100 * $paperHeight;
             $position = 'left:'.$x.'mm;top:'.$y.'mm;width:'.$width.'mm;height:'.$height.'mm;z-index:'.(int) ($element['z_index'] ?? 10).';opacity:'.max(0, min(1, (float) ($element['opacity'] ?? 1))).';transform:rotate('.(float) ($element['rotation'] ?? 0).'deg);';
             $asset = $element['asset_base64'] ?? ($type === 'watermark' ? ($watermark_image_base64 ?? '') : '');
+            $borderStyle = $styles['border_style'] ?? 'solid';
+            if (! in_array($borderStyle, ['solid', 'dashed', 'dotted', 'double', 'none'], true)) {
+                $borderStyle = 'solid';
+            }
         @endphp
         @if(in_array($type, ['shape', 'band', 'rectangle', 'ellipse'], true))
-            <div class="element" style="{{ $position }}background:{{ $styles['fill'] ?? $primary }};border:{{ (float) ($styles['border_width'] ?? 0) * $unit }}pt solid {{ $styles['border_color'] ?? $secondary }};border-radius:{{ ($element['shape'] ?? $type) === 'ellipse' ? '50%' : ((float) ($styles['border_radius'] ?? 0) * $unit).'pt' }};"></div>
+            <div class="element" style="{{ $position }}background:{{ $styles['fill'] ?? $primary }};border:{{ (float) ($styles['border_width'] ?? 0) * $unit }}pt {{ $borderStyle }} {{ $styles['border_color'] ?? $secondary }};border-radius:{{ ($element['shape'] ?? $type) === 'ellipse' ? '50%' : ((float) ($styles['border_radius'] ?? 0) * $unit).'pt' }};"></div>
         @elseif(in_array($type, ['logo', 'image', 'background', 'stamp', 'watermark'], true))
             <div class="element asset" style="{{ $position }}">
                 @if($asset)<img src="{{ $asset }}" alt="{{ $element['name'] ?? '' }}">@elseif($type === 'watermark')<span style="font-size:48pt;color:{{ $primary }};">{{ $element['watermark_text'] ?? 'UMSA' }}</span>@endif
