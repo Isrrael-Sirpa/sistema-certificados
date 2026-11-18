@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class CertificateTemplateDesignerTest extends TestCase
@@ -93,7 +94,7 @@ class CertificateTemplateDesignerTest extends TestCase
                 $this->assertEqualsWithDelta(50, $frame['height'] * $page['height_mm'] / 100, 0.01);
                 $this->assertGreaterThan(70, $frame['x']);
                 $this->assertLessThan(20, $frame['y']);
-                $this->assertEqualsWithDelta(14, (100 - $frame['x'] - $frame['width']) * $page['width_mm'] / 100, 0.01);
+                $this->assertEqualsWithDelta(18, (100 - $frame['x'] - $frame['width']) * $page['width_mm'] / 100, 0.01);
             }
 
             $signatureGroupStart = min(array_map(fn (array $element): float => $element['x'] * $page['width_mm'] / 100, $signatures));
@@ -171,6 +172,54 @@ class CertificateTemplateDesignerTest extends TestCase
         $this->assertSame(1, $customized->current_version);
         $this->assertSame($customizedSchema, $customized->configuration);
         $this->assertSame('Diseño personalizado', $customized->versions()->where('version_number', 1)->firstOrFail()->change_summary);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_seeding_recognizes_real_main_presets_and_preserves_manual_edits(bool $customized): void
+    {
+        $legacy = json_decode(file_get_contents(base_path('tests/Fixtures/legacy-institutional-template.json')), true, 512, JSON_THROW_ON_ERROR);
+        $template = CertificateTemplate::where('slug', $legacy['slug'])->firstOrFail();
+        $schema = $legacy['configuration'];
+        foreach ($schema['elements'] as &$element) {
+            if (isset($element['asset_url'])) {
+                $element['asset_url'] = 'https://previous.example.edu/'.ltrim($element['asset_path'], '/');
+            }
+        }
+        unset($element);
+        if ($customized) {
+            $schema['elements'][0]['x'] += 1;
+        }
+
+        $template->update([
+            'name' => $legacy['name'],
+            'category' => $legacy['category'],
+            'description' => $legacy['description'],
+            'orientation' => $legacy['orientation'],
+            'view_path' => $legacy['view_path'],
+            'configuration' => $schema,
+            'current_version' => 1,
+        ]);
+        $template->versions()->where('version_number', 1)->update([
+            'orientation' => $legacy['orientation'],
+            'design_schema' => json_encode($schema, JSON_THROW_ON_ERROR),
+            'change_summary' => 'Plantilla inicial institucional preconfigurada para el Vicedecanato',
+        ]);
+
+        app(CertificateTemplatesSeeder::class)->run();
+
+        $template->refresh();
+        $this->assertSame($customized ? 1 : 2, $template->current_version);
+        $this->assertSame($schema, $template->versions()->where('version_number', 1)->firstOrFail()->design_schema);
+        if ($customized) {
+            $this->assertSame($schema, $template->configuration);
+        } else {
+            $this->assertSame('letter', $template->configuration['page']['paper_format']);
+            $this->assertSame($template->configuration, $template->versions()->where('version_number', 2)->firstOrFail()->design_schema);
+        }
+
+        app(CertificateTemplatesSeeder::class)->run();
+        $this->assertSame($customized ? 1 : 2, $template->fresh()->versions()->count());
     }
 
     public function test_template_seeder_updates_only_untouched_revision_two_presets(): void
@@ -482,6 +531,7 @@ class CertificateTemplateDesignerTest extends TestCase
 
     public function test_admin_can_upload_a_pdf_resource_and_consult_it_from_its_saved_record(): void
     {
+        Storage::fake('local');
         Storage::fake('public');
 
         $response = $this->actingAs($this->adminUser)->post(route('assets.store'), [
@@ -494,7 +544,8 @@ class CertificateTemplateDesignerTest extends TestCase
         $asset = InstitutionalAsset::where('name', 'Manual normativo')->firstOrFail();
         $this->assertSame('application/pdf', $asset->mime_type);
         $this->assertNull(app(AssetManagerService::class)->getAssetBase64($asset->id));
-        Storage::disk('public')->assertExists($asset->file_path);
+        Storage::disk('local')->assertExists($asset->file_path);
+        Storage::disk('public')->assertMissing($asset->file_path);
 
         $this->actingAs($this->adminUser)
             ->get(route('assets.file', $asset))
@@ -942,8 +993,9 @@ class CertificateTemplateDesignerTest extends TestCase
 
         $response->assertOk()
             ->assertHeader('content-type', 'application/pdf')
-            ->assertHeader('cache-control', 'private, no-store')
             ->assertHeader('server-timing');
+        $this->assertTrue($response->headers->hasCacheControlDirective('private'));
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
         $this->assertSame('%PDF-1.7 muestra', $response->getContent());
         $this->assertSame($originalConfiguration, $template->fresh()->configuration);
         $this->assertSame($versionCount, $template->versions()->count());

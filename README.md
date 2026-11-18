@@ -157,10 +157,11 @@ composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
 npm ci --include=dev
 npm run build
 php artisan migrate --force --no-interaction
+php artisan db:seed --class=CertificateTemplatesSeeder --force --no-interaction
 php artisan optimize --no-interaction
 ```
 
-La carga inicial de datos corresponde a la primera instalación. Comprueba los flujos principales tras activar la versión.
+El seeder de plantillas renueva los diseños institucionales originales que conservan su configuración y crea una versión en el historial. Los diseños personalizados y los certificados emitidos conservan sus datos. La carga inicial completa corresponde a la primera instalación. Comprueba los flujos principales tras activar la versión.
 
 ## Si algo falla al iniciar
 

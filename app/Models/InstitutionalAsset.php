@@ -97,6 +97,11 @@ class InstitutionalAsset extends Model
         return route('assets.file', $this);
     }
 
+    public function storageDisk(): string
+    {
+        return ($this->metadata['storage_disk'] ?? null) === 'local' ? 'local' : 'public';
+    }
+
     /**
      * Retorna el recurso codificado en Data URI Base64 optimizado para DomPDF.
      */
@@ -108,6 +113,15 @@ class InstitutionalAsset extends Model
 
         if (! $isImage) {
             return null;
+        }
+
+        if ($this->storageDisk() === 'local') {
+            $disk = Storage::disk('local');
+            if (! $disk->exists($this->file_path)) {
+                return null;
+            }
+
+            return 'data:'.($this->mime_type ?? 'image/png').';base64,'.base64_encode($disk->get($this->file_path));
         }
 
         if (file_exists(public_path($this->file_path))) {

@@ -437,7 +437,6 @@
             },
 
             onQrCodeSuccess(decodedText) {
-                console.log('Código QR detectado:', decodedText);
                 this.playBeep();
 
                 this.scanSuccess = true;

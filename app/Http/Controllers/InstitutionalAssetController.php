@@ -70,9 +70,9 @@ class InstitutionalAssetController extends Controller
         );
 
         $publicPath = public_path($asset->file_path);
-        $disk = Storage::disk('public');
+        $disk = Storage::disk($asset->storageDisk());
 
-        if (file_exists($publicPath)) {
+        if ($asset->storageDisk() === 'public' && file_exists($publicPath)) {
             $mimeType = $asset->mime_type ?: File::mimeType($publicPath) ?: 'application/octet-stream';
             $response = response()->file($publicPath, $this->fileHeaders($mimeType));
         } else {
@@ -133,8 +133,9 @@ class InstitutionalAssetController extends Controller
         $name = $asset->name;
         $filePath = $asset->file_path;
 
-        if ($filePath && Storage::disk('public')->exists($filePath)) {
-            Storage::disk('public')->delete($filePath);
+        $disk = Storage::disk($asset->storageDisk());
+        if ($filePath && $disk->exists($filePath)) {
+            $disk->delete($filePath);
         }
 
         $asset->delete();

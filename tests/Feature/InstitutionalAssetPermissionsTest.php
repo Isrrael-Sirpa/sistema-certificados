@@ -7,6 +7,8 @@ use App\Models\InstitutionalAsset;
 use App\Models\OrganizationalUnit;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\AssetManagerService;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -58,6 +60,7 @@ class InstitutionalAssetPermissionsTest extends TestCase
 
     public function test_any_authenticated_role_can_upload_and_new_resources_keep_the_uploaders_unit(): void
     {
+        Storage::fake('local');
         Storage::fake('public');
         $operator = $this->userInUnit(Role::OPERATOR, $this->aeronautica);
 
@@ -73,7 +76,13 @@ class InstitutionalAssetPermissionsTest extends TestCase
         $this->assertSame($this->aeronautica->id, $asset->organizational_unit_id);
         $this->assertFalse($asset->is_global);
         $this->assertFalse($asset->is_mandatory);
-        Storage::disk('public')->assertExists($asset->file_path);
+        Storage::disk('local')->assertExists($asset->file_path);
+        Storage::disk('public')->assertMissing($asset->file_path);
+        $this->assertSame('local', $asset->storageDisk());
+        $dataUri = app(AssetManagerService::class)->getAssetBase64($asset->id);
+        $this->assertStringStartsWith('data:image/png;base64,', $dataUri);
+        $this->assertSame($dataUri, app(AssetManagerService::class)->getAssetBase64($asset->file_path));
+        $this->get(route('assets.file', $asset))->assertOk()->assertHeader('content-type', 'image/png');
         $this->get(route('assets.index'))->assertOk()->assertSee($asset->name);
 
         $template = CertificateTemplate::firstOrFail();
@@ -96,6 +105,15 @@ class InstitutionalAssetPermissionsTest extends TestCase
         $this->get(route('templates.designer', CertificateTemplate::whereNull('organizational_unit_id')->firstOrFail()))
             ->assertForbidden();
         $this->get(route('templates.create'))->assertForbidden();
+
+        $otherUnitSecretary = $this->userInUnit(Role::SECRETARIA, $this->mecanica);
+        $this->actingAs($otherUnitSecretary)->get(route('assets.file', $asset))->assertNotFound();
+        $this->assertNull(app(AssetManagerService::class)->getAssetBase64($asset->id));
+        $this->assertNull(app(AssetManagerService::class)->getAssetBase64($asset->file_path));
+        $this->actingAsGuest()->get(route('assets.file', $asset))->assertRedirect(route('login'));
+        $this->actingAs($operator)->delete(route('assets.destroy', $asset))->assertRedirect();
+        Storage::disk('local')->assertMissing($asset->file_path);
+        $this->assertDatabaseMissing('institutional_assets', ['id' => $asset->id]);
     }
 
     public function test_only_the_uploader_can_delete_a_unit_asset_and_superadmin_owns_global_assets(): void
@@ -128,6 +146,23 @@ class InstitutionalAssetPermissionsTest extends TestCase
         $this->delete(route('assets.destroy', $globalAsset))->assertForbidden();
         $this->actingAs($this->adminUser)->delete(route('assets.destroy', $globalAsset))->assertRedirect();
         $this->assertDatabaseMissing('institutional_assets', ['id' => $globalAsset->id]);
+    }
+
+    public function test_failed_asset_registration_removes_the_uploaded_private_file(): void
+    {
+        Storage::fake('local');
+        $this->expectException(QueryException::class);
+
+        try {
+            app(AssetManagerService::class)->storeAsset(
+                UploadedFile::fake()->image('sello.png'),
+                ['name' => 'Registro fallido', 'type' => null],
+                $this->adminUser,
+            );
+        } finally {
+            $this->assertSame([], Storage::disk('local')->allFiles());
+            $this->assertDatabaseMissing('institutional_assets', ['name' => 'Registro fallido']);
+        }
     }
 
     public function test_existing_unowned_resources_remain_global_and_cannot_be_deleted_by_unit_users(): void

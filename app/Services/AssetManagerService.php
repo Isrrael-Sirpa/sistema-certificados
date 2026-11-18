@@ -19,9 +19,11 @@ class AssetManagerService
     {
         $extension = strtolower($file->getClientOriginalExtension());
         $safeName = Str::slug($data['name']).'-'.Str::random(6).'.'.$extension;
-        $path = $file->storeAs('assets/institutional', $safeName, 'public');
+        $path = $file->storeAs('assets/institutional', $safeName, 'local');
+        abort_unless(is_string($path), 500, 'No fue posible almacenar el recurso institucional.');
 
         $metadata = $data['metadata'] ?? [];
+        $metadata['storage_disk'] = 'local';
 
         // Extraer dimensiones de la imagen para respetar proporciones en el lienzo
         if (in_array($extension, ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']) && file_exists($file->getRealPath())) {
@@ -39,19 +41,25 @@ class AssetManagerService
             $metadata['institution'] = $data['institution'] ?? '';
         }
 
-        return InstitutionalAsset::create([
-            'name' => $data['name'],
-            'type' => $data['type'],
-            'file_path' => $path,
-            'mime_type' => $file->getMimeType(),
-            'metadata' => $metadata,
-            'is_mandatory' => ($user?->isAdmin() ?? false) && ! empty($data['is_mandatory']),
-            'is_active' => true,
-            'display_order' => $data['display_order'] ?? 0,
-            'created_by_user_id' => $user?->id,
-            'organizational_unit_id' => $user?->isAdmin() ? null : $user?->organizational_unit_id,
-            'is_global' => $user?->isAdmin() ?? true,
-        ]);
+        try {
+            return InstitutionalAsset::create([
+                'name' => $data['name'],
+                'type' => $data['type'],
+                'file_path' => $path,
+                'mime_type' => $file->getMimeType(),
+                'metadata' => $metadata,
+                'is_mandatory' => ($user?->isAdmin() ?? false) && ! empty($data['is_mandatory']),
+                'is_active' => true,
+                'display_order' => $data['display_order'] ?? 0,
+                'created_by_user_id' => $user?->id,
+                'organizational_unit_id' => $user?->isAdmin() ? null : $user?->organizational_unit_id,
+                'is_global' => $user?->isAdmin() ?? true,
+            ]);
+        } catch (\Throwable $exception) {
+            Storage::disk('local')->delete($path);
+
+            throw $exception;
+        }
     }
 
     /**
@@ -67,15 +75,19 @@ class AssetManagerService
         // Si es un ID numérico de InstitutionalAsset
         if (is_numeric($pathOrId)) {
             $asset = InstitutionalAsset::find($pathOrId);
-            if ($asset) {
-                $pathOrId = $asset->file_path;
-            } else {
-                return null;
-            }
+
+            return $asset ? $this->visibleAssetDataUri($asset) : null;
         }
 
-        $cleanPath = ltrim($pathOrId, '/\\');
+        $cleanPath = str_replace('\\', '/', ltrim($pathOrId, '/\\'));
+        if (in_array('..', explode('/', $cleanPath), true) || str_contains($cleanPath, ':')) {
+            return null;
+        }
         $storagePath = preg_replace('/^storage\//', '', $cleanPath);
+        $asset = InstitutionalAsset::where('file_path', $storagePath)->first();
+        if ($asset) {
+            return $this->visibleAssetDataUri($asset);
+        }
 
         // 1. Verificar en disco public de Storage
         if (Storage::disk('public')->exists($storagePath)) {
@@ -113,6 +125,16 @@ class AssetManagerService
         }
 
         return null;
+    }
+
+    private function visibleAssetDataUri(InstitutionalAsset $asset): ?string
+    {
+        $user = auth()->user();
+        if ($user && ! InstitutionalAsset::visibleTo($user)->whereKey($asset->id)->exists()) {
+            return null;
+        }
+
+        return $asset->base64_data_uri;
     }
 
     /**

@@ -70,11 +70,6 @@ class CertificateTemplateController extends Controller
         };
 
         $templates = $query->paginate(9)->withQueryString();
-        $designs = CertificateTemplate::whereKey($templates->getCollection()->modelKeys())
-            ->get(['id', 'configuration'])->keyBy('id');
-        foreach ($templates as $template) {
-            $template->setAttribute('configuration', $designs->get($template->id)?->configuration ?? []);
-        }
         $categories = ['institucional', 'seminario', 'capacitacion', 'reconocimiento', 'disertante', 'aprobacion', 'academica'];
         $units = OrganizationalUnit::active()->orderBy('type')->orderBy('name')->get();
 

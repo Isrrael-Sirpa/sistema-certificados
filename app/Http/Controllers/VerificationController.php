@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Certificate;
 use App\Models\CertificateVerification;
 use App\Models\Setting;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class VerificationController extends Controller
@@ -25,65 +26,50 @@ class VerificationController extends Controller
     public function search(Request $request)
     {
         $request->validate([
-        'certificate_code' => ['required', 'string', 'max:255'],
-    ]);
-
-    $search = trim($request->input('certificate_code'));
-
-    // 1. Primero se intenta buscar por código de certificado
-    $code = strtoupper($search);
-
-    $certificate = Certificate::where('certificate_code', $code)->first();
-
-    if ($certificate) {
-        return redirect()->route('verification.show', [
-            'token' => $certificate->verification_token,
-            'method' => 'manual_code',
+            'certificate_code' => ['required', 'string', 'max:255'],
         ]);
-    }
 
-    // 2. Si no es un código, se busca por nombre o apellido
-    $terms = preg_split('/\s+/', mb_strtolower($search), -1, PREG_SPLIT_NO_EMPTY);
+        $search = trim($request->input('certificate_code'));
+        $certificate = Certificate::where('certificate_code', strtoupper($search))->first();
 
-    $searchResults = Certificate::with([
-        'beneficiary',
-        'activity',
-        'certificateType',
-    ])
-    ->whereHas('beneficiary', function ($query) use ($terms) {
-        foreach ($terms as $term) {
-            $like = '%' . $term . '%';
-
-            $query->where(function ($subQuery) use ($like) {
-                $subQuery->whereRaw('LOWER(first_name) LIKE ?', [$like])
-                    ->orWhereRaw('LOWER(last_name) LIKE ?', [$like]);
-            });
+        if ($certificate) {
+            return redirect()->route('verification.show', [
+                'token' => $certificate->verification_token,
+                'method' => 'manual_code',
+            ]);
         }
-    })
-    ->limit(30)
-    ->get();
 
-    // 3. Si no hay coincidencias
-    if ($searchResults->isEmpty()) {
-        return back()
-            ->withInput()
-            ->with('error', "No se encontraron certificados para '{$search}'. Verifique los datos ingresados.");
-    }
+        $terms = preg_split('/\s+/', mb_strtolower($search), -1, PREG_SPLIT_NO_EMPTY);
+        $searchResults = Certificate::forListing()->with('beneficiary')
+            ->whereHas('beneficiary', function (Builder $query) use ($terms): void {
+                foreach ($terms as $term) {
+                    $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
 
-    // 4. Si solo existe un resultado, abrirlo directamente
-    if ($searchResults->count() === 1) {
-        $certificate = $searchResults->first();
+                    $query->where(function (Builder $subQuery) use ($like): void {
+                        $subQuery->whereRaw("LOWER(first_name) LIKE ? ESCAPE '!'", [$like])
+                            ->orWhereRaw("LOWER(last_name) LIKE ? ESCAPE '!'", [$like]);
+                    });
+                }
+            })
+            ->orderBy('id')
+            ->limit(30)
+            ->get();
 
-        return redirect()->route('verification.show', [
-            'token' => $certificate->verification_token,
-            'method' => 'manual_search',
-        ]);
-    }
+        if ($searchResults->isEmpty()) {
+            return back()->withInput()
+                ->with('error', "No se encontraron certificados para '{$search}'. Verifique los datos ingresados.");
+        }
 
-    // 5. Si hay varios resultados, mostrarlos para que el usuario elija
-    $settings = $this->getMergedSettings();
+        if ($searchResults->count() === 1) {
+            return redirect()->route('verification.show', [
+                'token' => $searchResults->first()->verification_token,
+                'method' => 'manual_search',
+            ]);
+        }
 
-    return view('public.verify-search', compact('settings', 'searchResults'));
+        $settings = $this->getMergedSettings();
+
+        return view('public.verify-search', compact('settings', 'searchResults'));
     }
 
     /**
@@ -105,6 +91,9 @@ class VerificationController extends Controller
         }
 
         $method = $request->query('method', 'qr_scan');
+        if (! in_array($method, ['qr_scan', 'manual_code', 'manual_search'], true)) {
+            $method = 'qr_scan';
+        }
 
         // Registrar consulta pública en el log de verificaciones
         CertificateVerification::create([
