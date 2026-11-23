@@ -185,14 +185,50 @@ test('calificación, mención y vigencia comparten el espacio libre inferior sin
     }
 });
 
+test('los seis campos académicos se insertan en una plantilla con el pie ocupado sin mover su composición', async () => {
+    const presetElements = [
+        element({ id: 'marco-ornamental', type: 'shape', shape: 'rectangle', x: 2, y: 2, width: 96, height: 96, styles: { fill: 'transparent', border_width: 2 } }),
+        element({ id: 'marco-superior', type: 'shape', x: 0, y: 0, width: 100, height: 4 }),
+        element({ id: 'composicion-principal', type: 'text', x: 0, y: 33, width: 100, height: 67 }),
+    ];
+    const { studio, fetchRequests } = createStudio({ initialElements: presetElements });
+    await studio.draftReady;
+    const originalComposition = JSON.stringify(studio.elements);
+    const fields = ['qualification', 'mention', 'validity', 'expiration', 'modality', 'role'];
+
+    for (const field of fields) {
+        studio.addCertificateField(field);
+        assert.equal(studio.selectedElement.data_field, field);
+        assertInsideSheet(studio.selectedElement);
+        for (const original of presetElements.filter(item => item.id !== 'marco-ornamental')) {
+            const overlapsOriginal = studio.selectedElement.x < original.x + original.width
+                && studio.selectedElement.x + studio.selectedElement.width > original.x
+                && studio.selectedElement.y < original.y + original.height
+                && studio.selectedElement.y + studio.selectedElement.height > original.y;
+            assert.equal(overlapsOriginal, false, `${field} no debe cubrir ${original.id}`);
+        }
+    }
+
+    assert.equal(JSON.stringify(studio.elements.slice(0, presetElements.length)), originalComposition);
+    assert.equal(new Set(studio.elements.filter(item => item.data_field).map(item => item.data_field)).size, 6);
+    studio.selectElement(studio.elements.find(item => item.data_field === 'qualification').id);
+    studio.selectedElement.x += 1;
+    studio.selectedElement.width -= 2;
+    studio.markElementGeometryManual(studio.selectedElement);
+    await studio.autoSave();
+
+    const schema = JSON.parse(JSON.parse(fetchRequests[0].init.body).schema_json);
+    assert.equal(schema.elements.filter(item => item.data_field).length, 6);
+    assert.equal(schema.elements.find(item => item.data_field === 'qualification').width, studio.selectedElement.width);
+});
+
 test('el formulario guarda la regla de visibilidad y nunca guarda los ejemplos de notas', async () => {
-    const { studio, nodes } = createStudio({ certificateTypes });
+    const { studio, fetchRequests } = createStudio({ certificateTypes });
     await studio.draftReady;
     studio.addCertificateField('expiration');
     studio.sampleData.score = 88;
-    studio.saveTemplate();
-    await studio.saveSubmission;
-    const schema = JSON.parse(nodes.schemaJsonInput.value);
+    await studio.autoSave();
+    const schema = JSON.parse(JSON.parse(fetchRequests[0].init.body).schema_json);
     assert.equal(schema.elements[1].visibility_rule, 'temporary');
     assert.equal(schema.elements[1].data_field, 'expiration');
     assert.match(schema.elements[1].content, /certificado.fecha_vencimiento/);
@@ -236,21 +272,20 @@ for (const [paperFormat, paper] of Object.entries(paperFormats)) {
 }
 
 test('el QR nuevo mide 32 mm y su tamaño personalizado viaja en el formulario de la plantilla', async () => {
-    const { studio, nodes } = createStudio();
+    const { studio, fetchRequests } = createStudio();
     await studio.draftReady;
     studio.addQrElement();
     assert.equal(studio.qrSizeMm(), 32);
     studio.resizeQr(40);
 
-    studio.saveTemplate(false);
-    await studio.saveSubmission;
+    await studio.autoSave();
 
-    const schema = JSON.parse(nodes.schemaJsonInput.value);
+    const schema = JSON.parse(JSON.parse(fetchRequests[0].init.body).schema_json);
     const qr = schema.elements.find(item => item.type === 'qr');
     assert.equal(studio.qrSizeMm(qr), 40);
     assert.equal(qr.width, studio.selectedElement.width);
     assert.equal(qr.height, studio.selectedElement.height);
-    assert.equal(nodes.createNewVersionInput.value, '0');
+    assert.equal(JSON.parse(fetchRequests[0].init.body).create_new_version, false);
 });
 
 test('el control QR respeta bloqueos, ignora valores inválidos y limita el tamaño al interior de la hoja', () => {
@@ -292,15 +327,19 @@ test('las franjas se guardan como formas editables y su inserción se deshace en
     assert.equal(studio.serializeDocument(), original);
 });
 
-test('la elipse conserva una proporción circular en ambos formatos', () => {
+test('círculos y elipses mantienen geometrías distintas en ambos formatos', () => {
     for (const orientation of ['landscape', 'portrait']) {
         const { studio } = createStudio({ initialOrientation: orientation });
         studio.orientation = orientation;
+        studio.addShape('circle');
+        const circle = studio.selectedElement;
+        assertInsideSheet(circle);
+        assert.ok(Math.abs(circle.width * studio.canvasWidth - circle.height * studio.canvasHeight) < .01);
         studio.addShape('ellipse');
-        const shape = studio.selectedElement;
-        assertInsideSheet(shape);
-        assert.equal(shape.shape, 'ellipse');
-        assert.ok(Math.abs(shape.width * studio.canvasWidth - shape.height * studio.canvasHeight) < .01);
+        const ellipse = studio.selectedElement;
+        assertInsideSheet(ellipse);
+        assert.equal(ellipse.shape, 'ellipse');
+        assert.ok((ellipse.width * studio.canvasWidth) / (ellipse.height * studio.canvasHeight) > 2);
     }
 });
 
@@ -537,6 +576,140 @@ function element(attributes = {}) {
         ...attributes,
     };
 }
+
+test('la galeria agrega, edita, guarda y conserva las 26 formas', async () => {
+    const { studio, fetchRequests } = createStudio();
+    const insertedIds = new Set();
+    await studio.draftReady;
+
+    for (const preset of studio.shapePresets) {
+        const previousCount = studio.elements.length;
+        studio.addShape(preset.id);
+        const addedElement = studio.elements.at(-1);
+
+        assert.equal(studio.elements.length, previousCount + 1, preset.id);
+        assert.ok(addedElement.id, `${preset.id} debe tener identificador`);
+        assert.equal(insertedIds.has(addedElement.id), false, `${preset.id} debe tener identificador único`);
+        insertedIds.add(addedElement.id);
+        assertInsideSheet(addedElement);
+        assert.ok(addedElement.width > 0 && addedElement.height > 0, `${preset.id} debe tener dimensiones visibles`);
+        assert.notEqual(studio.shapeGeometry(preset.shape).type, undefined, preset.id);
+        assert.equal(studio.selectedElement.id, addedElement.id, `${preset.id} debe quedar seleccionada al insertarse`);
+
+        const originalPosition = { x: addedElement.x, y: addedElement.y };
+        const movementKey = addedElement.width >= 99
+            ? (addedElement.y + addedElement.height >= 99 ? 'ArrowUp' : 'ArrowDown')
+            : (addedElement.x + addedElement.width >= 99 ? 'ArrowLeft' : 'ArrowRight');
+        studio.handleKeyDown({ key: movementKey, target: { tagName: 'CANVAS' }, preventDefault() {} });
+        assert.ok(addedElement.x !== originalPosition.x || addedElement.y !== originalPosition.y, `${preset.id} debe poder moverse`);
+
+        const originalSize = { width: addedElement.width, height: addedElement.height };
+        const resizeEvent = pointer();
+        studio.startResize(resizeEvent, addedElement.id);
+        studio.handlePointerMove(pointer({
+            clientX: resizeEvent.clientX + (addedElement.x + addedElement.width >= 99 ? -8 : 8),
+            clientY: resizeEvent.clientY + (addedElement.y + addedElement.height >= 99 ? -8 : 8),
+        }));
+        studio.handlePointerUp(resizeEvent);
+        assert.ok(addedElement.width !== originalSize.width || addedElement.height !== originalSize.height, `${preset.id} debe poder redimensionarse`);
+        addedElement.styles.fill = '#123456';
+        studio.markDirty();
+
+        if (preset.id === 'decorative_line') {
+            assert.equal(addedElement.type, 'divider');
+        } else {
+            assert.equal(addedElement.type, 'shape', preset.id);
+            assert.equal(addedElement.shape, preset.shape, preset.id);
+        }
+    }
+
+    await studio.autoSave();
+    assert.equal(fetchRequests.length, 1);
+    const submittedElements = JSON.parse(JSON.parse(fetchRequests[0].init.body).schema_json).elements;
+    assert.equal(submittedElements.length, studio.shapePresets.length + 1);
+    assert.equal(
+        JSON.stringify(submittedElements.filter(item => item.type === 'shape').map(item => item.shape)),
+        JSON.stringify(studio.shapePresets.filter(item => item.id !== 'decorative_line').map(item => item.shape)),
+    );
+    assert.equal(submittedElements.filter(item => item.type === 'divider').length, 1);
+    assert.ok(submittedElements.filter(item => ['shape', 'divider'].includes(item.type)).every(item => item.styles.fill === '#123456'));
+});
+
+test('las 26 miniaturas tienen ramas SVG visibles y distintas por geometria', () => {
+    const { studio } = createStudio();
+    const designer = readFileSync(designerPath, 'utf8');
+    const galleryStart = designer.indexOf('aria-label="Franjas y formas"');
+    const galleryEnd = designer.indexOf('</section>', galleryStart);
+    const gallery = designer.slice(galleryStart, galleryEnd);
+    const polygonPoints = new Set();
+
+    assert.equal(studio.shapePresets.length, 26);
+    assert.equal(gallery.includes('<template x-if='), false, 'las miniaturas dentro de SVG usan nodos visibles directamente');
+    assert.match(gallery, /<circle x-show="preset\.id === 'circle'/);
+    assert.match(gallery, /<ellipse x-show="preset\.id === 'ellipse'/);
+    assert.match(gallery, /<g x-show="preset\.id === 'decorative_line'/);
+
+    const shapeCanvasStart = designer.indexOf('<template x-if="isShapeType(el.type)">');
+    const shapeCanvasEnd = designer.indexOf('<!-- 4. SIGNATURE ELEMENT -->', shapeCanvasStart);
+    const shapeCanvas = designer.slice(shapeCanvasStart, shapeCanvasEnd);
+    assert.match(shapeCanvas, /<div class="h-full w-full pointer-events-none">\s*<template x-if="\['rect', 'ellipse'\]/, 'la rama Alpine de formas debe tener una sola raiz renderizable');
+    assert.match(shapeCanvas, /<svg x-show="\['polygon', 'line'\]/, 'las formas poligonales y lineales deben renderizarse dentro de la misma raiz');
+    const shapeSvgStart = shapeCanvas.indexOf('<svg');
+    const shapeSvgEnd = shapeCanvas.indexOf('</svg>', shapeSvgStart);
+    const shapeSvg = shapeCanvas.slice(shapeSvgStart, shapeSvgEnd);
+    assert.equal(shapeSvg.includes('<template'), false, 'el SVG del lienzo no debe contener plantillas que Alpine no procese como HTML');
+    assert.match(shapeSvg, /<g x-show="shapeGeometry\(el\.shape\)\.type === 'polygon'">/, 'los polígonos insertados deben tener nodos SVG directos');
+    assert.match(shapeSvg, /<line x-show="shapeGeometry\(el\.shape\)\.type === 'line'"/, 'las líneas insertadas deben tener nodos SVG directos');
+
+    for (const preset of studio.shapePresets) {
+        const geometry = studio.shapeGeometry(preset.shape);
+        if (geometry.type === 'polygon') {
+            assert.ok(geometry.points, `${preset.id} debe dibujar un poligono`);
+            assert.equal(polygonPoints.has(geometry.points), false, `${preset.id} debe tener puntos propios`);
+            polygonPoints.add(geometry.points);
+            assert.ok(shapeSvg.includes("shapeGeometry(el.shape).type === 'polygon'"), `${preset.id} debe tener un poligono visible en el lienzo`);
+            continue;
+        }
+        if (geometry.type === 'line' && preset.id !== 'decorative_line') {
+            assert.match(gallery, /shapeGeometry\(preset\.shape\)\.type === 'line'/, `${preset.id} debe dibujar su linea en la miniatura`);
+            assert.ok(shapeSvg.includes("shapeGeometry(el.shape).type === 'line'"), `${preset.id} debe tener una linea visible en el lienzo`);
+            continue;
+        }
+        assert.ok(gallery.includes(`preset.id === '${preset.id}'`), `${preset.id} debe tener miniatura propia`);
+    }
+
+    studio.addShape('circle');
+    const circle = studio.selectedElement;
+    studio.addShape('ellipse');
+    const ellipse = studio.selectedElement;
+    const aspect = studio.canvasWidth / studio.canvasHeight;
+    assert.equal(Number((circle.width / ellipse.width).toFixed(2)), 0.67);
+    assert.ok((ellipse.width / (ellipse.height / aspect)) > 2, 'la elipse debe tener una proporción distinta del círculo');
+});
+
+test('las cuatro secciones de Elementos son acordeones iguales y Configurar muestra queda independiente', () => {
+    const designer = readFileSync(designerPath, 'utf8');
+    const toolsStart = designer.indexOf('SUB-TAB 1: HERRAMIENTAS DE INSERCIÓN');
+    const toolsEnd = designer.indexOf('SUB-TAB 2: BIBLIOTECA INSTITUCIONAL', toolsStart);
+    const tools = designer.slice(toolsStart, toolsEnd);
+
+    for (const [key, label] of [
+        ['texts', 'Textos Dinámicos'],
+        ['institutional', 'Elementos Institucionales'],
+        ['academic', 'Calificación y vigencia'],
+        ['shapes', 'Franjas y formas'],
+    ]) {
+        assert.ok(tools.includes(`resourceSections.${key} = !resourceSections.${key}`), `${label} debe abrir y cerrar`);
+        assert.ok(tools.includes(`:aria-expanded="resourceSections.${key}"`), `${label} debe exponer el estado`);
+        assert.ok(tools.includes(`x-show="resourceSections.${key}"`), `${label} debe controlar su contenido`);
+    }
+
+    assert.match(tools, /resourceSections: \{ texts: false, institutional: false, academic: false, shapes: false \}/);
+    assert.match(tools, /<h3[^>]*>Configurar muestra<\/h3>/);
+    assert.match(tools, /<p[^>]*>Los datos del participante y las políticas de cada tipo se prueban desde la pestaña Datos\.<\/p>/);
+    assert.match(tools, /<button[^>]*@click="leftTab = 'data'"[^>]*>Configurar muestra →<\/button>/);
+    assert.equal(tools.includes('aria-label="Bloques académicos"'), false);
+});
 
 function createStudio(overrides = {}, options = {}) {
     const timers = createTimers();
@@ -1368,27 +1541,23 @@ test('la tipografía general actualiza textos y firmas sin cambiar tamaños ni g
 });
 
 test('guardar serializa el esquema completo una sola vez sin crear una versión nueva', async () => {
-    const { studio, form, nodes } = createStudio();
+    const { studio, fetchRequests } = createStudio();
     await studio.draftReady;
     studio.elements[0].content = 'Texto definitivo';
     studio.markDirty();
     studio.versionChangeSummary = 'No debe enviarse en un guardado normal';
 
-    studio.saveTemplate(false);
-    studio.saveTemplate(false);
-    await studio.saveSubmission;
+    await studio.autoSave();
 
-    assert.equal(form.submissions, 1);
-    assert.equal(studio.isSaving, true);
-    assert.equal(nodes.createNewVersionInput.value, '0');
-    assert.equal(nodes.changeSummaryInput.value, '');
-    const schema = JSON.parse(nodes.schemaJsonInput.value);
+    assert.equal(fetchRequests.length, 1);
+    assert.equal(studio.isSaving, false);
+    const schema = JSON.parse(JSON.parse(fetchRequests[0].init.body).schema_json);
     assert.equal(schema.retained_option, 'preserve');
     assert.equal(schema.elements[0].content, 'Texto definitivo');
 });
 
 test('guardar conserva estilos canónicos y actualiza la hoja sin modificar el modelo del editor', async () => {
-    const { studio, nodes } = createStudio({
+    const { studio, fetchRequests } = createStudio({
         orientation: 'portrait',
         initialSchema: {
             page: { orientation: 'landscape', width_mm: 297, height_mm: 210, bleed_mm: 3, print_note: 'Conservar' },
@@ -1406,12 +1575,13 @@ test('guardar conserva estilos canónicos y actualiza la hoja sin modificar el m
         ],
     });
     await studio.draftReady;
+    studio.elements[0].content = 'Estilos preservados';
     const before = studio.serializeDocument();
+    studio.markDirty();
 
-    studio.saveTemplate(false);
-    await studio.saveSubmission;
+    await studio.autoSave();
 
-    const schema = JSON.parse(nodes.schemaJsonInput.value);
+    const schema = JSON.parse(JSON.parse(fetchRequests[0].init.body).schema_json);
     const text = schema.elements[0];
     assert.equal(text.styles.font_size, 11.5);
     assert.equal(text.styles.line_height, 1.4);
@@ -1429,7 +1599,7 @@ test('guardar conserva estilos canónicos y actualiza la hoja sin modificar el m
 });
 
 test('guardar conserva los aliases heredados cuando no existe su equivalente en styles', async () => {
-    const { studio, nodes } = createStudio({
+    const { studio, fetchRequests } = createStudio({
         initialElements: [
             element({ font_family: 'Times-Roman', font_size: 18 }),
             element({ id: 'photo', type: 'image', object_fit: 'contain' }),
@@ -1438,11 +1608,11 @@ test('guardar conserva los aliases heredados cuando no existe su equivalente en 
     await studio.draftReady;
     delete studio.elements[0].styles.font_size;
     delete studio.elements[0].styles.font_family;
+    studio.markDirty();
 
-    studio.saveTemplate(false);
-    await studio.saveSubmission;
+    await studio.autoSave();
 
-    const schema = JSON.parse(nodes.schemaJsonInput.value);
+    const schema = JSON.parse(JSON.parse(fetchRequests[0].init.body).schema_json);
     assert.equal(schema.elements[0].font_family, 'Times-Roman');
     assert.equal(schema.elements[0].font_size, 18);
     assert.equal(Object.hasOwn(schema.elements[0].styles, 'font_size'), false);
@@ -1456,7 +1626,7 @@ test('confirmar una nueva versión envía el resumen por el formulario existente
     studio.showVersionDialog = true;
     studio.versionChangeSummary = 'Distribución de firmas revisada';
 
-    studio.saveTemplate(true);
+    studio.createNewVersion();
     await studio.saveSubmission;
 
     assert.equal(form.submissions, 1);
@@ -1516,7 +1686,7 @@ test('un formulario inválido no se envía ni deja el guardado bloqueado', async
     studio.name = '';
     studio.markDirty();
 
-    const result = studio.saveTemplate(false);
+    const result = studio.createNewVersion();
 
     assert.equal(result, false);
     assert.equal(form.submissions, 0);
@@ -1575,18 +1745,12 @@ test('el autoguardado espera la pausa y confirma la revisión sin crear una vers
     studio.elements[0].content = 'Cambio automático';
     studio.markDirty();
 
-    timers.advance(349);
+    timers.advance(1499);
     await flushMicrotasks();
     assert.equal(indexedDB.records.size, 0);
     assert.equal(fetchRequests.length, 0);
     timers.advance(1);
     await flushMicrotasks();
-    assert.equal(indexedDB.records.size, 1);
-    assert.equal(fetchRequests.length, 0);
-
-    timers.advance(750);
-    await flushMicrotasks();
-
     assert.equal(fetchRequests.length, 1);
     assert.equal(fetchRequests[0].init.method, 'PUT');
     const payload = JSON.parse(fetchRequests[0].init.body);
@@ -1603,7 +1767,6 @@ test('sin conexión guarda localmente y sincroniza al recuperar la red', async (
     await studio.draftReady;
     studio.elements[0].content = 'Borrador sin conexión';
     studio.markDirty();
-    timers.advance(350);
     await flushMicrotasks();
 
     assert.equal(studio.saveStatus, 'offline');
@@ -1625,7 +1788,6 @@ test('restaura el borrador local para el mismo usuario y plantilla', async () =>
     await first.studio.draftReady;
     first.studio.elements[0].content = 'Cambio recuperable';
     first.studio.markDirty();
-    first.timers.advance(350);
     await flushMicrotasks();
 
     const second = createStudio({}, { indexedDB: first.indexedDB, online: false });
@@ -1652,7 +1814,7 @@ test('un conflicto mantiene el borrador local y detiene la sincronización autom
     await studio.draftReady;
     studio.elements[0].content = 'Cambio en conflicto';
     studio.markDirty();
-    timers.advance(1100);
+    timers.advance(1500);
     await flushMicrotasks();
 
     assert.equal(studio.isConflict, true);
@@ -1662,20 +1824,26 @@ test('un conflicto mantiene el borrador local y detiene la sincronización autom
     assert.equal(requests.length, 1);
 });
 
-test('Ctrl o Cmd S guarda incluso al editar un campo del inspector', async () => {
+test('Ctrl o Cmd S adelanta el autoguardado sin enviar un formulario manual', async () => {
     for (const modifier of ['ctrlKey', 'metaKey']) {
-        const { studio, form } = createStudio();
+        const { studio, timers, form, fetchRequests } = createStudio();
         await studio.draftReady;
+        studio.elements[0].content = 'Guardado solicitado desde el atajo';
+        studio.markDirty();
         const event = {
             key: 's', [modifier]: true, target: { tagName: 'INPUT', isContentEditable: false },
             preventDefault() { this.prevented = true; },
         };
 
         studio.handleKeyDown(event);
-        await studio.saveSubmission;
+        timers.advance(0);
+        await flushMicrotasks();
 
         assert.equal(event.prevented, true);
-        assert.equal(form.submissions, 1);
+        assert.equal(form.submissions, 0);
+        assert.equal(fetchRequests.length, 1);
+        assert.equal(fetchRequests[0].init.method, 'PUT');
+        assert.equal(JSON.parse(fetchRequests[0].init.body).autosave, true);
     }
 });
 
@@ -1983,6 +2151,73 @@ test('abrir el enlace de regreso en otra pestaña no desactiva la protección de
     const event = { preventDefault() { this.prevented = true; }, returnValue: undefined };
     window.dispatch('beforeunload', event);
     assert.equal(event.prevented, true);
+});
+
+test('un error de red conserva la revisiÃ³n anterior y deja un respaldo sin afirmar guardado', async () => {
+    let requests = 0;
+    const fetch = async () => {
+        requests++;
+        throw new Error('Network unavailable');
+    };
+    const { studio, timers, indexedDB } = createStudio({}, { fetch });
+    await studio.draftReady;
+    studio.elements[0].content = 'Cambio pendiente durante una falla de red';
+    studio.markDirty();
+    timers.advance(1500);
+    await flushMicrotasks();
+
+    assert.equal(requests, 1);
+    assert.equal(studio.saveStatus, 'error');
+    assert.equal(studio.baseRevision, '0'.repeat(64));
+    assert.equal(studio.isDirty, true);
+    assert.equal(indexedDB.records.size, 1);
+});
+
+test('las modificaciones durante una solicitud se envian en serie con la revision confirmada', async () => {
+    const requests = [];
+    let activeRequests = 0;
+    let maximumActiveRequests = 0;
+    let resolveFirstRequest;
+    const fetch = async (url, init) => {
+        requests.push({ url, init });
+        activeRequests++;
+        maximumActiveRequests = Math.max(maximumActiveRequests, activeRequests);
+        if (requests.length === 1) {
+            return new Promise(resolve => {
+                resolveFirstRequest = () => {
+                    activeRequests--;
+                    resolve({ ok: true, status: 200, json: async () => ({ revision: 'a'.repeat(64) }) });
+                };
+            });
+        }
+        activeRequests--;
+        return { ok: true, status: 200, json: async () => ({ revision: 'b'.repeat(64) }) };
+    };
+    const { studio, timers } = createStudio({}, { fetch });
+    await studio.draftReady;
+    studio.elements[0].content = 'Primera modificacion';
+    studio.markDirty();
+    timers.advance(1500);
+    await flushMicrotasks();
+    assert.equal(requests.length, 1);
+
+    studio.elements[0].content = 'Modificacion mas reciente';
+    studio.markDirty();
+    await studio.autoSave();
+    assert.equal(requests.length, 1);
+    assert.equal(activeRequests, 1);
+
+    resolveFirstRequest();
+    await flushMicrotasks();
+    timers.advance(0);
+    await flushMicrotasks();
+
+    assert.equal(requests.length, 2);
+    assert.equal(maximumActiveRequests, 1);
+    assert.equal(JSON.parse(requests[1].init.body).expected_revision, 'a'.repeat(64));
+    assert.ok(JSON.parse(requests[1].init.body).schema_json.includes('Modificacion mas reciente'));
+    assert.equal(studio.baseRevision, 'b'.repeat(64));
+    assert.equal(studio.saveStatus, 'saved');
 });
 
 test('beforeunload protege un documento sucio y destroy retira listeners y observer', () => {

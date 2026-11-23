@@ -30,7 +30,7 @@ class VerificationController extends Controller
         ]);
 
         $search = trim($request->input('certificate_code'));
-        $certificate = Certificate::where('certificate_code', strtoupper($search))->first();
+        $certificate = Certificate::publiclyVisible()->where('certificate_code', strtoupper($search))->first();
 
         if ($certificate) {
             return redirect()->route('verification.show', [
@@ -40,7 +40,7 @@ class VerificationController extends Controller
         }
 
         $terms = preg_split('/\s+/', mb_strtolower($search), -1, PREG_SPLIT_NO_EMPTY);
-        $searchResults = Certificate::forListing()->with('beneficiary')
+        $searchResults = Certificate::publiclyVisible()->forListing()->with('beneficiary')
             ->whereHas('beneficiary', function (Builder $query) use ($terms): void {
                 foreach ($terms as $term) {
                     $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
@@ -77,7 +77,7 @@ class VerificationController extends Controller
      */
     public function show(Request $request, string $token)
     {
-        $certificate = Certificate::with(['beneficiary', 'activity', 'certificateType', 'certificateTemplate'])
+        $certificate = Certificate::publiclyVisible()->with(['beneficiary', 'activity', 'certificateType', 'certificateTemplate'])
             ->where('verification_token', $token)
             ->first();
 
@@ -116,8 +116,8 @@ class VerificationController extends Controller
 
         $defaults = [
             'portal_verify_title' => 'Verificación Oficial de Certificados',
-            'portal_verify_subtitle' => 'Consulte la autenticidad, mérito académico, calificaciones y vigencia oficial de certificados emitidos por el Vicedecanato.',
-            'portal_verify_tagline' => 'Universidad Mayor de San Andrés • Facultad de Tecnología',
+            'portal_verify_subtitle' => 'Verifique la autenticidad y validez de los certificados académicos emitidos por la Facultad de Tecnología - UMSA.',
+            'portal_verify_tagline' => 'Universidad Mayor de San Andrés - Facultad de Tecnología',
             'portal_verify_code_placeholder' => 'EJ: CERT-2026-000001',
             'portal_verify_show_umsa_logo' => '1',
             'portal_verify_show_ft_logo' => '1',

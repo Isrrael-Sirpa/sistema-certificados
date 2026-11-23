@@ -13,7 +13,7 @@
         </div>
         @if(auth()->user()->canManageTemplates())
         <a href="{{ route('templates.create') }}" class="inline-flex shrink-0 items-center justify-center gap-2 min-h-11 px-5 py-3 bg-action hover:bg-action-hover text-white text-sm font-semibold rounded-xl transition-colors">
-            <span aria-hidden="true">＋</span> Nueva plantilla
+            <span aria-hidden="true"><x-icon name="plus" class="size-4 align-middle" /></span> Nueva plantilla
         </a>
         @endif
     </section>
@@ -66,6 +66,7 @@
             @php
                 $templateHasScoreFields = preg_match('/certificado\.(?:puntaje|calificacion|mencion)\s*\}\}/', json_encode($tpl->configuration ?? [])) === 1;
                 $canManageTemplate = auth()->user()->canManageTemplates() && (auth()->user()->isAdmin() || ($tpl->organizational_unit_id !== null && auth()->user()->canAccessOrganizationalUnit($tpl->organizational_unit_id)));
+                $canDuplicateTemplate = $tpl->canBeDuplicatedBy(auth()->user());
                 $canUseDesigner = $canManageTemplate || (auth()->user()->isOperator() && $tpl->organizational_unit_id !== null && (int) $tpl->organizational_unit_id === (int) auth()->user()->organizational_unit_id);
                 $templateUrl = route($canUseDesigner ? 'templates.designer' : 'templates.preview', $tpl);
             @endphp
@@ -110,14 +111,14 @@
                         <span>{{ $tpl->certificates_count }} emitidos</span>
                     </div>
                     <div class="mt-auto grid grid-cols-1 sm:grid-cols-2 gap-2" :class="viewMode === 'list' && 'sm:flex sm:flex-wrap sm:justify-end'">
-                        <a href="{{ $templateUrl }}" class="inline-flex min-h-11 items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-brand hover:bg-brand-deep text-white text-xs font-semibold transition-colors">{{ $canUseDesigner ? 'Abrir diseñador' : 'Ver PDF de ejemplo' }} <span aria-hidden="true">↗</span></a>
-                        @if($canManageTemplate)
+                        <a href="{{ $templateUrl }}" class="inline-flex min-h-11 items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-brand hover:bg-brand-deep text-white text-xs font-semibold transition-colors">{{ $canUseDesigner ? 'Abrir diseñador' : 'Ver PDF' }} <span aria-hidden="true">↗</span></a>
+                        @if($canDuplicateTemplate)
                             <button type="button" @click="targetTemplateId = {{ $tpl->id }}; targetTemplateName = @js($tpl->name); newTemplateName = 'Copia de ' + targetTemplateName; duplicateModalOpen = true; $nextTick(() => $refs.duplicateName.focus());" class="min-h-11 px-3 py-2.5 rounded-xl border border-border hover:bg-surface-muted text-brand text-xs font-semibold transition-colors">Duplicar plantilla</button>
                         @endif
                     </div>
                     @if($canManageTemplate)
                     <details class="border-t border-border pt-3" x-show="viewMode === 'list'">
-                        <summary class="flex min-h-11 items-center justify-between gap-2 text-xs font-semibold text-muted cursor-pointer">Administrar plantilla <span aria-hidden="true">＋</span></summary>
+                        <summary class="flex min-h-11 items-center justify-between gap-2 text-xs font-semibold text-muted cursor-pointer">Administrar plantilla <span aria-hidden="true"><x-icon name="plus" class="size-4 align-middle" /></span></summary>
                         <div class="flex flex-wrap items-center gap-2 pt-2">
                             <form method="POST" action="{{ route('templates.toggle-status', $tpl) }}">
                                 @csrf
@@ -164,7 +165,7 @@
                     <p class="ft-eyebrow">Nueva variante</p>
                     <h3 id="duplicate-title" class="mt-2 text-xl font-bold text-brand">Duplicar plantilla</h3>
                 </div>
-                <button type="button" @click="duplicateModalOpen = false" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-muted hover:bg-surface-muted" aria-label="Cerrar ventana">✕</button>
+                <button type="button" @click="duplicateModalOpen = false" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-muted hover:bg-surface-muted" aria-label="Cerrar ventana"><x-icon name="x" class="size-4 align-middle" /></button>
             </div>
             <form method="POST" :action="'/plantillas/' + targetTemplateId + '/duplicar'" class="mt-5 space-y-5">
                 @csrf

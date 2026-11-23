@@ -54,7 +54,7 @@
                                         [{{ $u->organizationalUnit->code }}] {{ $u->organizationalUnit->name }}
                                     </span>
                                 @else
-                                    <span class="text-slate-400 italic text-[11px]">Global (Cómputo / Central)</span>
+                                    <span class="text-slate-400 italic text-[11px]">Global (Departamento de Computación / Central)</span>
                                 @endif
                             </td>
                             <td class="px-5 py-3 text-slate-500">
@@ -63,7 +63,7 @@
                             <td class="px-5 py-3">
                                 @if($u->is_active)
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                        ● ACTIVO
+                                        ACTIVO
                                     </span>
                                 @else
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-800">
@@ -73,14 +73,18 @@
                             </td>
                             <td class="px-5 py-3 text-right space-x-1 whitespace-nowrap">
                                 <a href="{{ route('users.edit', $u) }}" class="p-1.5 text-slate-500 hover:text-brand-hover hover:bg-slate-100 rounded inline-block" title="Editar">
-                                    ✏️
+                                    <x-icon name="pencil" class="size-4 align-middle" />
                                 </a>
 
                                 @if($u->id !== auth()->id())
                                     <form method="POST" action="{{ route('users.toggle-status', $u) }}" class="inline-block">
                                         @csrf
                                         <button type="submit" class="p-1.5 {{ $u->is_active ? 'text-red-500 hover:bg-red-50' : 'text-emerald-600 hover:bg-emerald-50' }} rounded" title="{{ $u->is_active ? 'Desactivar' : 'Activar' }}">
-                                            {{ $u->is_active ? '🔒' : '🔓' }}
+                                            @if($u->is_active)
+                                                <x-icon name="lock-keyhole" class="size-4 align-middle" />
+                                            @else
+                                                <x-icon name="unlock-keyhole" class="size-4 align-middle" />
+                                            @endif
                                         </button>
                                     </form>
                                 @endif

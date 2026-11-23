@@ -15,7 +15,7 @@
     </section>
 
     <section class="ft-login-card" aria-labelledby="login-title">
-        <p class="ft-eyebrow mb-4">Bienvenido al Vicedecanato</p>
+        <p class="ft-eyebrow mb-4">Bienvenido</p>
         <h2 id="login-title">Acceso Administrativo</h2>
         <p class="ft-login-intro">Ingresa con tu cuenta institucional.</p>
 

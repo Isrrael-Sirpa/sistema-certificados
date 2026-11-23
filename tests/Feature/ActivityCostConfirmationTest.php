@@ -44,7 +44,7 @@ class ActivityCostConfirmationTest extends TestCase
         $this->template = CertificateTemplate::create(['name' => 'Institucional', 'slug' => 'institucional', 'category' => 'institucional', 'orientation' => 'landscape', 'configuration' => ['elements' => []], 'current_version' => 1, 'is_active' => true, 'is_default' => true]);
     }
 
-    public function test_creation_requires_choice_and_saves_only_fixed_activity_amount(): void
+    public function test_creation_requires_choice_and_edit_form_recovers_saved_cost(): void
     {
         $this->actingAs($this->user)->get(route('activities.create'))->assertOk()->assertSee('Condiciones de costo de la actividad');
         $this->post(route('activities.store'), $this->activityData())->assertSessionHasErrors('requires_payment');
@@ -52,7 +52,10 @@ class ActivityCostConfirmationTest extends TestCase
         $activity = Activity::firstOrFail();
         $this->assertTrue($activity->requires_payment);
         $this->assertSame('50.25', $activity->cost_amount);
-        $this->get(route('activities.edit', $activity))->assertOk()->assertSee('Bs 50.25')->assertDontSee('name="cost_amount"', false);
+        $this->get(route('activities.edit', $activity))
+            ->assertOk()
+            ->assertSee('name="requires_payment" value="1" x-model="requiresPayment" checked', false)
+            ->assertSee('name="cost_amount" value="50.25"', false);
         $this->post(route('activities.store'), [...$this->activityData(), 'name' => 'Evento gratuito', 'requires_payment' => '0', 'cost_amount' => '100'])->assertSessionHas('success');
         $this->assertDatabaseHas('activities', ['name' => 'Evento gratuito', 'requires_payment' => false, 'cost_amount' => 0]);
     }
@@ -133,24 +136,33 @@ class ActivityCostConfirmationTest extends TestCase
         $this->assertDatabaseCount('activities', 0);
     }
 
-    public function test_price_and_mode_cannot_change_even_for_administrator(): void
+    public function test_activity_cost_and_payment_mode_can_change_and_keep_price_validation(): void
     {
         $activity = $this->makeActivity();
         $this->actingAs($this->makeUser(Role::ADMIN, $this->unit));
-        $this->put(route('activities.update', $activity), [...$this->activityData(), 'cost_amount' => '60'])->assertSessionHasErrors('cost_amount');
-        $this->put(route('activities.update', $activity), [...$this->activityData(), 'requires_payment' => false])->assertSessionHasErrors('cost_amount');
-        $this->put(route('activities.update', $activity), [...$this->activityData(), 'name' => 'Nombre corregido'])->assertSessionHas('success');
-        $this->assertDatabaseHas('activities', ['id' => $activity->id, 'name' => 'Nombre corregido', 'requires_payment' => true, 'cost_amount' => 50]);
+
+        $this->put(route('activities.update', $activity), [...$this->activityData(), 'cost_amount' => '60'])->assertSessionHas('success');
+        $this->assertDatabaseHas('activities', ['id' => $activity->id, 'requires_payment' => true, 'cost_amount' => 60]);
+        $this->put(route('activities.update', $activity), [...$this->activityData(), 'requires_payment' => false])->assertSessionHas('success');
+        $this->assertDatabaseHas('activities', ['id' => $activity->id, 'requires_payment' => false, 'cost_amount' => 0]);
+        $this->get(route('activities.edit', $activity))
+            ->assertOk()
+            ->assertSee('name="requires_payment" value="0" x-model="requiresPayment" checked', false);
+
         $free = $this->makeActivity(false);
-        $this->put(route('activities.update', $free), [...$this->activityData(), 'requires_payment' => true, 'cost_amount' => '50'])->assertSessionHasErrors('cost_amount');
-        $this->assertFalse($free->fresh()->requires_payment);
+        $this->put(route('activities.update', $free), [...$this->activityData(), 'requires_payment' => true])->assertSessionHasErrors('cost_amount');
+        $this->put(route('activities.update', $free), [...$this->activityData(), 'requires_payment' => true, 'cost_amount' => '0'])->assertSessionHasErrors('cost_amount');
+        $this->put(route('activities.update', $free), [...$this->activityData(), 'requires_payment' => true, 'cost_amount' => '50.00'])->assertSessionHas('success');
+        $this->assertDatabaseHas('activities', ['id' => $free->id, 'requires_payment' => true, 'cost_amount' => 50]);
     }
 
-    public function test_model_protects_fixed_price(): void
+    public function test_activity_model_allows_cost_updates(): void
     {
         $activity = $this->makeActivity();
-        $this->expectException(ValidationException::class);
+
         $activity->update(['cost_amount' => '55']);
+
+        $this->assertSame('55.00', $activity->fresh()->cost_amount);
     }
 
     public static function confirmationRoles(): array

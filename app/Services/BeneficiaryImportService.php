@@ -17,6 +17,14 @@ use ZipArchive;
 
 class BeneficiaryImportService
 {
+    public const AUDIT_SOURCE_ROSTER_IMPORT = 'roster_import';
+
+    public const AUDIT_SOURCE_ROSTER_IMPORT_ISSUANCE = 'roster_import_issuance';
+
+    public const AUDIT_SOURCE_ACTIVITY_ROSTER = 'activity_roster';
+
+    public const AUDIT_SOURCE_SELECTED_PARTICIPANTS = 'selected_participants';
+
     /**
      * Sinónimos reconocidos para el mapeo inteligente de columnas (sin distinción de mayúsculas/minúsculas ni tildes).
      */
@@ -520,6 +528,17 @@ class BeneficiaryImportService
             $duplicateCount = 0;
             $invalidCount = 0;
             $paymentPendingCount = 0;
+            $beneficiariesUpdatedCount = 0;
+            $participantEnrollmentSummary = [
+                'enrolled_count' => 0,
+                'updated_count' => 0,
+                'new_students_count' => 0,
+                'beneficiaries_updated_count' => 0,
+                'already_enrolled_count' => 0,
+                'locked_count' => 0,
+                'error_count' => 0,
+                'total_processed' => count($rows),
+            ];
 
             $certType = CertificateType::find($certificateTypeId);
             $minScore = $activity->passingScoreForIssuance($certType);
@@ -582,12 +601,14 @@ class BeneficiaryImportService
                     $beneficiary = $existingBeneficiariesByCi[$docNumber];
                     if (! $beneficiary->primary_organizational_unit_id && $defaultUnitId) {
                         $beneficiary->update(['primary_organizational_unit_id' => $defaultUnitId]);
+                        $beneficiariesUpdatedCount++;
                     }
                 } elseif (isset($existingBeneficiariesByCi[$docNumber])) {
                     // Por si acaso ya existía en BD aunque haya llegado como new_student
                     $beneficiary = $existingBeneficiariesByCi[$docNumber];
                     if (! $beneficiary->primary_organizational_unit_id && $defaultUnitId) {
                         $beneficiary->update(['primary_organizational_unit_id' => $defaultUnitId]);
+                        $beneficiariesUpdatedCount++;
                     }
                 } else {
                     $beneficiary = Beneficiary::create([
@@ -691,7 +712,16 @@ class BeneficiaryImportService
                 }
 
                 if ($activity->requires_payment) {
-                    $this->enrollParticipantsFromRows([$item], $activity, $user);
+                    $enrollmentResult = $this->enrollParticipantsFromRows(
+                        [$item],
+                        $activity,
+                        $user,
+                        self::AUDIT_SOURCE_ROSTER_IMPORT_ISSUANCE,
+                        false
+                    );
+                    foreach (['enrolled_count', 'updated_count', 'already_enrolled_count', 'locked_count', 'error_count'] as $countKey) {
+                        $participantEnrollmentSummary[$countKey] += $enrollmentResult[$countKey];
+                    }
                     $confirmed = ActivityParticipant::where('activity_id', $activity->id)
                         ->where('beneficiary_id', $beneficiary->id)->lockForUpdate()->value('payment_confirmed');
                     if (! $confirmed) {
@@ -736,6 +766,13 @@ class BeneficiaryImportService
             }
 
             // Registrar en auditoría
+            $participantEnrollmentSummary['new_students_count'] = $newStudentsCount;
+            $participantEnrollmentSummary['beneficiaries_updated_count'] = $beneficiariesUpdatedCount;
+
+            if ($this->hasParticipantEnrollmentChanges($participantEnrollmentSummary)) {
+                $this->logParticipantEnrollmentSummary($activity, $user, self::AUDIT_SOURCE_ROSTER_IMPORT_ISSUANCE, $participantEnrollmentSummary);
+            }
+
             AuditLog::log(
                 'activity_bulk_certified',
                 "Emisión masiva en actividad '{$activity->name}': {$issuedCount} certificados emitidos ({$newStudentsCount} nuevos beneficiarios creados en el padrón, {$existingStudentsCount} beneficiarios existentes asociados, {$failingCount} reprobados omitidos, {$skippedCount} omitidos).",
@@ -744,12 +781,21 @@ class BeneficiaryImportService
                 [
                     'activity_id' => $activity->id,
                     'activity_name' => $activity->name,
+                    'source' => self::AUDIT_SOURCE_ROSTER_IMPORT_ISSUANCE,
                     'issued_count' => $issuedCount,
                     'new_students_count' => $newStudentsCount,
                     'existing_students_count' => $existingStudentsCount,
                     'skipped_count' => $skippedCount,
                     'failing_count' => $failingCount,
                     'unscored_count' => $unscoredCount,
+                    'ineligible_count' => $ineligibleCount,
+                    'duplicate_count' => $duplicateCount,
+                    'invalid_count' => $invalidCount,
+                    'payment_pending_count' => $paymentPendingCount,
+                    'participants_enrolled_count' => $participantEnrollmentSummary['enrolled_count'],
+                    'participants_updated_count' => $participantEnrollmentSummary['updated_count'],
+                    'participants_already_enrolled_count' => $participantEnrollmentSummary['already_enrolled_count'],
+                    'total_processed' => count($rows),
                     'executed_by_user_id' => $user->id,
                 ]
             );
@@ -775,13 +821,18 @@ class BeneficiaryImportService
      * Registra a los participantes de una nómina en la lista de la actividad (activity_participants)
      * sin emitir certificados aún.
      */
-    public function enrollParticipantsFromRows(array $rows, Activity $activity, User $user): array
-    {
+    public function enrollParticipantsFromRows(
+        array $rows,
+        Activity $activity,
+        User $user,
+        string $auditSource = self::AUDIT_SOURCE_ROSTER_IMPORT,
+        bool $recordAuditSummary = true
+    ): array {
         if (! $user->canAccessOrganizationalUnit($activity->organizational_unit_id)) {
             throw new AuthorizationException('No puede gestionar la nómina de otra carrera o unidad.');
         }
 
-        return DB::transaction(function () use ($rows, $activity, $user) {
+        return DB::transaction(function () use ($rows, $activity, $user, $auditSource, $recordAuditSummary) {
             $activity = Activity::query()->lockForUpdate()->findOrFail($activity->id);
             if (! $user->canAccessOrganizationalUnit($activity->organizational_unit_id)) {
                 throw new AuthorizationException('No puede gestionar la nómina de otra carrera o unidad.');
@@ -791,6 +842,8 @@ class BeneficiaryImportService
             $alreadyEnrolledCount = 0;
             $lockedCount = 0;
             $errorCount = 0;
+            $updatedCount = 0;
+            $beneficiariesUpdatedCount = 0;
 
             $certType = $activity->certificateType;
             $minScore = $certType?->supportsScore() ? $activity->min_passing_score : null;
@@ -799,7 +852,10 @@ class BeneficiaryImportService
                 return [$this->normalizeDocumentNumber($ben->document_number) => $ben];
             })->all();
 
-            $currentlyEnrolledIds = $activity->participants()->pluck('beneficiaries.id')->flip()->toArray();
+            $currentlyEnrolledParticipants = ActivityParticipant::query()
+                ->where('activity_id', $activity->id)
+                ->get()
+                ->keyBy('beneficiary_id');
             $issuedCertificates = $activity->certificates()->notRevoked()->pluck('beneficiary_id')->flip();
 
             foreach ($rows as $item) {
@@ -826,6 +882,7 @@ class BeneficiaryImportService
                     }
                     if (! $beneficiary->primary_organizational_unit_id && $defaultUnitId) {
                         $beneficiary->update(['primary_organizational_unit_id' => $defaultUnitId]);
+                        $beneficiariesUpdatedCount++;
                     }
                 } else {
                     $beneficiary = Beneficiary::create([
@@ -853,7 +910,7 @@ class BeneficiaryImportService
                 $resText = $activity->resolution_number ? "según Resolución {$activity->resolution_number}" : 'por restricción de unidad';
                 $ineligibilityReason = $isAllowedCareer ? null : "Carrera no autorizada ({$resText})";
 
-                if (isset($currentlyEnrolledIds[$beneficiary->id])) {
+                if ($currentlyEnrolledParticipants->has($beneficiary->id)) {
                     if (isset($data['score']) || isset($data['score_label']) || ! $isAllowedCareer) {
                         $updateData = array_filter([
                             'score' => $scoreNum,
@@ -869,7 +926,16 @@ class BeneficiaryImportService
                         } elseif ($scoreNum !== null) {
                             $updateData['status'] = 'inscrito';
                         }
-                        $activity->participants()->updateExistingPivot($beneficiary->id, $updateData);
+                        $participant = $currentlyEnrolledParticipants->get($beneficiary->id);
+                        $hasChanges = collect($updateData)->contains(fn (mixed $value, string $key): bool => $this->pivotValueHasChanged($key, $participant->getAttribute($key), $value));
+
+                        if ($hasChanges) {
+                            $activity->participants()->updateExistingPivot($beneficiary->id, $updateData);
+                            foreach ($updateData as $key => $value) {
+                                $participant->setAttribute($key, $value);
+                            }
+                            $updatedCount++;
+                        }
                     }
                     $alreadyEnrolledCount++;
 
@@ -893,19 +959,49 @@ class BeneficiaryImportService
                     'score_label' => ! empty($data['score_label']) ? trim((string) $data['score_label']) : null,
                 ]);
 
-                $currentlyEnrolledIds[$beneficiary->id] = true;
+                $currentlyEnrolledParticipants->put($beneficiary->id, new ActivityParticipant([
+                    'activity_id' => $activity->id,
+                    'beneficiary_id' => $beneficiary->id,
+                    'role' => 'Participante',
+                    'status' => $participantStatus,
+                    'career_eligible' => $isAllowedCareer,
+                    'ineligibility_reason' => $ineligibilityReason,
+                    'score' => $scoreNum,
+                    'score_label' => ! empty($data['score_label']) ? trim((string) $data['score_label']) : null,
+                ]));
                 $enrolledCount++;
             }
 
-            AuditLog::log(
-                'activity_participants_enrolled',
-                "Nómina de participantes actualizada en '{$activity->name}': {$enrolledCount} participantes agregados ({$newStudentsCount} nuevos en padrón, {$alreadyEnrolledCount} ya estaban en la lista).",
-                $activity
-            );
+            $summary = [
+                'activity_id' => $activity->id,
+                'activity_name' => $activity->name,
+                'source' => $auditSource,
+                'enrolled_count' => $enrolledCount,
+                'updated_count' => $updatedCount,
+                'new_students_count' => $newStudentsCount,
+                'beneficiaries_updated_count' => $beneficiariesUpdatedCount,
+                'already_enrolled_count' => $alreadyEnrolledCount,
+                'locked_count' => $lockedCount,
+                'error_count' => $errorCount,
+                'total_processed' => count($rows),
+                'executed_by_user_id' => $user->id,
+            ];
+
+            if ($recordAuditSummary && $this->hasParticipantEnrollmentChanges($summary)) {
+                AuditLog::log(
+                    'activity_participants_enrolled',
+                    "Nómina de participantes actualizada en '{$activity->name}': {$enrolledCount} participantes agregados ({$newStudentsCount} nuevos en padrón, {$alreadyEnrolledCount} ya estaban en la lista).",
+                    $activity,
+                    null,
+                    $summary
+                );
+            }
 
             return [
                 'enrolled_count' => $enrolledCount,
+                'updated_count' => $updatedCount,
                 'new_students_count' => $newStudentsCount,
+                'beneficiaries_updated_count' => $beneficiariesUpdatedCount,
                 'already_enrolled_count' => $alreadyEnrolledCount,
                 'locked_count' => $lockedCount,
                 'error_count' => $errorCount,
@@ -925,13 +1021,14 @@ class BeneficiaryImportService
         string $issueDate,
         User $user,
         CertificateService $certificateService,
-        ?array $selectedBeneficiaryIds = null
+        ?array $selectedBeneficiaryIds = null,
+        string $auditSource = self::AUDIT_SOURCE_ACTIVITY_ROSTER
     ): array {
         if (! $user->canAccessOrganizationalUnit($activity->organizational_unit_id)) {
             throw new AuthorizationException('No puede emitir certificados de otra carrera o unidad.');
         }
 
-        return DB::transaction(function () use ($activity, $certificateTypeId, $templateId, $issueDate, $user, $certificateService, $selectedBeneficiaryIds) {
+        return DB::transaction(function () use ($activity, $certificateTypeId, $templateId, $issueDate, $user, $certificateService, $selectedBeneficiaryIds, $auditSource) {
             $activity = Activity::query()->lockForUpdate()->findOrFail($activity->id);
             $query = $activity->participants();
             if (! empty($selectedBeneficiaryIds)) {
@@ -1037,7 +1134,20 @@ class BeneficiaryImportService
                 "Emisión masiva a la nómina de '{$activity->name}': {$issuedCount} certificados emitidos, {$skippedCount} omitidos por duplicados o requisitos.",
                 $activity,
                 null,
-                ['issued_count' => $issuedCount, 'payment_pending_count' => $paymentPendingCount, 'failing_count' => $failingCount, 'unscored_count' => $unscoredCount, 'ineligible_count' => $ineligibleCount, 'duplicate_count' => $duplicateCount]
+                [
+                    'activity_id' => $activity->id,
+                    'activity_name' => $activity->name,
+                    'source' => $auditSource,
+                    'issued_count' => $issuedCount,
+                    'payment_pending_count' => $paymentPendingCount,
+                    'failing_count' => $failingCount,
+                    'unscored_count' => $unscoredCount,
+                    'ineligible_count' => $ineligibleCount,
+                    'duplicate_count' => $duplicateCount,
+                    'skipped_count' => $skippedCount,
+                    'total_candidates' => $participants->count(),
+                    'executed_by_user_id' => $user->id,
+                ]
             );
 
             return [
@@ -1470,6 +1580,58 @@ class BeneficiaryImportService
     /**
      * Verifica si una fila está completamente vacía.
      */
+    /**
+     * Determines whether roster processing made a change or encountered a relevant exception.
+     *
+     * @param  array<string, int|string>  $summary
+     */
+    private function hasParticipantEnrollmentChanges(array $summary): bool
+    {
+        foreach (['enrolled_count', 'updated_count', 'new_students_count', 'beneficiaries_updated_count', 'locked_count', 'error_count'] as $countKey) {
+            if (($summary[$countKey] ?? 0) > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Records one operation-level summary for an activity roster change.
+     *
+     * @param  array<string, int|string>  $summary
+     */
+    private function logParticipantEnrollmentSummary(Activity $activity, User $user, string $source, array $summary): void
+    {
+        AuditLog::log(
+            'activity_participants_enrolled',
+            "NÃ³mina de '{$activity->name}': {$summary['enrolled_count']} agregados, {$summary['updated_count']} actualizados, {$summary['new_students_count']} nuevos en padrÃ³n, {$summary['already_enrolled_count']} ya inscritos, {$summary['locked_count']} protegidos y {$summary['error_count']} con errores.",
+            $activity,
+            null,
+            [
+                'activity_id' => $activity->id,
+                'activity_name' => $activity->name,
+                'source' => $source,
+                ...$summary,
+                'executed_by_user_id' => $user->id,
+            ]
+        );
+    }
+
+    private function pivotValueHasChanged(string $key, mixed $currentValue, mixed $newValue): bool
+    {
+        if ($key === 'score') {
+            return ($currentValue === null) !== ($newValue === null)
+                || ($currentValue !== null && (float) $currentValue !== (float) $newValue);
+        }
+
+        if (in_array($key, ['career_eligible', 'payment_confirmed'], true)) {
+            return (bool) $currentValue !== (bool) $newValue;
+        }
+
+        return $currentValue !== $newValue;
+    }
+
     protected function isRowEmpty(array $row): bool
     {
         foreach ($row as $cell) {

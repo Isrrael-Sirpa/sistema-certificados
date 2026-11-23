@@ -392,6 +392,32 @@
                             <img src="{{ $el['asset_base64'] }}" style="max-width: 100%; max-height: 100%; width: auto; height: auto; margin: 0 auto; display: block;" alt="{{ $el['name'] ?? '' }}">
                         @endif
                     </div>
+                @elseif(in_array($el['type'] ?? '', ['shape', 'band', 'rectangle', 'ellipse'], true))
+                    @php
+                        $shapeStyles = array_merge($el, is_array($el['styles'] ?? null) ? $el['styles'] : []);
+                        $shapeName = $el['shape'] ?? $el['type'];
+                        $shapeSvgNames = ['triangle', 'right_triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'chevron', 'arrow_up', 'arrow_down', 'arrow_left', 'arrow_right', 'line_horizontal', 'line_vertical', 'line_diagonal_up', 'line_diagonal_down', 'line_dashed'];
+                        $shapeBorderStyle = in_array($shapeStyles['border_style'] ?? 'solid', ['solid', 'dashed', 'dotted', 'double', 'none'], true)
+                            ? ($shapeStyles['border_style'] ?? 'solid')
+                            : 'solid';
+                    @endphp
+                    <div style="position: absolute; left: {{ $el['x'] ?? 0 }}%; top: {{ $el['y'] ?? 0 }}%; width: {{ $el['width'] ?? 0 }}%; height: {{ $el['height'] ?? 0 }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 1 }}; transform: rotate({{ $el['rotation'] ?? 0 }}deg);">
+                        @if(in_array($shapeName, $shapeSvgNames, true))
+                            @php
+                                $shapeSvg = view('certificates.templates.shape_svg', [
+                                'shapeName' => $shapeName,
+                                'shapeFill' => $shapeStyles['fill'] ?? ($schema['primary_color'] ?? '#024966'),
+                                'shapeBorderColor' => $shapeStyles['border_color'] ?? ($schema['secondary_color'] ?? '#d4af37'),
+                                'shapeBorderWidth' => (float) ($shapeStyles['border_width'] ?? 0),
+                                'shapeBorderStyle' => $shapeBorderStyle,
+                                ])->render();
+                                $shapeSvgDataUri = 'data:image/svg+xml;base64,'.base64_encode($shapeSvg);
+                            @endphp
+                            <img src="{{ $shapeSvgDataUri }}" style="display:block;width:100%;height:100%;" alt="">
+                        @else
+                            <div style="width: 100%; height: 100%; background: {{ $shapeStyles['fill'] ?? ($schema['primary_color'] ?? '#024966') }}; border: {{ (float) ($shapeStyles['border_width'] ?? 0) }}px {{ $shapeBorderStyle }} {{ $shapeStyles['border_color'] ?? ($schema['secondary_color'] ?? '#d4af37') }}; border-radius: {{ in_array($shapeName, ['ellipse', 'circle'], true) ? '50%' : ((float) ($shapeStyles['border_radius'] ?? 0).'px') }};"></div>
+                        @endif
+                    </div>
                 @elseif($el['type'] === 'text')
                     <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; text-align: {{ $el['text_align'] ?? 'center' }}; color: {{ $el['text_color'] ?? '#1e293b' }}; font-family: {{ $el['font_family'] ?? $schema['font_family'] ?? 'DejaVu Serif' }}, 'DejaVu Serif', serif; font-size: {{ $el['font_size'] ?? 12 }}px; font-weight: {{ $el['font_weight'] ?? 'normal' }}; font-style: {{ $el['font_style'] ?? 'normal' }}; line-height: {{ $el['line_height'] ?? 1.3 }}; letter-spacing: {{ $el['letter_spacing'] ?? 0 }}px; {{ !empty($el['border_bottom']) ? 'border-bottom: 2px solid ' . ($el['border_bottom_color'] ?? '#d4af37') . ';' : '' }}">
                         {!! nl2br(e($el['resolved_content'] ?? $el['content'] ?? '')) !!}
@@ -473,8 +499,10 @@
                             </div>
                         @endif
                     </div>
-                @elseif($el['type'] === 'line')
-                    <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; border-top: {{ $el['thickness'] ?? 2 }}px solid {{ $el['color'] ?? '#d4af37' }};"></div>
+                @elseif(($el['type'] ?? '') === 'line')
+                    <div style="position: absolute; left: {{ $el['x'] ?? 0 }}%; top: {{ $el['y'] ?? 0 }}%; width: {{ $el['width'] ?? 100 }}%; height: {{ $el['height'] ?? 1 }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 1 }}; transform: rotate({{ $el['rotation'] ?? 0 }}deg); border-top: {{ $el['thickness'] ?? 2 }}px solid {{ $el['color'] ?? ($schema['secondary_color'] ?? '#d4af37') }};"></div>
+                @elseif(in_array($el['type'] ?? '', ['divider', 'decorative_line'], true))
+                    <div style="position: absolute; left: {{ $el['x'] ?? 0 }}%; top: {{ $el['y'] ?? 0 }}%; width: {{ $el['width'] ?? 100 }}%; height: {{ $el['styles']['height'] ?? 2 }}px; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 1 }}; transform: rotate({{ $el['rotation'] ?? 0 }}deg); background: {{ $el['styles']['background'] ?? $el['styles']['fill'] ?? $schema['secondary_color'] ?? '#d4af37' }};"></div>
                 @endif
             @endforeach
         @else

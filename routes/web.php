@@ -52,6 +52,7 @@ Route::middleware(['auth', EnsureOrganizationalUnitAccess::class])->group(functi
 
     // Gestión de Certificados
     Route::prefix('certificados')->name('certificates.')->group(function () {
+        Route::post('/portal-publico/visibilidad-masiva', [CertificateController::class, 'bulkPortalVisibility'])->name('portal-visibility.bulk');
         Route::get('/', [CertificateController::class, 'index'])->name('index');
         Route::get('/crear', [CertificateController::class, 'create'])->name('create');
         Route::post('/', [CertificateController::class, 'store'])->name('store');
@@ -60,6 +61,7 @@ Route::middleware(['auth', EnsureOrganizationalUnitAccess::class])->group(functi
         Route::get('/{certificate}/descargar', [CertificateController::class, 'downloadPdf'])->name('download');
         Route::post('/vista-previa-borrador', [CertificateController::class, 'previewDraft'])->name('preview-draft');
         Route::post('/{certificate}/anular', [CertificateController::class, 'revoke'])->name('revoke');
+        Route::patch('/{certificate}/portal-publico', [CertificateController::class, 'updatePortalVisibility'])->name('portal-visibility.update');
     });
 
     // Gestión de Beneficiarios
@@ -88,6 +90,7 @@ Route::middleware(['auth', EnsureOrganizationalUnitAccess::class])->group(functi
     Route::delete('/actividades/{activity}/participantes/{beneficiary}', [ActivityController::class, 'removeParticipant'])->name('activities.participants.remove');
     Route::post('/actividades/{activity}/participantes/emitir-certificados', [ActivityController::class, 'issueToRoster'])->name('activities.participants.issue-certificates');
     Route::get('/actividades/{activity}/descargar-zip', [ActivityController::class, 'downloadZip'])->name('activities.download-zip');
+    Route::post('/actividades/{activity}/portal-publico/visibilidad-masiva', [ActivityController::class, 'bulkPortalVisibility'])->name('activities.portal-visibility.bulk');
     Route::post('/actividades/{activity}/configuracion-certificado', [ActivityController::class, 'updateCertificateConfig'])->name('activities.certificate-config');
     Route::get('/actividades/{activity}/vista-previa-certificado', [ActivityController::class, 'certificatePreview'])->name('activities.certificate-preview');
     Route::get('/actividades/{activity}/vista-previa-certificado/pdf', [ActivityController::class, 'certificatePreviewPdf'])->name('activities.certificate-preview.pdf');
@@ -118,7 +121,7 @@ Route::middleware(['auth', EnsureOrganizationalUnitAccess::class])->group(functi
     });
 
     // ==========================================
-    // Rutas Exclusivas para Super Administrador (Dpto. de Cómputo)
+    // Rutas Exclusivas para Super Administrador (Departamento de Computación)
     // ==========================================
     Route::middleware([EnsureUserIsAdmin::class])->group(function () {
         // Gestión Dinámica de Carreras y Departamentos

@@ -41,6 +41,7 @@ class Certificate extends Model
         'expiration_date',
         'validity_type',
         'status',
+        'is_public',
         'revoked_at',
         'revocation_reason',
         'revoked_by_user_id',
@@ -60,6 +61,7 @@ class Certificate extends Model
             'expiration_date' => 'date',
             'revoked_at' => 'datetime',
             'score' => 'float',
+            'is_public' => 'boolean',
             'snapshot_data' => 'array',
             'custom_fields_data' => 'array',
         ];
@@ -71,13 +73,18 @@ class Certificate extends Model
             ->where($this->qualifyColumn('status'), '!=', self::STATUS_REVOCADO);
     }
 
+    public function scopePubliclyVisible(Builder $query): Builder
+    {
+        return $query->where($this->qualifyColumn('is_public'), true);
+    }
+
     public function scopeForListing(Builder $query): Builder
     {
         return $query->select(array_map(fn (string $column): string => $this->qualifyColumn($column), [
             'id', 'certificate_code', 'verification_token', 'beneficiary_id', 'activity_id',
             'organizational_unit_id', 'certificate_type_id', 'certificate_template_id',
             'template_version_id', 'generated_by_user_id', 'issue_date', 'expiration_date',
-            'validity_type', 'status', 'revoked_at', 'revoked_by_user_id', 'score', 'score_label',
+            'validity_type', 'status', 'is_public', 'revoked_at', 'revoked_by_user_id', 'score', 'score_label',
         ]));
     }
 

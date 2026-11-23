@@ -109,6 +109,8 @@ class ActivityController extends Controller
             'requires_payment' => ['required', 'boolean'],
             'cost_amount' => [Rule::excludeIf(fn (): bool => ! $request->boolean('requires_payment')), Rule::requiredIf(fn (): bool => $request->boolean('requires_payment')), 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
             'resolution_number' => ['nullable', 'string', 'max:100'],
+            'custom_title' => ['nullable', 'string', 'max:255'],
+            'modality' => ['nullable', 'in:Presencial,Virtual,Semipresencial'],
             'resolution_document' => ['nullable', 'file', 'mimes:pdf', 'extensions:pdf', 'max:10240'],
             'remove_resolution_document' => ['sometimes', 'boolean'],
             'target_audience_mode' => ['nullable', 'string', 'in:own_unit,all_faculty,specific_units'],
@@ -157,7 +159,7 @@ class ActivityController extends Controller
             $activity->allowedUnits()->sync($validated['allowed_unit_ids']);
         }
 
-        if ($activity->certificate_type_id || ! empty($validated['certificate_template_id']) || ! empty($validated['validity_mode'])) {
+        if ($activity->certificate_type_id || ! empty($validated['certificate_template_id']) || ! empty($validated['validity_mode']) || ! empty($validated['custom_title']) || ! empty($validated['modality'])) {
             $certType = $activity->certificateType;
             $validityMode = $validated['validity_mode'] ?? ($certType?->validity_mode ?? 'temporal');
             $validityYears = isset($validated['validity_years'])
@@ -171,6 +173,10 @@ class ActivityController extends Controller
                 'validity_years' => $validityYears,
                 'show_score_on_pdf' => $request->boolean('show_score_on_pdf', true),
                 'show_score_on_portal' => $request->boolean('show_score_on_portal', true),
+                'custom_title' => $validated['custom_title'] ?? null,
+                'custom_fields_schema' => array_filter([
+                    'modalidad' => $validated['modality'] ?? null,
+                ], fn ($value): bool => $value !== null),
             ]);
         }
 
@@ -197,12 +203,19 @@ class ActivityController extends Controller
             },
         ]);
 
+        $visibleCertificatesCount = $activity->certificates->where('is_public', true)->count();
+        $hiddenCertificatesCount = $activity->certificates->where('is_public', false)->count();
+
         $participants = $activity->participants;
         $issuedCertificatesByBenId = $activity->certificates
             ->reject(fn (Certificate $certificate): bool => $certificate->isRevoked())
             ->keyBy('beneficiary_id');
 
-        $beneficiaries = Beneficiary::with('primaryOrganizationalUnit')->orderBy('last_name')->orderBy('first_name')->get();
+        $beneficiaries = Beneficiary::query()
+            ->select(['id', 'document_type', 'document_number', 'first_name', 'last_name', 'academic_title'])
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->get();
         $types = CertificateType::where('is_active', true)->get();
         $templates = CertificateTemplate::where('is_active', true)
             ->forUnit($activity->organizational_unit_id)
@@ -213,7 +226,22 @@ class ActivityController extends Controller
 
         $paperFormats = $paperSizeService->formats();
 
-        return view('activities.show', compact('activity', 'participants', 'issuedCertificatesByBenId', 'beneficiaries', 'types', 'templates', 'config', 'signatures', 'units', 'paperFormats'));
+        return view('activities.show', compact('activity', 'participants', 'issuedCertificatesByBenId', 'beneficiaries', 'types', 'templates', 'config', 'signatures', 'units', 'paperFormats', 'visibleCertificatesCount', 'hiddenCertificatesCount'));
+    }
+
+    public function bulkPortalVisibility(Request $request, Activity $activity): RedirectResponse
+    {
+        $validated = $request->validate(['is_public' => ['required', 'boolean']]);
+        abort_unless($request->user()->canAccessOrganizationalUnit($activity->organizational_unit_id), 403);
+
+        $targetVisibility = (bool) $validated['is_public'];
+        $affected = $activity->certificates()->where('is_public', ! $targetVisibility)->count();
+        $activity->certificates()->where('is_public', ! $targetVisibility)->update(['is_public' => $targetVisibility]);
+
+        $label = $targetVisibility ? 'visibles' : 'ocultos';
+
+        return redirect()->route('activities.show', $activity)
+            ->with('success', "Se marcaron {$affected} certificado(s) de esta actividad como {$label}.");
     }
 
     public function edit(Request $request, Activity $activity, PaperSizeService $paperSizeService)
@@ -363,6 +391,8 @@ class ActivityController extends Controller
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'academic_hours' => ['required', 'integer', 'min:0', 'max:1000'],
             'resolution_number' => ['nullable', 'string', 'max:100'],
+            'custom_title' => ['nullable', 'string', 'max:255'],
+            'modality' => ['nullable', 'in:Presencial,Virtual,Semipresencial'],
             'resolution_document' => ['nullable', 'file', 'mimes:pdf', 'extensions:pdf', 'max:10240'],
             'remove_resolution_document' => ['sometimes', 'boolean'],
             'target_audience_mode' => ['nullable', 'string', 'in:own_unit,all_faculty,specific_units'],
@@ -384,10 +414,23 @@ class ActivityController extends Controller
 
         $this->validateActivityPassingScore($validated, $activity);
         $old = $activity->toArray();
+        $willRequirePayment = $request->has('requires_payment')
+            ? $request->boolean('requires_payment')
+            : $activity->requires_payment;
         $pricing = $request->validate([
             'requires_payment' => ['sometimes', 'boolean'],
-            'cost_amount' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'],
+            'cost_amount' => [
+                Rule::excludeIf(fn (): bool => ! $willRequirePayment),
+                Rule::requiredIf(fn (): bool => $willRequirePayment && ! $activity->requires_payment),
+                'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99',
+            ],
         ]);
+        if (array_key_exists('requires_payment', $pricing)) {
+            $pricing['requires_payment'] = $request->boolean('requires_payment');
+            if (! $pricing['requires_payment']) {
+                $pricing['cost_amount'] = '0.00';
+            }
+        }
         $activityData = collect($validated)->only([
             'name', 'description', 'activity_type', 'certificate_type_id', 'min_passing_score',
             'start_date', 'end_date', 'academic_hours', 'resolution_number',
@@ -426,8 +469,13 @@ class ActivityController extends Controller
             $activity->allowedUnits()->detach();
         }
 
-        if ($request->has('validity_mode') || $request->has('certificate_template_id')) {
+        if ($request->has('validity_mode') || $request->has('certificate_template_id') || $request->has('custom_title') || $request->has('modality')) {
             $certType = $activity->certificateType;
+            $customFields = $activity->certificateConfig?->custom_fields_schema ?? [];
+            if (array_key_exists('modality', $validated)) {
+                $customFields['modalidad'] = $validated['modality'];
+            }
+
             ActivityCertificateConfig::updateOrCreate(
                 ['activity_id' => $activity->id],
                 [
@@ -436,6 +484,8 @@ class ActivityController extends Controller
                     'validity_years' => isset($validated['validity_years']) ? (int) $validated['validity_years'] : ($certType?->default_validity_years ?? 3),
                     'show_score_on_pdf' => $request->boolean('show_score_on_pdf', true),
                     'show_score_on_portal' => $request->boolean('show_score_on_portal', true),
+                    'custom_title' => array_key_exists('custom_title', $validated) ? $validated['custom_title'] : $activity->certificateConfig?->custom_title,
+                    'custom_fields_schema' => $customFields,
                 ]
             );
         }
@@ -608,7 +658,11 @@ class ActivityController extends Controller
         if ($activity->requires_payment) {
             $result = $importService->issueCertificatesToActivityParticipants(
                 $activity, (int) $typeId, $templateId ? (int) $templateId : null,
-                $validated['issue_date'], $request->user(), $certificateService, $validated['beneficiary_ids']
+                $validated['issue_date'],
+                $request->user(),
+                $certificateService,
+                $validated['beneficiary_ids'],
+                BeneficiaryImportService::AUDIT_SOURCE_SELECTED_PARTICIPANTS
             );
 
             return back()->with($result['issued_count'] > 0 ? 'success' : 'warning', $this->issuanceSummary($result));
@@ -624,6 +678,10 @@ class ActivityController extends Controller
 
         $count = 0;
         $skipped = 0;
+        $duplicateCount = 0;
+        $failingCount = 0;
+        $unscoredCount = 0;
+        $ineligibleCount = 0;
 
         foreach ($validated['beneficiary_ids'] as $beneficiaryId) {
             $alreadyExists = $activity->certificates()
@@ -634,6 +692,7 @@ class ActivityController extends Controller
 
             if ($alreadyExists) {
                 $skipped++;
+                $duplicateCount++;
 
                 continue;
             }
@@ -648,6 +707,11 @@ class ActivityController extends Controller
             if ($minScore !== null) {
                 if ($pivotScore === null || $pivotScore < $minScore) {
                     $skipped++;
+                    if ($pivotScore === null) {
+                        $unscoredCount++;
+                    } else {
+                        $failingCount++;
+                    }
 
                     continue;
                 }
@@ -656,6 +720,7 @@ class ActivityController extends Controller
             // Restricción de carrera/resolución
             if ($participant && ! $activity->isCareerAllowed($participant->primary_organizational_unit_id)) {
                 $skipped++;
+                $ineligibleCount++;
 
                 continue;
             }
@@ -672,6 +737,28 @@ class ActivityController extends Controller
 
             $count++;
         }
+
+        AuditLog::log(
+            'activity_bulk_certified',
+            "Emisión grupal de participantes seleccionados en '{$activity->name}': {$count} certificados emitidos y {$skipped} omitidos.",
+            $activity,
+            null,
+            [
+                'activity_id' => $activity->id,
+                'activity_name' => $activity->name,
+                'source' => BeneficiaryImportService::AUDIT_SOURCE_SELECTED_PARTICIPANTS,
+                'certificate_type_id' => (int) $typeId,
+                'certificate_template_id' => $templateId ? (int) $templateId : null,
+                'issued_count' => $count,
+                'skipped_count' => $skipped,
+                'duplicate_count' => $duplicateCount,
+                'failing_count' => $failingCount,
+                'unscored_count' => $unscoredCount,
+                'ineligible_count' => $ineligibleCount,
+                'total_candidates' => count($validated['beneficiary_ids']),
+                'executed_by_user_id' => $request->user()->id,
+            ]
+        );
 
         if ($count === 0) {
             $msg = 'No se emitió ningún certificado nuevo.';
@@ -1088,7 +1175,8 @@ class ActivityController extends Controller
                 $validated['issue_date'],
                 $request->user(),
                 $certificateService,
-                $validated['beneficiary_ids'] ?? null
+                $validated['beneficiary_ids'] ?? null,
+                BeneficiaryImportService::AUDIT_SOURCE_ACTIVITY_ROSTER
             );
 
             $msg = $this->issuanceSummary($result);

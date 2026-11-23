@@ -34,22 +34,22 @@
     <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80">
         <div class="flex min-w-0 items-center gap-3">
             <div class="w-12 h-12 shrink-0 rounded-xl bg-red-50 text-action font-mono font-bold flex items-center justify-center text-xl">
-                📜
+                <x-icon name="scroll-text" class="size-4 align-middle" />
             </div>
             <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
                     <h3 class="text-lg font-bold font-mono text-brand">{{ $certificate->certificate_code }}</h3>
                     @if($certificate->isRevoked())
                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800">
-                            ● REVOCADO
+                            REVOCADO
                         </span>
                     @elseif($certificate->isExpired())
                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
-                            ● EXPIRADO
+                            EXPIRADO
                         </span>
                     @else
                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-                            ● VIGENTE
+                            VIGENTE
                         </span>
                     @endif
                 </div>
@@ -60,18 +60,18 @@
         <div class="flex flex-wrap items-center gap-2">
             <a href="{{ route('certificates.preview', $certificate) }}" target="_blank"
                class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-brand text-xs font-semibold rounded-lg border border-slate-200 transition-all flex items-center gap-1.5">
-                <span>👁️ Vista Previa PDF</span>
+                <span><x-icon name="eye" class="size-4 align-middle" /> Vista Previa PDF</span>
             </a>
 
             <a href="{{ route('certificates.download', $certificate) }}"
                class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5">
-                <span>📥 Descargar PDF</span>
+                <span><x-icon name="inbox" class="size-4 align-middle" /> Descargar PDF</span>
             </a>
 
             @if(auth()->user()->isAdmin() && !$certificate->isRevoked())
                 <button @click="revokeModal = true"
                         class="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold rounded-lg border border-red-200 transition-all flex items-center gap-1.5">
-                    <span>🚫 Anular / Revocar</span>
+                    <span><x-icon name="ban" class="size-4 align-middle" /> Anular / Revocar</span>
                 </button>
             @endif
         </div>
@@ -79,7 +79,7 @@
 
     @if($certificate->isRevoked())
         <div class="p-5 bg-red-50 rounded-2xl border border-red-200 text-sm text-red-900 flex items-start gap-4">
-            <span class="text-2xl">⚠️</span>
+            <span class="text-2xl"><x-icon name="alert-triangle" class="size-4 align-middle" /></span>
             <div>
                 <h4 class="font-bold text-red-950">Certificado Revocado</h4>
                 <p class="text-xs mt-0.5">Revocado el {{ $certificate->revoked_at->format('d/m/Y H:i') }} por <strong>{{ $certificate->revokedBy->name ?? 'Administrador' }}</strong>.</p>
@@ -118,7 +118,7 @@
                         <a href="{{ route('activities.show', $certificate->activity) }}" class="text-sm font-semibold text-slate-900 hover:underline block mt-0.5">
                             {{ $certificate->activity->name }}
                         </a>
-                        <span class="text-slate-500">{{ $certificate->activity->formatted_date_range }} • {{ $certificate->activity->academic_hours }} horas</span>
+                        <span class="text-slate-500">{{ $certificate->activity->formatted_date_range }} - {{ $certificate->activity->academic_hours }} horas</span>
                     </div>
 
                     <div>
@@ -129,7 +129,7 @@
                     <div>
                         <span class="text-slate-400 block font-semibold">Vigencia / Expiración</span>
                         @if($certificate->isPermanent())
-                            <span class="text-sm font-bold text-purple-700 block mt-0.5">♾️ VIGENCIA PERMANENTE</span>
+                            <span class="text-sm font-bold text-purple-700 block mt-0.5"><x-icon name="infinity" class="size-4 align-middle" /> VIGENCIA PERMANENTE</span>
                             <span class="text-[10px] text-purple-600 font-medium">Documento vitalicio (sin caducidad)</span>
                         @else
                             <span class="text-sm font-semibold text-slate-800 block mt-0.5">{{ $certificate->expiration_date?->format('d/m/Y') ?? 'No definida' }}</span>
@@ -141,7 +141,7 @@
                         <div class="sm:col-span-2 p-3 bg-amber-50 rounded-xl border border-amber-200">
                             <span class="text-amber-900 block font-bold text-xs uppercase tracking-wider">Calificación / Nota Obtenida</span>
                             <div class="flex items-center gap-2 mt-1">
-                                <span class="text-lg">📊</span>
+                                <span class="text-lg"><x-icon name="chart-no-axes-column-increasing" class="size-4 align-middle" /></span>
                                 <span class="text-base font-extrabold text-amber-950">{{ $certificate->formatted_score }}</span>
                                 @if($certificate->score !== null)
                                     <span class="text-xs text-amber-700 font-semibold">({{ $certificate->score }} puntos)</span>
@@ -167,11 +167,11 @@
             <div class="ft-panel bg-white rounded-2xl p-6 shadow-xs border border-slate-200/80 space-y-4">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-2">
                     <div class="flex items-center gap-2">
-                        <span class="text-base">🧊</span>
+                        <span class="text-base"><x-icon name="snowflake" class="size-4 align-middle" /></span>
                         <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Estado Documental Congelado (Inmutabilidad)</h4>
                     </div>
                     <span class="bg-emerald-50 text-emerald-800 text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-emerald-200">
-                        ✓ Inalterable
+                        <x-icon name="check" class="size-4 align-middle" /> Inalterable
                     </span>
                 </div>
 

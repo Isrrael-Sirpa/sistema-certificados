@@ -17,7 +17,7 @@
                     <input type="text" name="search" value="{{ request('search') }}"
                            placeholder="Código, beneficiario, CI..."
                            class="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand focus:border-transparent">
-                    <span class="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
+                    <span class="absolute left-3 top-2.5 text-slate-400 text-xs"><x-icon name="search" class="size-4 align-middle" /></span>
                 </div>
             </div>
 
@@ -26,9 +26,9 @@
                 <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Estado</label>
                 <select name="status" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand">
                     <option value="">Todos los Estados</option>
-                    <option value="VIGENTE" {{ request('status') === 'VIGENTE' ? 'selected' : '' }}>● Vigentes (Válidos)</option>
-                    <option value="EXPIRADO" {{ request('status') === 'EXPIRADO' ? 'selected' : '' }}>● Expirados (> 3 años)</option>
-                    <option value="REVOCADO" {{ request('status') === 'REVOCADO' ? 'selected' : '' }}>● Revocados / Anulados</option>
+                    <option value="VIGENTE" {{ request('status') === 'VIGENTE' ? 'selected' : '' }}>Vigentes (Válidos)</option>
+                    <option value="EXPIRADO" {{ request('status') === 'EXPIRADO' ? 'selected' : '' }}>Expirados</option>
+                    <option value="REVOCADO" {{ request('status') === 'REVOCADO' ? 'selected' : '' }}>Revocados / Anulados</option>
                 </select>
             </div>
 
@@ -61,8 +61,9 @@
                     Filtrar
                 </button>
                 @if(request()->hasAny(['search', 'status', 'activity_id', 'certificate_type_id']))
-                    <a href="{{ route('certificates.index') }}" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs" title="Limpiar filtros">
-                        ✕
+                    <a href="{{ route('certificates.index') }}"
+                   class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors"
+                    title="Limpiar filtros">Limpiar
                     </a>
                 @endif
             </div>
@@ -80,8 +81,24 @@
             </div>
 
             <div class="flex items-center gap-2">
+                <form method="POST" action="{{ route('certificates.portal-visibility.bulk') }}">
+                    @csrf
+                    <input type="hidden" name="is_public" value="1">
+                    @foreach(request()->only(['search', 'status', 'activity_id', 'certificate_type_id', 'unit_id']) as $key => $value)
+                        <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                    @endforeach
+                    <button type="button" @click="$dispatch('confirm-visibility', { form: $el.closest('form'), message: '¿Marcar {{ $hiddenCount }} certificado(s) de los resultados filtrados como visibles?' })" class="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold rounded-lg border border-emerald-200">Marcar todos como visibles ({{ $hiddenCount }})</button>
+                </form>
+                <form method="POST" action="{{ route('certificates.portal-visibility.bulk') }}">
+                    @csrf
+                    <input type="hidden" name="is_public" value="0">
+                    @foreach(request()->only(['search', 'status', 'activity_id', 'certificate_type_id', 'unit_id']) as $key => $value)
+                        <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                    @endforeach
+                    <button type="button" @click="$dispatch('confirm-visibility', { form: $el.closest('form'), message: '¿Marcar {{ $visibleCount }} certificado(s) de los resultados filtrados como ocultos?' })" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200">Marcar todos como ocultos ({{ $visibleCount }})</button>
+                </form>
                 <a href="{{ route('reports.index') }}" class="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-brand text-xs font-semibold rounded-xl border border-slate-200/80 transition-all hover:border-slate-300 shadow-2xs">
-                    <svg class="w-4 h-4 text-brand-hover" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                    <x-icon name="chart-no-axes-column-increasing" class="w-4 h-4 text-brand-hover" />
                     <span>Reportes y Estadísticas</span>
                 </a>
             </div>
@@ -96,8 +113,9 @@
                         <th class="px-5 py-3">Actividad</th>
                         <th class="px-5 py-3">Tipo</th>
                         <th class="px-5 py-3">Emisión</th>
-                        <th class="px-5 py-3">Vencimiento (+3a)</th>
+                        <th class="px-5 py-3">Vencimiento</th>
                         <th class="px-5 py-3">Estado</th>
+                        <th class="px-5 py-3">Portal público</th>
                         <th class="px-5 py-3 text-right">Acciones</th>
                     </tr>
                 </thead>
@@ -132,7 +150,7 @@
                             <td class="px-5 py-3 text-slate-600">
                                 @if($cert->isPermanent())
                                     <span class="inline-flex items-center gap-1 font-bold text-purple-700 text-[11px]">
-                                        <span>♾️</span> Vitalicio
+                                        <span><x-icon name="infinity" class="size-4 align-middle" /></span> Vitalicio
                                     </span>
                                 @else
                                     {{ $cert->expiration_date?->format('d/m/Y') ?? '---' }}
@@ -141,33 +159,46 @@
                             <td class="px-5 py-3">
                                 @if($cert->isRevoked())
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800 border border-red-200">
-                                        ● REVOCADO
+                                        REVOCADO
                                     </span>
                                 @elseif($cert->isExpired())
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                        ● EXPIRADO
+                                        EXPIRADO
                                     </span>
                                 @else
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                        ● VIGENTE
+                                        VIGENTE
                                     </span>
                                 @endif
                             </td>
+                            <td class="px-5 py-3">
+                                @if($cert->is_public)
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">Visible</span>
+                                @else
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300">Oculto</span>
+                                @endif
+                                <form method="POST" action="{{ route('certificates.portal-visibility.update', $cert) }}" class="mt-1">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="is_public" value="{{ $cert->is_public ? '0' : '1' }}">
+                                    <button type="button" @click="$dispatch('confirm-visibility', { form: $el.closest('form'), message: '¿Confirmar que desea marcar este certificado como {{ $cert->is_public ? 'oculto' : 'visible' }} en el portal público?' })" class="text-[10px] font-semibold text-brand-hover hover:underline">{{ $cert->is_public ? 'Ocultar' : 'Hacer visible' }}</button>
+                                </form>
+                            </td>
                             <td class="px-5 py-3 text-right space-x-1 whitespace-nowrap">
                                 <a href="{{ route('certificates.show', $cert) }}" class="p-1.5 text-slate-500 hover:text-brand-hover hover:bg-slate-100 rounded inline-block" title="Detalle y QR">
-                                    🔍
+                                    <x-icon name="search" class="size-4 align-middle" />
                                 </a>
                                 <a href="{{ route('certificates.preview', $cert) }}" target="_blank" class="p-1.5 text-slate-500 hover:text-brand-hover hover:bg-slate-100 rounded inline-block" title="Vista Previa PDF">
-                                    👁️
+                                    <x-icon name="eye" class="size-4 align-middle" />
                                 </a>
                                 <a href="{{ route('certificates.download', $cert) }}" class="p-1.5 text-slate-500 hover:text-green-700 hover:bg-slate-100 rounded inline-block" title="Descargar PDF">
-                                    📥
+                                    <x-icon name="inbox" class="size-4 align-middle" />
                                 </a>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="px-5 py-12 text-center text-slate-400">
+                            <td colspan="9" class="px-5 py-12 text-center text-slate-400">
                                 No se encontraron certificados con los criterios seleccionados.
                             </td>
                         </tr>
@@ -184,5 +215,14 @@
 
     </div>
 
+<div x-data="{ visibilityForm: null, visibilityMessage: '' }" @confirm-visibility.window="visibilityForm = $event.detail.form; visibilityMessage = $event.detail.message" x-show="visibilityForm !== null" x-cloak role="dialog" aria-modal="true" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <p class="text-sm text-slate-700" x-text="visibilityMessage"></p>
+        <div class="mt-6 flex justify-end gap-3">
+            <button type="button" @click="visibilityForm = null" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Cancelar</button>
+            <button type="button" @click="visibilityForm.submit(); visibilityForm = null" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">Confirmar</button>
+        </div>
+    </div>
+</div>
 </div>
 @endsection

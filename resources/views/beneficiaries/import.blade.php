@@ -16,7 +16,7 @@
             <div class="space-y-2 max-w-2xl">
                 <div class="flex items-center gap-2">
                     <span class="text-[10px] font-extrabold uppercase tracking-widest text-red-200 bg-red-900/40 px-2.5 py-0.5 rounded-full border border-red-500/30">
-                        Padrón General • Tecnología
+                        Padrón General - Tecnología
                     </span>
                     <span class="text-xs text-indigo-100 font-medium">Procesamiento inteligente sin formato estricto</span>
                 </div>
@@ -44,12 +44,12 @@
             <div class="shrink-0 flex flex-col sm:flex-row md:flex-col gap-2.5">
                 <a href="{{ route('beneficiaries.template.download') }}"
                    class="inline-flex items-center justify-center gap-2 px-4 py-3 bg-white text-brand hover:bg-slate-100 text-xs font-bold rounded-2xl shadow-lg transition-all transform hover:-translate-y-0.5 cursor-pointer">
-                    <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    <x-icon name="upload" class="w-4 h-4 text-emerald-600" />
                     <span>Descargar Plantilla Oficial (.csv)</span>
                 </a>
                 <a href="{{ route('beneficiaries.index') }}"
                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs text-slate-300 hover:text-white transition-colors">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                    <x-icon name="arrow-left" class="w-3.5 h-3.5" />
                     <span>Volver al Padrón</span>
                 </a>
             </div>
@@ -96,7 +96,7 @@
 
                         <div class="space-y-3 pointer-events-none">
                             <div class="w-16 h-16 mx-auto rounded-2xl bg-sky-100 text-brand flex items-center justify-center shadow-inner">
-                                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                                <x-icon name="cloud-upload" class="w-8 h-8" />
                             </div>
 
                             <template x-if="!fileName">
@@ -108,7 +108,7 @@
 
                             <template x-if="fileName">
                                 <div class="p-3 ft-panel bg-white rounded-2xl border border-emerald-200 inline-flex items-center gap-3 shadow-xs">
-                                    <span class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs">✓</span>
+                                    <span class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs"><x-icon name="check" class="size-4 align-middle" /></span>
                                     <div class="text-left">
                                         <p class="text-xs font-bold text-slate-800" x-text="fileName"></p>
                                         <p class="text-[10px] text-slate-400" x-text="'Tamaño: ' + fileSize"></p>
@@ -120,7 +120,7 @@
 
                     <!-- Policy notice on duplicates -->
                     <div class="p-4 bg-amber-50 rounded-2xl border border-amber-200 flex items-start gap-3">
-                        <svg class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        <x-icon name="info" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                         <div class="text-xs text-amber-900 leading-relaxed">
                             <span class="font-bold block mb-0.5">Política de Protección de Datos Registrados:</span>
                             Si el carnet de identidad (CI) de un estudiante ya existe en la base de datos, el sistema <span class="font-bold underline">lo omitirá automáticamente</span> para no alterar su información histórica. Si necesita actualizar algún dato de un participante específico, podrá hacerlo de forma manual e individual en el padrón.
@@ -135,13 +135,13 @@
                                 class="px-8 py-3.5 text-white text-xs font-bold rounded-2xl transition-all inline-flex items-center gap-2">
                             <template x-if="!isSubmitting">
                                 <div class="flex items-center gap-2">
-                                    <svg class="w-4 h-4 text-indigo-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
+                                    <x-icon name="list-checks" class="w-4 h-4 text-indigo-200" />
                                     <span>Analizar y Previsualizar Registros &rarr;</span>
                                 </div>
                             </template>
                             <template x-if="isSubmitting">
                                 <div class="flex items-center gap-2">
-                                    <svg class="animate-spin w-4 h-4 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                                    <x-icon name="loader-circle" class="animate-spin w-4 h-4 text-white" />
                                     <span>Analizando archivo...</span>
                                 </div>
                             </template>
@@ -162,7 +162,7 @@
                         <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Filas</span>
                         <span class="text-2xl font-black text-slate-800">{{ $preview['summary']['total'] }}</span>
                     </div>
-                    <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center font-bold">📋</div>
+                    <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center font-bold"><x-icon name="clipboard-list" class="size-4 align-middle" /></div>
                 </div>
 
                 <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-emerald-200/80 bg-emerald-50/20 flex items-center justify-between">
@@ -170,7 +170,7 @@
                         <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">Listos para Registrar</span>
                         <span class="text-2xl font-black text-emerald-700">{{ $preview['summary']['ready'] }}</span>
                     </div>
-                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">🟢</div>
+                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold"><x-icon name="check-circle-2" class="size-4 align-middle" /></div>
                 </div>
 
                 <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-amber-200/80 bg-amber-50/20 flex items-center justify-between">
@@ -178,7 +178,7 @@
                         <span class="text-[11px] font-bold text-amber-700 uppercase tracking-wider block">Duplicados (Se omitirán)</span>
                         <span class="text-2xl font-black text-amber-700">{{ $preview['summary']['duplicate_skip'] }}</span>
                     </div>
-                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold">🟡</div>
+                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold"><x-icon name="circle" class="size-4 align-middle" /></div>
                 </div>
 
                 <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-red-200/80 bg-red-50/20 flex items-center justify-between">
@@ -186,7 +186,7 @@
                         <span class="text-[11px] font-bold text-red-700 uppercase tracking-wider block">Filas con Error</span>
                         <span class="text-2xl font-black text-red-700">{{ $preview['summary']['error'] }}</span>
                     </div>
-                    <div class="w-10 h-10 rounded-xl bg-red-100 text-red-700 flex items-center justify-center font-bold">🔴</div>
+                    <div class="w-10 h-10 rounded-xl bg-red-100 text-red-700 flex items-center justify-center font-bold"><x-icon name="circle" class="size-4 align-middle" /></div>
                 </div>
             </div>
 
@@ -210,7 +210,7 @@
                             <form action="{{ route('beneficiaries.import.store') }}" method="POST">
                                 @csrf
                                 <button type="submit" class="px-4 py-2 bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer">
-                                    <svg class="w-4 h-4 text-emerald-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                                    <x-icon name="check" class="w-4 h-4 text-emerald-200" />
                                     <span>Confirmar e Importar ({{ $preview['summary']['ready'] }})</span>
                                 </button>
                             </form>
@@ -241,18 +241,18 @@
                                     <td class="px-4 py-2.5">
                                         @if($r['status'] === 'ready')
                                             <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100/70 px-2 py-0.5 rounded-full border border-emerald-200">
-                                                <span>✓</span> Listo
+                                                <span><x-icon name="check" class="size-4 align-middle" /></span> Listo
                                             </span>
                                             @if(($r['data']['career_status'] ?? '') === 'pending')
                                                 <p class="text-xs text-amber-700">Carrera pendiente de identificación</p>
                                             @endif
                                         @elseif($r['status'] === 'duplicate_skip')
                                             <span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100/70 px-2 py-0.5 rounded-full border border-amber-200" title="{{ $r['message'] }}">
-                                                <span>⚠</span> Omitir (Existe)
+                                                <span><x-icon name="alert-triangle" class="size-4 align-middle" /></span> Omitir (Existe)
                                             </span>
                                         @else
                                             <span class="inline-flex items-center gap-1 text-[10px] font-bold text-red-700 bg-red-100/70 px-2 py-0.5 rounded-full border border-red-200" title="{{ $r['message'] }}">
-                                                <span>✕</span> {{ $r['message'] }}
+                                                <span><x-icon name="x" class="size-4 align-middle" /></span> {{ $r['message'] }}
                                             </span>
                                         @endif
                                     </td>
@@ -289,7 +289,7 @@
                         <form action="{{ route('beneficiaries.import.store') }}" method="POST">
                             @csrf
                             <button type="submit" class="px-6 py-2.5 bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer">
-                                <svg class="w-4 h-4 text-emerald-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                                <x-icon name="check" class="w-4 h-4 text-emerald-200" />
                                 <span>Confirmar e Importar {{ $preview['summary']['ready'] }} Beneficiarios</span>
                             </button>
                         </form>

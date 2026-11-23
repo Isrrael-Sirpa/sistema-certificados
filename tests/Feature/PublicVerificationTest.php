@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\Beneficiary;
 use App\Models\Certificate;
 use App\Models\CertificateType;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\CertificateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -50,6 +51,99 @@ class PublicVerificationTest extends TestCase
         $response->assertSee('VIGENTE');
         $response->assertSee($certificate->certificate_code);
         $response->assertSee($beneficiary->full_name);
+    }
+
+    public function test_hidden_certificate_cannot_be_found_by_qr_or_manual_code_but_remains_in_admin_list(): void
+    {
+        $certificate = $this->issueSearchCertificate(Beneficiary::firstOrFail());
+        $certificate->beneficiary->update(['first_name' => 'Nombre Oculto Exclusivo', 'last_name' => 'Certificado']);
+        $certificate->update(['is_public' => false]);
+
+        $this->get(route('verification.show', $certificate->verification_token))->assertNotFound();
+        $this->post(route('verification.search'), ['certificate_code' => $certificate->certificate_code])
+            ->assertRedirect()->assertSessionHas('error');
+        $this->post(route('verification.search'), ['certificate_code' => 'Nombre Oculto Exclusivo'])
+            ->assertRedirect()->assertSessionHas('error');
+        $this->actingAs(User::whereHas('role', fn ($query) => $query->where('name', Role::ADMIN))->firstOrFail())
+            ->get(route('certificates.index'))
+            ->assertOk()
+            ->assertSee($certificate->certificate_code)
+            ->assertSee('Oculto');
+    }
+
+    public function test_visibility_confirmation_dialogs_use_the_alpine_scope_on_both_admin_pages(): void
+    {
+        $this->issueSearchCertificate(Beneficiary::firstOrFail());
+        $admin = User::whereHas('role', fn ($query) => $query->where('name', Role::ADMIN))->firstOrFail();
+        $this->actingAs($admin);
+
+        $this->assertVisibilityDialogIsScoped(
+            $this->get(route('certificates.index'))->assertOk()->getContent()
+        );
+        $this->assertVisibilityDialogIsScoped(
+            $this->get(route('activities.show', Activity::firstOrFail()))->assertOk()->getContent()
+        );
+    }
+
+    public function test_bulk_visibility_is_limited_to_activity_and_does_not_change_certificate_status(): void
+    {
+        $activity = Activity::firstOrFail();
+        $otherActivity = $activity->replicate();
+        $otherActivity->name = 'Actividad fuera del conjunto';
+        $otherActivity->save();
+        $beneficiaries = Beneficiary::orderBy('id')->limit(2)->get();
+        $certificate = $this->issueSearchCertificate($beneficiaries[0]);
+        $otherCertificate = app(CertificateService::class)->issueCertificate([
+            'beneficiary_id' => $beneficiaries[1]->id,
+            'activity_id' => $otherActivity->id,
+            'certificate_type_id' => CertificateType::where('code', 'asistencia')->firstOrFail()->id,
+        ], User::firstOrFail());
+
+        $admin = User::whereHas('role', fn ($query) => $query->where('name', Role::ADMIN))->firstOrFail();
+        $this->actingAs($admin)->post(route('activities.portal-visibility.bulk', $activity), ['is_public' => false])
+            ->assertRedirect(route('activities.show', $activity))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('certificates', ['id' => $certificate->id, 'is_public' => false, 'status' => Certificate::STATUS_VIGENTE]);
+        $this->assertDatabaseHas('certificates', ['id' => $otherCertificate->id, 'is_public' => true]);
+    }
+
+    public function test_individual_visibility_endpoint_validates_boolean_and_changes_only_the_certificate(): void
+    {
+        $certificate = $this->issueSearchCertificate(Beneficiary::firstOrFail());
+        $admin = User::whereHas('role', fn ($query) => $query->where('name', Role::ADMIN))->firstOrFail();
+
+        $this->actingAs($admin)->patch(route('certificates.portal-visibility.update', $certificate), ['is_public' => 'invalid'])
+            ->assertSessionHasErrors('is_public');
+        $this->actingAs($admin)->patch(route('certificates.portal-visibility.update', $certificate), ['is_public' => '0'])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('certificates', ['id' => $certificate->id, 'is_public' => false]);
+        $this->assertDatabaseMissing('beneficiaries', ['id' => $certificate->beneficiary_id, 'is_public' => false]);
+    }
+
+    public function test_general_bulk_visibility_uses_the_filtered_activity_results(): void
+    {
+        $activity = Activity::firstOrFail();
+        $otherActivity = $activity->replicate();
+        $otherActivity->name = 'Actividad no filtrada';
+        $otherActivity->save();
+        $beneficiaries = Beneficiary::orderBy('id')->limit(2)->get();
+        $certificate = $this->issueSearchCertificate($beneficiaries[0]);
+        $otherCertificate = app(CertificateService::class)->issueCertificate([
+            'beneficiary_id' => $beneficiaries[1]->id,
+            'activity_id' => $otherActivity->id,
+            'certificate_type_id' => CertificateType::where('code', 'asistencia')->firstOrFail()->id,
+        ], User::firstOrFail());
+        $admin = User::whereHas('role', fn ($query) => $query->where('name', Role::ADMIN))->firstOrFail();
+
+        $this->actingAs($admin)->post(route('certificates.portal-visibility.bulk'), [
+            'is_public' => false,
+            'activity_id' => $activity->id,
+        ])->assertRedirect()->assertSessionHas('success', 'Se marcaron 1 certificado(s) como ocultos.');
+
+        $this->assertDatabaseHas('certificates', ['id' => $certificate->id, 'is_public' => false]);
+        $this->assertDatabaseHas('certificates', ['id' => $otherCertificate->id, 'is_public' => true]);
     }
 
     public function test_public_qr_verification_shows_expired_when_past_3_years(): void
@@ -195,5 +289,26 @@ class PublicVerificationTest extends TestCase
             'activity_id' => Activity::firstOrFail()->id,
             'certificate_type_id' => CertificateType::where('code', 'asistencia')->firstOrFail()->id,
         ], User::firstOrFail());
+    }
+
+    private function assertVisibilityDialogIsScoped(string $html): void
+    {
+        $document = new \DOMDocument;
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $dialog = $xpath->query('//*[@x-show="visibilityForm !== null"]')->item(0);
+
+        $this->assertInstanceOf(\DOMElement::class, $dialog);
+        $this->assertStringContainsString('visibilityForm', $dialog->getAttribute('x-data'));
+        $this->assertStringContainsString('visibilityMessage', $dialog->getAttribute('x-data'));
+        $this->assertSame(3, substr_count($html, "@click=\"\$dispatch('confirm-visibility'"));
+        $this->assertStringContainsString('@confirm-visibility.window="visibilityForm = $event.detail.form; visibilityMessage = $event.detail.message"', $html);
+        $cancel = $xpath->query('.//button[normalize-space(.)="Cancelar"]', $dialog)->item(0);
+        $confirm = $xpath->query('.//button[normalize-space(.)="Confirmar"]', $dialog)->item(0);
+
+        $this->assertInstanceOf(\DOMElement::class, $cancel);
+        $this->assertStringContainsString('@click="visibilityForm = null"', $html);
+        $this->assertInstanceOf(\DOMElement::class, $confirm);
+        $this->assertStringContainsString('@click="visibilityForm.submit(); visibilityForm = null"', $html);
     }
 }

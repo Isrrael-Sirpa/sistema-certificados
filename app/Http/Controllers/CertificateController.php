@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\CertificatePdfService;
 use App\Services\CertificateService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,57 +29,9 @@ class CertificateController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        $query = Certificate::forListing()->with(['beneficiary', 'activity', 'certificateType', 'certificateTemplate:id,name', 'generatedBy', 'revokedBy', 'organizationalUnit']);
-
-        if ($user->isUnitScoped()) {
-            $query->where('organizational_unit_id', $user->organizational_unit_id);
-        } elseif ($request->filled('unit_id')) {
-            $query->where('organizational_unit_id', $request->input('unit_id'));
-        }
-
-        if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('certificate_code', 'like', "%{$search}%")
-                    ->orWhereHas('beneficiary', function ($b) use ($search) {
-                        $b->where('first_name', 'like', "%{$search}%")
-                            ->orWhere('last_name', 'like', "%{$search}%")
-                            ->orWhere('document_number', 'like', "%{$search}%");
-                    })
-                    ->orWhereHas('activity', function ($a) use ($search) {
-                        $a->where('name', 'like', "%{$search}%");
-                    });
-            });
-        }
-
-        if ($status = $request->input('status')) {
-            $now = Carbon::now()->startOfDay();
-            if ($status === 'VIGENTE') {
-                $query->whereNull('revoked_at')
-                    ->where('status', '!=', Certificate::STATUS_REVOCADO)
-                    ->where(function ($q) use ($now) {
-                        $q->whereNull('expiration_date')
-                            ->orWhere('expiration_date', '>=', $now);
-                    });
-            } elseif ($status === 'EXPIRADO') {
-                $query->whereNull('revoked_at')
-                    ->where('status', '!=', Certificate::STATUS_REVOCADO)
-                    ->whereNotNull('expiration_date')
-                    ->where('expiration_date', '<', $now);
-            } elseif ($status === 'REVOCADO') {
-                $query->where(function ($q) {
-                    $q->whereNotNull('revoked_at')
-                        ->orWhere('status', Certificate::STATUS_REVOCADO);
-                });
-            }
-        }
-
-        if ($activityId = $request->input('activity_id')) {
-            $query->where('activity_id', $activityId);
-        }
-
-        if ($typeId = $request->input('certificate_type_id')) {
-            $query->where('certificate_type_id', $typeId);
-        }
+        $query = $this->filteredCertificateQuery($request)
+            ->forListing()
+            ->with(['beneficiary', 'activity', 'certificateType', 'certificateTemplate:id,name', 'generatedBy', 'revokedBy', 'organizationalUnit']);
 
         $certificates = $query->latest('id')->paginate(15)->withQueryString();
 
@@ -90,8 +43,98 @@ class CertificateController extends Controller
 
         $types = CertificateType::where('is_active', true)->get();
         $units = OrganizationalUnit::active()->orderBy('type')->orderBy('name')->get();
+        $visibleCount = (clone $this->filteredCertificateQuery($request))->where('is_public', true)->count();
+        $hiddenCount = (clone $this->filteredCertificateQuery($request))->where('is_public', false)->count();
 
-        return view('certificates.index', compact('certificates', 'activities', 'types', 'units'));
+        return view('certificates.index', compact('certificates', 'activities', 'types', 'units', 'visibleCount', 'hiddenCount'));
+    }
+
+    private function filteredCertificateQuery(Request $request): Builder
+    {
+        $user = $request->user();
+        $query = Certificate::query();
+
+        if ($user->isUnitScoped()) {
+            $query->where('organizational_unit_id', $user->organizational_unit_id);
+        } elseif ($request->filled('unit_id')) {
+            $query->where('organizational_unit_id', $request->input('unit_id'));
+        }
+
+        $search = trim((string) $request->input('search'));
+
+        if ($search !== '') {
+            $searchTerms = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY);
+
+            $query->where(function (Builder $query) use ($search, $searchTerms): void {
+                $query->where('certificate_code', 'like', "%{$search}%")
+                    ->orWhereHas('beneficiary', function (Builder $beneficiaryQuery) use ($search, $searchTerms): void {
+                        $beneficiaryQuery->where(function (Builder $nameQuery) use ($searchTerms): void {
+                            foreach ($searchTerms as $term) {
+                                $nameQuery->where(function (Builder $termQuery) use ($term): void {
+                                    $termQuery->where('first_name', 'like', "%{$term}%")
+                                        ->orWhere('last_name', 'like', "%{$term}%");
+                                });
+                            }
+                        })->orWhere('document_number', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('activity', function (Builder $activityQuery) use ($search): void {
+                        $activityQuery->where('name', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if ($status = $request->input('status')) {
+            $now = Carbon::now()->startOfDay();
+            if ($status === 'VIGENTE') {
+                $query->whereNull('revoked_at')->where('status', '!=', Certificate::STATUS_REVOCADO)
+                    ->where(fn (Builder $query): Builder => $query->whereNull('expiration_date')->orWhere('expiration_date', '>=', $now));
+            } elseif ($status === 'EXPIRADO') {
+                $query->whereNull('revoked_at')->where('status', '!=', Certificate::STATUS_REVOCADO)
+                    ->whereNotNull('expiration_date')->where('expiration_date', '<', $now);
+            } elseif ($status === 'REVOCADO') {
+                $query->where(fn (Builder $query): Builder => $query->whereNotNull('revoked_at')->orWhere('status', Certificate::STATUS_REVOCADO));
+            }
+        }
+
+        if ($activityId = $request->input('activity_id')) {
+            $query->where('activity_id', $activityId);
+        }
+
+        if ($typeId = $request->input('certificate_type_id')) {
+            $query->where('certificate_type_id', $typeId);
+        }
+
+        return $query;
+    }
+
+    public function updatePortalVisibility(Request $request, Certificate $certificate): RedirectResponse
+    {
+        $validated = $request->validate(['is_public' => ['required', 'boolean']]);
+        abort_unless($request->user()->canAccessOrganizationalUnit($certificate->organizational_unit_id), 403);
+
+        $certificate->update(['is_public' => (bool) $validated['is_public']]);
+
+        return back()->with('success', 'La visibilidad del certificado fue actualizada.');
+    }
+
+    public function bulkPortalVisibility(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'is_public' => ['required', 'boolean'],
+            'search' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', 'in:VIGENTE,EXPIRADO,REVOCADO'],
+            'activity_id' => ['nullable', 'integer', 'exists:activities,id'],
+            'certificate_type_id' => ['nullable', 'integer', 'exists:certificate_types,id'],
+            'unit_id' => ['nullable', 'integer', 'exists:organizational_units,id'],
+        ]);
+
+        $query = $this->filteredCertificateQuery($request);
+        $affected = $query->where('is_public', ! (bool) $validated['is_public'])->count();
+        $query->where('is_public', ! (bool) $validated['is_public'])->update(['is_public' => (bool) $validated['is_public']]);
+
+        $label = $validated['is_public'] ? 'visibles' : 'ocultos';
+
+        return back()->with('success', "Se marcaron {$affected} certificado(s) como {$label}.");
     }
 
     public function create(Request $request)

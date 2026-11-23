@@ -42,7 +42,8 @@ El sistema está construido bajo una arquitectura desacoplada en capas basada en
 ┌────────────────────────────────────▼────────────────────────────────────┐
 │                  CAPA DE SEGURIDAD & MIDDLEWARE (RBAC)                  │
 │  - Authenticate: Protección de sesión web                               │
-│  - EnsureUserIsAdmin: Restricción al Super Administrador (Cómputo)      │
+│  - EnsureUserIsAdmin: Restricción al Super Administrador              │
+│    (Departamento de Computación)                                      │
 │  - EnsureCanAccessReports: Permiso a Admin y Jefe; Bloqueo a Secretaria │
 │  - EnsureCanManageTemplates: Acceso a Admin, Jefe y Secretaria          │
 │  - Scope Enforcement: Aislamiento estricto de carrera en controladores  │
@@ -159,7 +160,7 @@ El sistema centraliza su lógica en servicios especializados ubicados en `app/Se
 
 ### 5.1 Matriz de Roles y Capacidades
 
-| Módulo / Funcionalidad | 👑 Super Admin (Cómputo) | 🎓 Jefe de Carrera | 💼 Secretaria | ⚙️ Operador |
+| Módulo / Funcionalidad | 👑 Super Admin (Departamento de Computación) | 🎓 Jefe de Carrera | 💼 Secretaria | ⚙️ Operador |
 | :--- | :---: | :---: | :---: | :---: |
 | **Gestión de Carreras y Deptos.** | ✅ (Total) | ❌ (403 Forbidden) | ❌ (403 Forbidden) | ❌ |
 | **Gestión de Usuarios y Cuentas** | ✅ (Crear y asignar) | ❌ | ❌ | ❌ |
@@ -192,7 +193,7 @@ El seeder oficial [`OrganizationalUnitSeeder`](file:///c:/Users/WINDOWS/OneDrive
 9. **Carrera de Química Industrial** (`QUI`)
 junto a las unidades administrativas:
 - **Vicedecanato y Facultad de Tecnología** (`VICEDECANATO`)
-- **Departamento de Cómputo y Sistemas** (`COMPUTO`)
+- **Departamento de Computación** (`COMPUTO`)
 - **Decanato de la Facultad de Tecnología** (`DECANATO`)
 
 ---
@@ -203,7 +204,7 @@ Para resguardar el marco reglamentario universitario, cada actividad académica 
 - `resolution_number`: Número de Resolución Facultativa que respalda el evento (ej.: *RF-045/2026*).
 - `target_audience_mode`: Modo de delimitación de audiencia:
   1. `own_unit` (*Propia Carrera/Unidad*): Solo los estudiantes matriculados en la carrera organizadora pueden recibir certificación.
-  2. `all_faculty` (*Toda la Facultad*): Abierto a estudiantes de cualquiera de las 9 carreras (típico de eventos de Vicedecanato o Cómputo).
+  2. `all_faculty` (*Toda la Facultad*): Abierto a estudiantes de cualquiera de las 9 carreras (típico de eventos de Vicedecanato o el Departamento de Computación).
   3. `specific_units` (*Carreras Específicas por Resolución*): Permite seleccionar mediante la relación `allowedUnits` qué carreras participan conjuntamente (ejemplo: Simposio conjunto de Química y Mecánica).
 
 ### Lógica de Validación: `Activity::isCareerAllowed(?int $unitId): bool`

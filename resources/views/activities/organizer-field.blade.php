@@ -29,7 +29,7 @@
             <summary class="flex min-h-16 cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden">
                 <span class="flex min-w-0 flex-1 basis-48 items-start gap-3">
                     <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" class="size-5"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-5h6v5M9 11h.01M15 11h.01" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <x-icon name="building-2" class="size-5" />
                     </span>
                     <span class="min-w-0 self-center">
                         <strong class="block break-words text-sm leading-snug text-brand" x-text="choices[organizerUnitId]?.name || 'Selecciona una unidad'">{{ $organizerUnit?->name ?? 'Selecciona una unidad' }}</strong>
@@ -39,7 +39,7 @@
                 <span class="inline-flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-brand">
                     <span class="group-open:hidden" x-text="organizerUnitId ? 'Cambiar unidad' : 'Elegir unidad'">{{ $organizerUnit ? 'Cambiar unidad' : 'Elegir unidad' }}</span>
                     <span class="hidden group-open:inline">Cerrar selector</span>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4 group-open:rotate-180" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <x-icon name="chevron-down" class="size-4 group-open:rotate-180" />
                 </span>
             </summary>
 
@@ -88,7 +88,7 @@
         <div class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-border bg-surface-muted p-4">
             <div class="flex min-w-0 flex-1 basis-48 items-start gap-3">
                 <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" class="size-5"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" stroke-linecap="round"/></svg>
+                    <x-icon name="lock-keyhole" class="size-5" />
                 </span>
                 <div class="min-w-0">
                     <p class="break-words text-sm font-semibold text-brand">{{ $organizerUnit?->name ?? 'Sin unidad organizadora' }}</p>

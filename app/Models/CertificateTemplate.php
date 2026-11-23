@@ -132,4 +132,22 @@ class CertificateTemplate extends Model
 
         return $newTemplate;
     }
+
+    public function canBeDuplicatedBy(User $user): bool
+    {
+        if (! $this->is_active) {
+            return false;
+        }
+
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        if ($this->organizational_unit_id === null) {
+            return $user->canManageTemplates();
+        }
+
+        return (int) $this->organizational_unit_id === (int) $user->organizational_unit_id
+            && ($user->canManageTemplates() || $user->isOperator());
+    }
 }

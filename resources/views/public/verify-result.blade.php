@@ -8,9 +8,9 @@
         @if($certificate->isRevoked())
             <div class="bg-gradient-to-r from-red-600 to-red-800 px-8 py-8 text-center text-white relative">
                 <div class="inline-flex p-3 rounded-2xl bg-white/20 mb-3 shadow-inner">
-                    <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path></svg>
+                    <x-icon name="ban" class="w-10 h-10 text-white" />
                 </div>
-                <div class="text-[10px] font-extrabold uppercase tracking-widest text-red-200">Facultad de Tecnología • UMSA</div>
+                <div class="text-[10px] font-extrabold uppercase tracking-widest text-red-200">Facultad de Tecnología - UMSA</div>
                 <h1 class="text-2xl sm:text-3xl font-black tracking-tight uppercase">Certificado Revocado / Anulado</h1>
                 <p class="text-xs sm:text-sm text-red-100 mt-1 max-w-md mx-auto">
                     Este documento ha sido formalmente revocado o anulado por las autoridades del Vicedecanato. No posee validez legal ni curricular.
@@ -19,9 +19,9 @@
         @elseif($certificate->isExpired())
             <div class="bg-gradient-to-r from-amber-600 to-amber-700 px-8 py-8 text-center text-white relative">
                 <div class="inline-flex p-3 rounded-2xl bg-white/20 mb-3 shadow-inner">
-                    <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <x-icon name="clock-3" class="w-10 h-10 text-white" />
                 </div>
-                <div class="text-[10px] font-extrabold uppercase tracking-widest text-amber-200">Facultad de Tecnología • UMSA</div>
+                <div class="text-[10px] font-extrabold uppercase tracking-widest text-amber-200">Facultad de Tecnología - UMSA</div>
                 <h1 class="text-2xl sm:text-3xl font-black tracking-tight uppercase">Certificado Expirado</h1>
                 <p class="text-xs sm:text-sm text-amber-100 mt-1 max-w-md mx-auto">
                     El documento fue auténtico pero ha superado el periodo reglamentario de vigencia a partir de su emisión institucional.
@@ -30,9 +30,9 @@
         @else
             <div class="bg-gradient-to-r from-emerald-600 via-emerald-700 to-brand px-8 py-8 text-center text-white relative">
                 <div class="inline-flex p-3 rounded-2xl bg-white/20 mb-3 shadow-inner">
-                    <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                    <x-icon name="check-circle-2" class="w-10 h-10 text-white" />
                 </div>
-                <div class="text-[10px] font-extrabold uppercase tracking-widest text-emerald-200">Facultad de Tecnología • UMSA</div>
+                <div class="text-[10px] font-extrabold uppercase tracking-widest text-emerald-200">Facultad de Tecnología - UMSA</div>
                 <h1 class="text-2xl sm:text-3xl font-black tracking-tight uppercase">Certificado Oficial Válido</h1>
                 <p class="text-xs sm:text-sm text-emerald-100 mt-1 max-w-md mx-auto">
                     @if($certificate->isPermanent())
@@ -72,7 +72,7 @@
                     @elseif($certificate->isPermanent())
                         <span class="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                             <span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5 inline-block"></span>
-                            VIGENTE • PERMANENTE
+                            VIGENTE - PERMANENTE
                         </span>
                     @else
                         <span class="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
@@ -95,7 +95,11 @@
                 <div class="p-5 sm:p-6 {{ $isInsufficient ? 'bg-gradient-to-r from-amber-50/90 via-red-50/70 to-slate-50 border-red-200/80' : 'bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-slate-50 border-blue-200/80' }} rounded-2xl border-2 shadow-xs flex flex-wrap items-center justify-between gap-4">
                     <div class="flex items-center gap-4">
                         <div class="w-12 h-12 rounded-2xl {{ $isInsufficient ? 'bg-amber-600' : 'bg-brand' }} text-white flex items-center justify-center text-2xl shadow-sm shrink-0">
-                            {{ $isInsufficient ? '⚠️' : '🏆' }}
+                            @if($isInsufficient)
+                                <x-icon name="alert-triangle" class="size-5" />
+                            @else
+                                <x-icon name="trophy" class="size-5" />
+                            @endif
                         </div>
                         <div>
                             <span class="text-[11px] font-extrabold uppercase tracking-wider {{ $isInsufficient ? 'text-amber-900' : 'text-blue-900' }} block">
@@ -112,11 +116,11 @@
                     <div>
                         @if($isInsufficient)
                             <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                                ⚠️ Nota Menor a la Mínima ({{ $minPassing }} pts)
+                                <x-icon name="alert-triangle" class="size-4 align-middle" /> Nota Menor a la Mínima ({{ $minPassing }} pts)
                             </span>
                         @elseif($minPassing !== null)
                             <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                ✓ Evaluación Oficial Aprobada
+                                <x-icon name="check" class="size-4 align-middle" /> Evaluación Oficial Aprobada
                             </span>
                         @endif
                     </div>
@@ -135,7 +139,7 @@
                     <div>
                         <span class="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">Modalidad de Certificación</span>
                         <p class="text-base font-bold text-brand flex items-center gap-1.5">
-                            <span>{{ $certificate->certificateType->icon ?? '📜' }}</span>
+                            <x-icon name="scroll-text" class="size-4" />
                             <span>{{ $certificate->certificateType->name }}</span>
                         </p>
                     </div>
@@ -147,7 +151,7 @@
                     <p class="text-xs text-slate-500 mt-1">
                         {{ $certificate->activity->formatted_date_range }}
                         @if($certificate->activity->academic_hours > 0)
-                            • {{ $certificate->activity->academic_hours }} horas académicas curriculares
+                            - {{ $certificate->activity->academic_hours }} horas académicas curriculares
                         @endif
                     </p>
                 </div>
@@ -165,7 +169,7 @@
                         <div class="p-4 ft-panel bg-emerald-50/70 rounded-2xl border border-emerald-200">
                             <span class="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">Vigencia Institucional</span>
                             <span class="text-sm font-black text-emerald-900 flex items-center gap-1 mt-0.5">
-                                <span>♾️ Permanente</span>
+                                <span><x-icon name="infinity" class="size-4 align-middle" /> Permanente</span>
                             </span>
                             <span class="text-[10px] text-emerald-700 block font-medium">No expira (Validez vitalicia)</span>
                         </div>
@@ -197,7 +201,7 @@
 
             @if(!empty($settings['portal_verify_footer_note']))
                 <div class="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/80 text-[11px] text-slate-600 flex items-center gap-2.5">
-                    <span class="text-base text-brand">🏛️</span>
+                    <span class="text-base text-brand"><x-icon name="landmark" class="size-4 align-middle" /></span>
                     <span>{{ $settings['portal_verify_footer_note'] }}</span>
                 </div>
             @endif
@@ -205,12 +209,12 @@
             <!-- Botones de Acción -->
             <div class="pt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100">
                 <a href="{{ route('verification.index') }}" class="text-xs font-bold text-brand-hover hover:underline flex items-center gap-1.5">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                    <x-icon name="arrow-left" class="w-4 h-4" />
                     <span>Consultar otro certificado</span>
                 </a>
 
                 <div class="text-[11px] text-slate-400 flex items-center gap-1.5">
-                    <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                    <x-icon name="check-circle-2" class="w-3.5 h-3.5 text-emerald-600" />
                     <span>Verificado con el servidor central de la Facultad de Tecnología el {{ now()->translatedFormat('d/m/Y H:i:s') }}</span>
                 </div>
             </div>

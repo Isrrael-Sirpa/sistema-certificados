@@ -107,16 +107,16 @@ class FormExperienceTest extends TestCase
 
     public function test_administrator_can_search_organizers_and_change_unit_in_both_forms(): void
     {
-        $department = OrganizationalUnit::create(['name' => 'Cómputo y Sistemas', 'code' => 'computo_sistemas', 'type' => 'departamento']);
+        $department = OrganizationalUnit::create(['name' => 'Departamento de Computación', 'code' => 'computo_sistemas', 'type' => 'departamento']);
         $inactive = OrganizationalUnit::create(['name' => 'Unidad de archivo', 'code' => 'ARCHIVO', 'type' => 'administrativo', 'is_active' => false]);
         $this->actingAs($this->makeUser(Role::ADMIN));
 
         $page = $this->get(route('activities.create'))->assertOk()
             ->assertSee('data-organizer-picker', false)->assertSee('Carreras')->assertSee('Departamentos')
-            ->assertSee('Cómputo y Sistemas')->assertDontSee('[computo_sistemas]')->assertDontSee('Unidad de archivo');
+            ->assertSee('Departamento de Computación')->assertDontSee('[computo_sistemas]')->assertDontSee('Unidad de archivo');
         $state = $this->checkClientExpressions($page->getContent(), 'activities.create');
         $this->assertSame(['Química Industrial'], $state['organizerMatches']);
-        $this->assertSame(['Cómputo y Sistemas'], $state['organizerCodeMatches']);
+        $this->assertSame(['Departamento de Computación'], $state['organizerCodeMatches']);
 
         $this->post(route('activities.store'), [...$this->activityFormData(), 'organizational_unit_id' => $inactive->id])->assertSessionHasErrors('organizational_unit_id');
         $this->post(route('activities.store'), [...$this->activityFormData(), 'organizational_unit_id' => $department->id])->assertSessionHas('success');

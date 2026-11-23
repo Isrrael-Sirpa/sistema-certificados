@@ -57,7 +57,7 @@
                     Generar Reporte
                 </button>
                 <button type="button" onclick="window.print()" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs" title="Imprimir Reporte">
-                    🖨️
+                    <x-icon name="printer" class="size-4 align-middle" />
                 </button>
             </div>
 
@@ -109,7 +109,13 @@
                             <td class="px-5 py-2.5 text-slate-700 max-w-xs truncate">{{ $cert->activity->name }}</td>
                             <td class="px-5 py-2.5 text-slate-600">{{ $cert->certificateType->name }}</td>
                             <td class="px-5 py-2.5 text-slate-600">{{ $cert->issue_date->format('d/m/Y') }}</td>
-                            <td class="px-5 py-2.5 text-slate-600">{{ $cert->isPermanent() ? '♾️ Permanente' : ($cert->expiration_date?->format('d/m/Y') ?? '---') }}</td>
+                            <td class="px-5 py-2.5 text-slate-600">
+                                @if($cert->isPermanent())
+                                    <x-icon name="infinity" class="size-4 align-middle" /> Permanente
+                                @else
+                                    {{ $cert->expiration_date?->format('d/m/Y') ?? '---' }}
+                                @endif
+                            </td>
                             <td class="px-5 py-2.5">
                                 @if($cert->isRevoked())
                                     <span class="text-red-700 font-bold">REVOCADO</span>

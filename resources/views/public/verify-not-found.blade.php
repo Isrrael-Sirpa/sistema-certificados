@@ -4,7 +4,7 @@
 <div class="max-w-xl mx-auto">
     <div class="ft-panel bg-white rounded-3xl shadow-xl border border-slate-200/80 p-8 sm:p-10 text-center">
         <div class="w-16 h-16 bg-red-100 text-red-600 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4">
-            ❌
+            <x-icon name="x" class="size-4 align-middle" />
         </div>
         <h1 class="text-2xl font-bold text-slate-900 font-serif">Certificado No Encontrado</h1>
         <p class="text-sm text-slate-600 mt-2">

@@ -65,7 +65,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
     <header class="ft-studio-header">
         <div class="ft-studio-heading">
             <a href="{{ route('templates.index') }}" @click="confirmLeave($event)" class="ft-studio-icon-button" aria-label="Volver a Plantillas" title="Volver a Plantillas">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6"/></svg>
+                <x-icon name="arrow-left" />
             </a>
             <div class="min-w-0">
                 <p class="ft-studio-eyebrow">FT UMSA <span> / Estudio de certificados</span></p>
@@ -86,15 +86,11 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                 <span x-text="saveStatusText"></span>
             </span>
             <button type="button" @click="previewPdf()" :disabled="isGeneratingPdf || isRestoringDraft" class="ft-studio-button ft-studio-preview" title="Generar PDF con el diseño actual, incluidos los cambios sin guardar">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linejoin="round" d="M14 3H6v18h12V7l-4-4Z"/><path d="M14 3v5h4M9 13h6m-6 4h4"/></svg><span x-text="isGeneratingPdf ? 'Generando PDF…' : 'Ver PDF'"></span>
+                <x-icon name="file-text" /><span x-text="isGeneratingPdf ? 'Generando PDF…' : 'Ver PDF'"></span>
             </button>
             <div class="ft-studio-save-group" x-data="{ saveMenuOpen: false }" @click.outside="saveMenuOpen = false" @keydown.escape.stop="saveMenuOpen = false">
-                <button type="button" @click="saveTemplate(false)" :disabled="isSaving || isAutoSaving || isRestoringDraft || isConflict || !isDirty" class="ft-studio-save" title="Guardar cambios inmediatamente en la versión actual (Ctrl+S)">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>
-                    <span x-text="isSaving ? 'Guardando…' : 'Guardar cambios'"></span>
-                </button>
-                <button id="studio-version-trigger" type="button" @click="saveMenuOpen = !saveMenuOpen" :disabled="isSaving || isAutoSaving || isRestoringDraft || isConflict" :aria-expanded="saveMenuOpen" aria-label="Más opciones de guardado" class="ft-studio-save-more">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m7 10 5 5 5-5"/></svg>
+                <button id="studio-version-trigger" type="button" @click="saveMenuOpen = !saveMenuOpen" :disabled="isSaving || isAutoSaving || isRestoringDraft || isConflict" :aria-expanded="saveMenuOpen" aria-label="Opciones de versión" class="ft-studio-save-more">
+                    <span>Versión</span><x-icon name="chevron-down" />
                 </button>
                 <div x-cloak x-show="saveMenuOpen" class="ft-studio-save-menu">
                     <button type="button" @click="saveMenuOpen = false; openVersionDialog()">
@@ -109,20 +105,20 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
     <div class="ft-studio-toolbar" role="toolbar" aria-label="Herramientas del diseñador">
         <div class="ft-studio-tool-group">
             <button type="button" @click="toggleLeftPanel()" :aria-expanded="isDesktop ? leftPanelOpen : activePanel === 'tools'" aria-controls="studio-tools" class="ft-studio-button" :class="(isDesktop ? leftPanelOpen : activePanel === 'tools') && 'is-active'">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m-3-11h0m0 4h0"/></svg><span>Recursos</span>
+                <x-icon name="columns-2" /><span>Recursos</span>
             </button>
             <span class="ft-studio-divider"></span>
             <button type="button" @click="undo()" :disabled="!canUndo" class="ft-studio-icon-button" aria-label="Deshacer" title="Deshacer (Ctrl+Z)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg>
+                <x-icon name="corner-up-left" />
             </button>
             <button type="button" @click="redo()" :disabled="!canRedo" class="ft-studio-icon-button" aria-label="Rehacer" title="Rehacer (Ctrl+Mayús+Z)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6v2"/></svg>
+                <x-icon name="corner-up-right" />
             </button>
         </div>
         <div class="ft-studio-tool-group ft-studio-zoom">
-            <button type="button" @click="setZoom(zoom - 10)" :disabled="zoom <= 20" class="ft-studio-icon-button" aria-label="Alejar" title="Alejar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14"/></svg></button>
+            <button type="button" @click="setZoom(zoom - 10)" :disabled="zoom <= 20" class="ft-studio-icon-button" aria-label="Alejar" title="Alejar"><x-icon name="zoom-out" /></button>
             <button type="button" @click="setZoom(100)" class="ft-studio-zoom-label" title="Tamaño 100%" x-text="zoom + '%'"></button>
-            <button type="button" @click="setZoom(zoom + 10)" :disabled="zoom >= 200" class="ft-studio-icon-button" aria-label="Acercar" title="Acercar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M12 5v14"/></svg></button>
+            <button type="button" @click="setZoom(zoom + 10)" :disabled="zoom >= 200" class="ft-studio-icon-button" aria-label="Acercar" title="Acercar"><x-icon name="zoom-in" /></button>
             <button type="button" @click="fitCanvas()" class="ft-studio-button" :class="autoFit && 'is-active'" title="Encajar el certificado completo en el espacio disponible">Encajar</button>
             <span class="ft-studio-divider"></span>
             <button type="button" @click="showGrid = !showGrid" :aria-pressed="showGrid" :class="showGrid && 'is-active'" class="ft-studio-button" title="Mostrar guías de alineación">Guías</button>
@@ -131,13 +127,13 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
             <button type="button" @click="snapEnabled = !snapEnabled" :aria-pressed="snapEnabled" :class="snapEnabled && 'is-active'" class="ft-studio-button" title="Activar o desactivar ajuste magnético">Ajuste magnético</button>
             <button type="button" @click="autoAdaptLayout()" class="ft-studio-button ft-studio-auto-layout" title="Redistribuir los elementos desbloqueados; puedes deshacer este ajuste">Autoajustar</button>
             <button type="button" @click="toggleRightPanel()" :aria-expanded="isDesktop ? rightPanelOpen : activePanel === 'inspector'" aria-controls="studio-inspector" class="ft-studio-button" :class="(isDesktop ? rightPanelOpen : activePanel === 'inspector') && 'is-active'">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="white"/><circle cx="15" cy="17" r="2" fill="white"/></svg><span>Propiedades</span>
+                <x-icon name="sliders-horizontal" /><span>Propiedades</span>
             </button>
         </div>
     </div>
     <div x-cloak x-show="previewNotice" class="ft-studio-notice" role="status">
         <p x-text="previewNotice"></p>
-        <button type="button" @click="previewNotice = ''" aria-label="Cerrar aviso">✕</button>
+        <button type="button" @click="previewNotice = ''" aria-label="Cerrar aviso"><x-icon name="x" class="size-4 align-middle" /></button>
     </div>
     <!-- Hidden Form for submission -->
     <form id="studioForm" method="POST" action="{{ route('templates.designer.update', $template) }}" class="hidden">
@@ -161,7 +157,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
         <button x-cloak x-show="!isDesktop && activePanel !== 'canvas'" @click="activePanel = 'canvas'" type="button" class="ft-studio-panel-overlay" aria-label="Cerrar panel y volver al lienzo"></button>
         <aside id="studio-tools" aria-label="Recursos de diseño" class="ft-studio-panel ft-studio-tools"
                :class="{ 'is-open': leftPanelOpen, 'is-mobile-open': activePanel === 'tools' }">
-            <div class="ft-studio-panel-heading"><span>Recursos de diseño</span><button type="button" @click="toggleLeftPanel()" aria-label="Cerrar recursos">✕</button></div>
+            <div class="ft-studio-panel-heading"><span>Recursos de diseño</span><button type="button" @click="toggleLeftPanel()" aria-label="Cerrar recursos"><x-icon name="x" class="size-4 align-middle" /></button></div>
 
         <!-- Left Tabs Bar -->
             <div class="flex items-center border-b border-slate-200 bg-slate-50/80 p-1.5 gap-1">
@@ -190,38 +186,13 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                 <!-- -------------------------------------------------- -->
                 <!-- SUB-TAB 1: HERRAMIENTAS DE INSERCIÓN              -->
                 <!-- -------------------------------------------------- -->
-                <div x-show="leftTab === 'tools'" class="space-y-4">
-                    <section class="space-y-2" aria-label="Franjas y formas">
-                        <h3 class="text-[11px] font-bold text-brand">Franjas y formas</h3>
-                        <div class="grid grid-cols-2 gap-2">
-                            <button type="button" @click="addShape('top')" class="rounded-xl border border-slate-200 p-2 text-left text-[11px] font-semibold text-brand hover:bg-brand-soft">Franja superior</button>
-                            <button type="button" @click="addShape('bottom')" class="rounded-xl border border-slate-200 p-2 text-left text-[11px] font-semibold text-brand hover:bg-brand-soft">Franja inferior</button>
-                            <button type="button" @click="addShape('side')" class="rounded-xl border border-slate-200 p-2 text-left text-[11px] font-semibold text-brand hover:bg-brand-soft">Franja lateral</button>
-                            <button type="button" @click="addShape('rectangle')" class="rounded-xl border border-slate-200 p-2 text-left text-[11px] font-semibold text-brand hover:bg-brand-soft">Rectángulo</button>
-                            <button type="button" @click="addShape('ellipse')" class="rounded-xl border border-slate-200 p-2 text-left text-[11px] font-semibold text-brand hover:bg-brand-soft">Elipse</button>
-                            <button type="button" @click="addDecorativeLine()" class="rounded-xl border border-slate-200 p-2 text-left text-[11px] font-semibold text-brand hover:bg-brand-soft">Línea</button>
-                        </div>
-                    </section>
-
-                    <section class="rounded-xl border border-brand/15 bg-brand-soft p-3 space-y-2" aria-label="Bloques académicos">
-                        <h3 class="text-[11px] font-bold text-brand">Calificación y vigencia</h3>
-                        <p class="text-[10px] text-slate-600">Añade estos campos a cualquier plantilla. Los valores se completan al emitir.</p>
-                        <div class="grid grid-cols-2 gap-2">
-                            <button type="button" @click="addCertificateField('qualification')" class="rounded-lg border border-brand/15 bg-white p-2 text-left text-[11px] font-semibold text-brand"><span x-text="hasAcademicField('qualification') ? 'Editar calificación' : '+ Calificación'"></span></button>
-                            <button type="button" @click="addCertificateField('mention')" class="rounded-lg border border-brand/15 bg-white p-2 text-left text-[11px] font-semibold text-brand"><span x-text="hasAcademicField('mention') ? 'Editar mención' : '+ Mención'"></span></button>
-                            <button type="button" @click="addCertificateField('validity')" class="rounded-lg border border-brand/15 bg-white p-2 text-left text-[11px] font-semibold text-brand"><span x-text="hasAcademicField('validity') ? 'Editar vigencia' : '+ Vigencia'"></span></button>
-                            <button type="button" @click="addCertificateField('expiration')" class="rounded-lg border border-brand/15 bg-white p-2 text-left text-[11px] font-semibold text-brand"><span x-text="hasAcademicField('expiration') ? 'Editar vencimiento' : '+ Vencimiento'"></span></button>
-                            <button type="button" @click="addCertificateField('modality')" class="rounded-lg border border-brand/15 bg-white p-2 text-left text-[11px] font-semibold text-brand"><span x-text="hasAcademicField('modality') ? 'Editar modalidad' : '+ Modalidad'"></span></button>
-                            <button type="button" @click="addCertificateField('role')" class="rounded-lg border border-brand/15 bg-white p-2 text-left text-[11px] font-semibold text-brand"><span x-text="hasAcademicField('role') ? 'Editar rol' : '+ Rol'"></span></button>
-                        </div>
-                        <button type="button" @click="leftTab = 'data'" class="text-[10px] font-semibold text-brand underline underline-offset-2">Probar tipos, notas y vigencias →</button>
-                    </section>
-
-                    <!-- Text Blocks Category -->
-                    <div>
-                        <h3 class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                            <span>📝</span> Textos Dinámicos
-                        </h3>
+                <div x-show="leftTab === 'tools'" x-data="{ resourceSections: { texts: false, institutional: false, academic: false, shapes: false } }" class="space-y-2">
+                    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label="Textos Dinámicos">
+                        <button type="button" @click="resourceSections.texts = !resourceSections.texts" :aria-expanded="resourceSections.texts" aria-controls="studio-resource-texts" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left text-[11px] font-bold text-brand hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-brand">
+                            <span class="flex items-center gap-2"><x-icon name="file-pen-line" class="size-4" />Textos Dinámicos</span>
+                            <x-icon name="chevron-down" class="size-4 transition-transform" ::class="resourceSections.texts && 'rotate-180'" />
+                        </button>
+                        <div id="studio-resource-texts" x-show="resourceSections.texts" x-cloak class="border-t border-slate-100 p-2">
                         <div class="grid grid-cols-2 gap-2">
                             <button type="button" @click="addTextElement('text', 'UNIVERSIDAD MAYOR DE SAN ANDRÉS', 14, true)"
                                     class="p-2 border border-slate-200 hover:border-brand hover:bg-slate-50 rounded-xl text-left transition-all cursor-pointer group">
@@ -283,13 +254,15 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                 <p class="text-[9px] text-slate-400">La Paz, 20 de septiembre...</p>
                             </button>
                         </div>
-                    </div>
+                        </div>
+                    </section>
 
-                    <!-- Visual Elements Category -->
-                    <div>
-                        <h3 class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                            <span>🛡️</span> Elementos Institucionales
-                        </h3>
+<section class="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label="Elementos Institucionales">
+                        <button type="button" @click="resourceSections.institutional = !resourceSections.institutional" :aria-expanded="resourceSections.institutional" aria-controls="studio-resource-institutional" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left text-[11px] font-bold text-brand hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-brand">
+                            <span class="flex items-center gap-2"><x-icon name="shield-check" class="size-4" />Elementos Institucionales</span>
+                            <x-icon name="chevron-down" class="size-4 transition-transform" ::class="resourceSections.institutional && 'rotate-180'" />
+                        </button>
+                        <div id="studio-resource-institutional" x-show="resourceSections.institutional" x-cloak class="border-t border-slate-100 p-2">
                         <div class="grid grid-cols-2 gap-2">
                             <button type="button" @click="addQrElement()"
                                     class="p-2 border border-slate-200 hover:border-brand hover:bg-slate-50 rounded-xl text-left transition-all cursor-pointer group">
@@ -315,10 +288,60 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                 <p class="text-[9px] text-slate-500">De la biblioteca</p>
                             </button>
                         </div>
-                    </div>
+                        </div>
+                    </section>
+
+<section class="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label="Calificación y vigencia">
+                        <button type="button" @click="resourceSections.academic = !resourceSections.academic" :aria-expanded="resourceSections.academic" aria-controls="studio-resource-academic" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left text-[11px] font-bold text-brand hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-brand">
+                            <span>Calificación y vigencia</span>
+                            <x-icon name="chevron-down" class="size-4 transition-transform" ::class="resourceSections.academic && 'rotate-180'" />
+                        </button>
+                        <div id="studio-resource-academic" x-show="resourceSections.academic" x-cloak class="space-y-2 border-t border-slate-100 p-2">
+                        <p class="text-[10px] text-slate-600">Añade estos campos a cualquier plantilla. Los valores se completan al emitir.</p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" @click="addCertificateField('qualification')" class="rounded-lg border border-brand/15 bg-white p-2 text-left text-[11px] font-semibold text-brand"><span x-text="hasAcademicField('qualification') ? 'Editar calificación' : '+ Calificación'"></span></button>
+                            <button type="button" @click="addCertificateField('mention')" class="rounded-lg border border-brand/15 bg-white p-2 text-left text-[11px] font-semibold text-brand"><span x-text="hasAcademicField('mention') ? 'Editar mención' : '+ Mención'"></span></button>
+                            <button type="button" @click="addCertificateField('validity')" class="rounded-lg border border-brand/15 bg-white p-2 text-left text-[11px] font-semibold text-brand"><span x-text="hasAcademicField('validity') ? 'Editar vigencia' : '+ Vigencia'"></span></button>
+                            <button type="button" @click="addCertificateField('expiration')" class="rounded-lg border border-brand/15 bg-white p-2 text-left text-[11px] font-semibold text-brand"><span x-text="hasAcademicField('expiration') ? 'Editar vencimiento' : '+ Vencimiento'"></span></button>
+                            <button type="button" @click="addCertificateField('modality')" class="rounded-lg border border-brand/15 bg-white p-2 text-left text-[11px] font-semibold text-brand"><span x-text="hasAcademicField('modality') ? 'Editar modalidad' : '+ Modalidad'"></span></button>
+                            <button type="button" @click="addCertificateField('role')" class="rounded-lg border border-brand/15 bg-white p-2 text-left text-[11px] font-semibold text-brand"><span x-text="hasAcademicField('role') ? 'Editar rol' : '+ Rol'"></span></button>
+                        </div>
+                        <button type="button" @click="leftTab = 'data'" class="text-[10px] font-semibold text-brand underline underline-offset-2">Probar tipos, notas y vigencias →</button>
+                        </div>
+                    </section>
+
+<section class="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label="Franjas y formas">
+                        <button type="button" @click="resourceSections.shapes = !resourceSections.shapes" :aria-expanded="resourceSections.shapes" aria-controls="studio-resource-shapes" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left text-[11px] font-bold text-brand hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-brand">
+                            <span>Franjas y formas</span><x-icon name="chevron-down" class="size-4 transition-transform" ::class="resourceSections.shapes && 'rotate-180'" />
+                        </button>
+                        <div id="studio-resource-shapes" x-show="resourceSections.shapes" x-cloak class="border-t border-slate-100 p-2">
+                        <div class="grid grid-cols-3 gap-2">
+                            <template x-for="preset in shapePresets" :key="preset.id">
+                                <button type="button" @click="addShape(preset.id)" :aria-label="preset.label" :title="preset.label" class="group flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white p-2 text-[9px] font-semibold text-brand hover:border-brand hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+                                    <svg viewBox="0 0 100 100" class="h-10 w-12" aria-hidden="true" focusable="false">
+                                        <rect x-show="preset.id === 'top'" x="5" y="10" width="90" height="20" rx="2" fill="#bfdbfe" stroke="#1e3a8a" stroke-width="3" />
+                                        <rect x-show="preset.id === 'bottom'" x="5" y="70" width="90" height="20" rx="2" fill="#bfdbfe" stroke="#1e3a8a" stroke-width="3" />
+                                        <rect x-show="preset.id === 'side'" x="10" y="5" width="20" height="90" rx="2" fill="#bfdbfe" stroke="#1e3a8a" stroke-width="3" />
+                                        <rect x-show="preset.id === 'right_band'" x="70" y="5" width="20" height="90" rx="2" fill="#bfdbfe" stroke="#1e3a8a" stroke-width="3" />
+                                        <rect x-show="preset.id === 'rectangle'" x="8" y="22" width="84" height="56" fill="#dbeafe" stroke="#1e3a8a" stroke-width="3" />
+                                        <rect x-show="preset.id === 'rounded_rectangle'" x="8" y="22" width="84" height="56" rx="14" fill="#dbeafe" stroke="#1e3a8a" stroke-width="3" />
+                                        <rect x-show="preset.id === 'square'" x="20" y="20" width="60" height="60" fill="#dbeafe" stroke="#1e3a8a" stroke-width="3" />
+                                        <ellipse x-show="preset.id === 'ellipse'" cx="50" cy="50" rx="44" ry="25" fill="#dbeafe" stroke="#1e3a8a" stroke-width="3" />
+                                        <circle x-show="preset.id === 'circle'" cx="50" cy="50" r="31" fill="#dbeafe" stroke="#1e3a8a" stroke-width="3" />
+                                        <polygon x-show="shapeGeometry(preset.shape).type === 'polygon'" :points="shapeGeometry(preset.shape).points" fill="#bfdbfe" stroke="#1e3a8a" stroke-width="3" stroke-linejoin="round" />
+                                        <line x-show="shapeGeometry(preset.shape).type === 'line' && preset.id !== 'decorative_line'" :x1="shapeGeometry(preset.shape).x1" :y1="shapeGeometry(preset.shape).y1" :x2="shapeGeometry(preset.shape).x2" :y2="shapeGeometry(preset.shape).y2" stroke="#1e3a8a" stroke-width="5" :stroke-dasharray="preset.id === 'line_dashed' ? '10 7' : null" stroke-linecap="round" />
+                                        <g x-show="preset.id === 'decorative_line'" fill="none" stroke="#1e3a8a" stroke-width="4" stroke-linecap="round"><path d="M8 50h84" /><circle cx="14" cy="50" r="5" fill="#bfdbfe" /><circle cx="86" cy="50" r="5" fill="#bfdbfe" /></g>
+                                    </svg>
+                                    <span x-text="preset.label"></span>
+                                </button>
+                            </template>
+                        </div>
+                        </div>
+                    </section>
 
                     <!-- Quick Sample Toggle -->
                     <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                        <h3 class="text-[11px] font-bold text-brand">Configurar muestra</h3>
                         <p class="text-[10px] text-slate-500">Los datos del participante y las políticas de cada tipo se prueban desde la pestaña Datos.</p>
                         <button type="button" @click="leftTab = 'data'" class="text-xs font-semibold text-brand">Configurar muestra →</button>
                     </div>
@@ -362,7 +385,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                     <!-- Direct Upload Link -->
                     <a href="{{ route('assets.index') }}" target="_blank"
                        class="w-full py-2 px-3 border border-dashed border-slate-300 hover:border-brand text-slate-600 hover:text-brand rounded-xl text-center flex items-center justify-center gap-1.5 transition-all block">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        <x-icon name="plus" class="w-4 h-4" />
                         <span>Administrar recursos (imágenes y documentos)</span>
                     </a>
 
@@ -408,7 +431,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                  >
 
                                 <button type="button" @click="selectElement(el.id)" class="flex flex-1 min-w-0 items-center gap-2 overflow-hidden text-left" :aria-label="'Seleccionar ' + (el.name || el.type)" :aria-pressed="selectedId === el.id">
-                                    <span class="text-xs" x-text="getElementIcon(el.type)"></span>
+                                    <span x-html="lucideIconSvg(getElementIcon(el.type), 'size-4 text-slate-500')"></span>
                                     <span class="font-medium text-[11px] text-slate-700 truncate" x-text="el.name || el.type"></span>
                                 </button>
 
@@ -417,14 +440,14 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                     <button type="button" @click.stop="toggleVisibility(el.id)" :aria-label="(el.is_visible !== false ? 'Ocultar ' : 'Mostrar ') + (el.name || el.type)"
                                             class="p-1 text-slate-400 hover:text-slate-700 rounded transition-colors"
                                             :title="el.is_visible !== false ? 'Ocultar elemento' : 'Mostrar elemento'">
-                                        <span x-text="el.is_visible !== false ? '👁️' : '🕶️'"></span>
+                                        <span x-html="lucideIconSvg(el.is_visible !== false ? 'eye' : 'eye-off', 'size-4')"></span>
                                     </button>
 
                                     <!-- Lock Toggle -->
                                     <button type="button" @click.stop="toggleLock(el.id)" :aria-label="(el.is_locked ? 'Desbloquear ' : 'Bloquear ') + (el.name || el.type)"
                                             class="p-1 text-slate-400 hover:text-slate-700 rounded transition-colors"
                                             :title="el.is_locked ? 'Desbloquear elemento' : 'Bloquear elemento'">
-                                        <span x-text="el.is_locked ? '🔒' : '🔓'"></span>
+                                        <span x-html="lucideIconSvg(el.is_locked ? 'lock-keyhole' : 'unlock-keyhole', 'size-4')"></span>
                                     </button>
 
                                     <!-- Delete (if not mandatory) -->
@@ -432,7 +455,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                             :disabled="el.is_mandatory"
                                             class="p-1 text-slate-400 hover:text-rose-600 disabled:opacity-20 rounded transition-colors"
                                             title="Eliminar elemento">
-                                        🗑️
+                                        <x-icon name="trash-2" class="size-4 align-middle" />
                                     </button>
                                 </div>
                             </div>
@@ -536,7 +559,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                 <div>
                                     <!-- Floating Element Badge -->
                                     <div class="absolute -top-6 left-0 px-2 py-0.5 bg-brand text-white text-[9px] font-bold rounded shadow pointer-events-none whitespace-nowrap z-50 flex items-center gap-1 border border-blue-400">
-                                        <span x-text="getElementIcon(el.type)"></span>
+                                        <span x-html="lucideIconSvg(getElementIcon(el.type), 'size-3')"></span>
                                         <span x-text="el.name || el.type"></span>
                                     </div>
                                     <!-- Resize Handle (SE Corner) -->
@@ -591,7 +614,15 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
 
                             <!-- 3. QR CODE ELEMENT -->
                             <template x-if="isShapeType(el.type)">
-                                <div class="w-full h-full pointer-events-none" :style="{ background: el.styles?.fill || schema.primary_color || '#110b51', border: (el.styles?.border_width || 0) + 'px ' + (['solid', 'dashed', 'dotted', 'double', 'none'].includes(el.styles?.border_style) ? el.styles.border_style : 'solid') + ' ' + (el.styles?.border_color || schema.secondary_color || '#efb43c'), borderRadius: el.shape === 'ellipse' ? '50%' : (el.styles?.border_radius || 0) + 'px' }"></div>
+                                <div class="h-full w-full pointer-events-none">
+                                    <template x-if="['rect', 'ellipse'].includes(shapeGeometry(el.shape).type)">
+                                        <div class="h-full w-full" :style="{ background: el.styles?.fill || schema.primary_color || '#110b51', border: (el.styles?.border_width || 0) + 'px ' + (['solid', 'dashed', 'dotted', 'double', 'none'].includes(el.styles?.border_style) ? el.styles.border_style : 'solid') + ' ' + (el.styles?.border_color || schema.secondary_color || '#efb43c'), borderRadius: ['ellipse', 'circle'].includes(el.shape) ? '50%' : (el.styles?.border_radius || 0) + 'px' }"></div>
+                                    </template>
+                                    <svg x-show="['polygon', 'line'].includes(shapeGeometry(el.shape).type)" class="h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                                        <g x-show="shapeGeometry(el.shape).type === 'polygon'"><polygon :points="shapeGeometry(el.shape).points" :fill="el.styles?.fill || schema.primary_color || '#110b51'" :stroke="el.styles?.border_style === 'none' ? 'none' : (el.styles?.border_color || schema.secondary_color || '#efb43c')" :stroke-width="el.styles?.border_width || 0" :stroke-dasharray="shapeStrokeDash(el)" stroke-linejoin="round" /><polygon x-show="el.styles?.border_style === 'double'" :points="shapeGeometry(el.shape).points" transform="translate(5 5) scale(.9)" fill="none" :stroke="el.styles?.border_color || schema.secondary_color || '#efb43c'" :stroke-width="Math.max(.5, Number(el.styles?.border_width || 0) * .45)" stroke-linejoin="round" /></g>
+                                        <line x-show="shapeGeometry(el.shape).type === 'line'" :x1="shapeGeometry(el.shape).x1" :y1="shapeGeometry(el.shape).y1" :x2="shapeGeometry(el.shape).x2" :y2="shapeGeometry(el.shape).y2" fill="none" :stroke="el.styles?.border_color || el.styles?.fill || schema.secondary_color || '#efb43c'" :stroke-width="el.styles?.border_width || 2" :stroke-dasharray="shapeStrokeDash(el)" stroke-linecap="round" />
+                                    </svg>
+                                </div>
                             </template>
                             <template x-if="isQrType(el.type)">
                                 <div class="w-full h-full overflow-hidden text-center pointer-events-none">
@@ -662,7 +693,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                     </h2>
                     <p class="text-[10px] text-slate-400 mt-0.5" x-text="selectedElement ? (selectedElement.name || selectedElement.type) : 'Formato, tipografía y colores'"></p>
                 </div>
-                <button type="button" @click="toggleRightPanel()" class="ft-studio-icon-button" aria-label="Cerrar propiedades">✕</button>
+                <button type="button" @click="toggleRightPanel()" class="ft-studio-icon-button" aria-label="Cerrar propiedades"><x-icon name="x" class="size-4 align-middle" /></button>
             </div>
 
             <!-- Inspector Scrollable Body -->
@@ -704,12 +735,12 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                         </template>
                         <template x-if="isShapeType(selectedElement.type)">
                             <section class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-3" aria-label="Estilo de la forma">
-                                <h3 class="text-[11px] font-bold text-brand">Franja o forma</h3>
-                                <div class="flex items-center justify-between gap-3"><label for="shape-fill">Color de relleno</label><input id="shape-fill" type="color" x-model="selectedElement.styles.fill" @input="markDirty()" class="h-8 w-10 rounded border border-slate-300"></div>
-                                <div class="flex items-center justify-between gap-3"><label for="shape-border-color">Color del borde</label><input id="shape-border-color" type="color" x-model="selectedElement.styles.border_color" @input="markDirty()" class="h-8 w-10 rounded border border-slate-300"></div>
+                                <h3 class="text-[11px] font-bold text-brand">Forma</h3>
+                                <div x-show="shapeGeometry(selectedElement.shape).type !== 'line'" class="flex items-center justify-between gap-3"><label for="shape-fill">Color de relleno</label><input id="shape-fill" type="color" x-model="selectedElement.styles.fill" @input="markDirty()" class="h-8 w-10 rounded border border-slate-300"></div>
+                                <div class="flex items-center justify-between gap-3"><label for="shape-border-color">Color del borde o línea</label><input id="shape-border-color" type="color" x-model="selectedElement.styles.border_color" @input="markDirty()" class="h-8 w-10 rounded border border-slate-300"></div>
                                 <div><label for="shape-border-width" class="block mb-1">Grosor del borde</label><input id="shape-border-width" type="number" min="0" max="12" step="0.5" x-model.number="selectedElement.styles.border_width" @input="markDirty()" class="w-full rounded-lg border border-slate-300 px-2 py-1.5"></div>
                                 <div><label for="shape-border-style" class="block mb-1">Estilo del borde</label><select id="shape-border-style" :value="selectedElement.styles.border_style || 'solid'" @change="selectedElement.styles.border_style = $event.target.value; markDirty()" class="w-full rounded-lg border border-slate-300 px-2 py-1.5"><option value="solid">Sólido</option><option value="dashed">Discontinuo</option><option value="dotted">Punteado</option><option value="double">Doble</option><option value="none">Sin borde</option></select></div>
-                                <div x-show="selectedElement.shape !== 'ellipse'"><label for="shape-radius" class="block mb-1">Redondeado de esquinas</label><input id="shape-radius" type="number" min="0" max="200" x-model.number="selectedElement.styles.border_radius" @input="markDirty()" class="w-full rounded-lg border border-slate-300 px-2 py-1.5"></div>
+                                <div x-show="['rectangle', 'rounded_rectangle', 'square'].includes(selectedElement.shape)"><label for="shape-radius" class="block mb-1">Redondeado de esquinas</label><input id="shape-radius" type="number" min="0" max="200" x-model.number="selectedElement.styles.border_radius" @input="markDirty()" class="w-full rounded-lg border border-slate-300 px-2 py-1.5"></div>
                                 <p class="text-[10px] text-slate-500">Ajusta posición, tamaño y opacidad abajo. Usa Fondo o Frente para cambiar su orden.</p>
                             </section>
                         </template>
@@ -727,17 +758,17 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                             <button type="button" @click="duplicateElement(selectedElement.id)"
                                     class="p-1.5 rounded-lg text-slate-700 hover:text-brand hover:bg-white transition-all text-center cursor-pointer"
                                     title="Duplicar este elemento">
-                                📋 Clonar
+                                <x-icon name="clipboard-list" class="size-4 align-middle" /> Clonar
                             </button>
                             <button type="button" @click="bringToFront(selectedElement.id)"
                                     class="p-1.5 rounded-lg text-slate-700 hover:text-brand hover:bg-white transition-all text-center cursor-pointer"
                                     title="Traer al frente (capa superior)">
-                                ⬆ Frente
+                                <x-icon name="arrow-up" class="size-4 align-middle" /> Frente
                             </button>
                             <button type="button" @click="sendToBack(selectedElement.id)"
                                     class="p-1.5 rounded-lg text-slate-700 hover:text-brand hover:bg-white transition-all text-center cursor-pointer"
                                     title="Enviar al fondo (detrás de otros)">
-                                ⬇ Fondo
+                                <x-icon name="arrow-down" class="size-4 align-middle" /> Fondo
                             </button>
                         </div>
 
@@ -912,10 +943,10 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                     <div>
                                         <label class="block text-[10px] text-slate-500 mb-0.5">Alineación</label>
                                         <div class="grid grid-cols-4 gap-0.5 p-0.5 bg-slate-100 rounded-lg border border-slate-200 h-7 items-center">
-                                            <button type="button" @click="setTextAlign('left')" :class="(selectedElement.styles?.text_align || selectedElement.text_align) === 'left' ? 'bg-white shadow-xs text-brand font-bold' : 'text-slate-500 hover:text-slate-800'" class="py-0.5 text-xs rounded text-center cursor-pointer" title="Izquierda">⫷</button>
+                                            <button type="button" @click="setTextAlign('left')" :class="(selectedElement.styles?.text_align || selectedElement.text_align) === 'left' ? 'bg-white shadow-xs text-brand font-bold' : 'text-slate-500 hover:text-slate-800'" class="py-0.5 text-xs rounded text-center cursor-pointer" title="Izquierda"><x-icon name="align-left" class="size-4 align-middle" /></button>
                                             <button type="button" @click="setTextAlign('center')" :class="(selectedElement.styles?.text_align || selectedElement.text_align || 'center') === 'center' ? 'bg-white shadow-xs text-brand font-bold' : 'text-slate-500 hover:text-slate-800'" class="py-0.5 text-xs rounded text-center cursor-pointer" title="Centro">≡</button>
-                                            <button type="button" @click="setTextAlign('right')" :class="(selectedElement.styles?.text_align || selectedElement.text_align) === 'right' ? 'bg-white shadow-xs text-brand font-bold' : 'text-slate-500 hover:text-slate-800'" class="py-0.5 text-xs rounded text-center cursor-pointer" title="Derecha">⫸</button>
-                                            <button type="button" @click="setTextAlign('justify')" :class="(selectedElement.styles?.text_align || selectedElement.text_align) === 'justify' ? 'bg-white shadow-xs text-brand font-bold' : 'text-slate-500 hover:text-slate-800'" class="py-0.5 text-xs rounded text-center cursor-pointer" title="Justificado">☵</button>
+                                            <button type="button" @click="setTextAlign('right')" :class="(selectedElement.styles?.text_align || selectedElement.text_align) === 'right' ? 'bg-white shadow-xs text-brand font-bold' : 'text-slate-500 hover:text-slate-800'" class="py-0.5 text-xs rounded text-center cursor-pointer" title="Derecha"><x-icon name="align-right" class="size-4 align-middle" /></button>
+                                            <button type="button" @click="setTextAlign('justify')" :class="(selectedElement.styles?.text_align || selectedElement.text_align) === 'justify' ? 'bg-white shadow-xs text-brand font-bold' : 'text-slate-500 hover:text-slate-800'" class="py-0.5 text-xs rounded text-center cursor-pointer" title="Justificado"><x-icon name="align-center" class="size-4 align-middle" /></button>
                                         </div>
                                     </div>
                                 </div>
@@ -997,7 +1028,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                             <button type="button" @click="deleteElement(selectedElement.id)"
                                     :disabled="selectedElement.is_mandatory"
                                     class="w-full py-2 px-3 border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 font-bold rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5">
-                                <span>🗑️ Eliminar Elemento</span>
+                                <x-icon name="trash-2" class="size-4" /> Eliminar Elemento
                             </button>
                         </div>
 
@@ -1142,7 +1173,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
         <section class="ft-studio-pdf-modal" role="dialog" aria-modal="true" aria-labelledby="studio-pdf-title">
             <header class="ft-studio-pdf-header">
                 <div><h2 id="studio-pdf-title" class="text-sm font-bold text-brand">Vista previa PDF</h2><p class="text-[10px] text-slate-500" x-text="isDirty ? 'Incluye cambios aún no guardados' : 'Diseño guardado'"></p></div>
-                <button type="button" @click="closePdfPreview()" class="ft-studio-icon-button" aria-label="Cerrar vista previa PDF">✕</button>
+                <button type="button" @click="closePdfPreview()" class="ft-studio-icon-button" aria-label="Cerrar vista previa PDF"><x-icon name="x" class="size-4 align-middle" /></button>
             </header>
             <p class="ft-studio-pdf-metrics" aria-live="polite" x-show="pdfPreviewMetricsText" x-text="pdfPreviewMetricsText"></p>
             <div class="ft-studio-pdf-frame-wrap">
@@ -1154,11 +1185,11 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
     </div>
     <div x-cloak x-show="showVersionDialog" class="ft-studio-modal-backdrop" @click.self="closeVersionDialog()" @keydown.escape.stop="closeVersionDialog()">
         <section x-ref="versionDialog" role="dialog" aria-modal="true" aria-labelledby="studio-version-title" tabindex="-1" class="ft-studio-modal" @keydown.tab="trapVersionFocus($event)">
-            <div class="flex justify-between items-start gap-4"><div><p class="ft-eyebrow">Historial de diseño</p><h2 id="studio-version-title" class="text-xl text-brand font-bold mt-2">Crear versión {{ $template->current_version + 1 }}.0</h2></div><button type="button" @click="closeVersionDialog()" class="ft-studio-icon-button" aria-label="Cerrar ventana">✕</button></div>
-            <p class="text-sm text-slate-600 mt-4 leading-relaxed">Se guardará este diseño como una nueva revisión y la versión {{ $template->current_version }}.0 quedará en el historial. Para los ajustes habituales, utiliza <strong>Guardar cambios</strong>.</p>
+            <div class="flex justify-between items-start gap-4"><div><p class="ft-eyebrow">Historial de diseño</p><h2 id="studio-version-title" class="text-xl text-brand font-bold mt-2">Crear versión {{ $template->current_version + 1 }}.0</h2></div><button type="button" @click="closeVersionDialog()" class="ft-studio-icon-button" aria-label="Cerrar ventana"><x-icon name="x" class="size-4 align-middle" /></button></div>
+            <p class="text-sm text-slate-600 mt-4 leading-relaxed">Se guardará este diseño como una nueva revisión y la versión {{ $template->current_version }}.0 quedará en el historial. Los cambios habituales se guardan automáticamente.</p>
             <label for="studio-version-summary" class="block text-sm font-semibold text-brand mt-5 mb-2">¿Qué cambió? <span class="font-normal text-slate-500">(opcional)</span></label>
             <textarea id="studio-version-summary" x-ref="versionSummary" x-model="versionChangeSummary" maxlength="255" rows="3" class="w-full rounded-xl border border-slate-300 p-3 text-sm" placeholder="Ej.: Nueva distribución de firmas y encabezado."></textarea>
-            <div class="flex justify-end gap-3 mt-6"><button type="button" @click="closeVersionDialog()" class="ft-studio-button">Cancelar</button><button type="button" @click="saveTemplate(true)" :disabled="isSaving" class="ft-studio-save rounded-xl"><span x-text="isSaving ? 'Guardando…' : 'Crear nueva versión'"></span></button></div>
+            <div class="flex justify-end gap-3 mt-6"><button type="button" @click="closeVersionDialog()" class="ft-studio-button">Cancelar</button><button type="button" @click="createNewVersion()" :disabled="isSaving || isAutoSaving || isRestoringDraft || isConflict" class="ft-studio-save rounded-xl"><span x-text="isSaving ? 'Guardando…' : 'Crear nueva versión'"></span></button></div>
         </section>
     </div>
 </div>

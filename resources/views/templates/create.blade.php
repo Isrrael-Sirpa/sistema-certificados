@@ -59,9 +59,9 @@
                 <section class="ft-form-section">
                     <div class="ft-section-heading"><span class="ft-section-number">02</span><div><h3>Elige cómo comenzar</h3><p>Después podrás personalizar cada elemento en el diseñador.</p></div></div>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        @foreach(['predefined' => ['▧', 'Diseño institucional', 'Composición lista para personalizar'], 'blank' => ['＋', 'Lienzo en blanco', 'Crea tu propia composición'], 'duplicate' => ['⧉', 'Duplicar plantilla', 'Reutiliza un diseño disponible']] as $mode => $choice)
+                        @foreach(['predefined' => ['layout-dashboard', 'Diseño institucional', 'Composición lista para personalizar'], 'blank' => ['plus', 'Lienzo en blanco', 'Crea tu propia composición'], 'duplicate' => ['copy', 'Duplicar plantilla', 'Reutiliza un diseño disponible']] as $mode => $choice)
                             <button type="button" @click="creationMode = '{{ $mode }}'; if (creationMode === 'predefined') { selectedOrientation = bases[selectedBase]?.orientation || 'landscape'; selectedPaperFormat = 'letter'; }" :aria-pressed="creationMode === '{{ $mode }}'" class="ft-template-choice text-left" :class="creationMode === '{{ $mode }}' ? 'is-selected' : ''">
-                                <span class="ft-section-number mb-3" aria-hidden="true">{{ $choice[0] }}</span><strong class="block text-sm text-brand">{{ $choice[1] }}</strong><span class="block ft-field-help">{{ $choice[2] }}</span>
+                                <span class="ft-section-number mb-3" aria-hidden="true"><x-icon name="{{ $choice[0] }}" class="size-5" /></span><strong class="block text-sm text-brand">{{ $choice[1] }}</strong><span class="block ft-field-help">{{ $choice[2] }}</span>
                             </button>
                         @endforeach
                     </div>

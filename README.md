@@ -6,7 +6,7 @@ Sistema de actividades académicas, nóminas, plantillas, emisión y verificaci�
 
 Esta instalación parte de una **base de datos nueva y vacía**. Ejecuta los comandos desde la carpeta raíz del proyecto, donde está el archivo `artisan`.
 
-Solicita a Cómputo la IP o el dominio de acceso, una base MySQL y sus credenciales, y la configuración del servicio web. El servidor necesita PHP 8.3 o superior con las extensiones requeridas por Composer, además de `pdo_mysql`, `gd` y `zip`, Composer 2 y MySQL 8. Para compilar el frontend se requiere Node.js 22.12 o superior y npm.
+Solicita al Departamento de Computación la IP o el dominio de acceso, una base MySQL y sus credenciales, y la configuración del servicio web. El servidor necesita PHP 8.3 o superior con las extensiones requeridas por Composer, además de `pdo_mysql`, `gd` y `zip`, Composer 2 y MySQL 8. Para compilar el frontend se requiere Node.js 22.12 o superior y npm.
 
 ### 1. Subir el proyecto al espacio asignado
 
@@ -25,7 +25,7 @@ Crea una base MySQL vacía desde el panel o administrador de bases de datos del 
 CREATE DATABASE sistema_certificados CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-Copia `.env.example` a `.env` y edítalo con los datos entregados por Cómputo. En Linux usa `cp .env.example .env`. En PowerShell usa `Copy-Item .env.example .env`.
+Copia `.env.example` a `.env` y edítalo con los datos entregados por el Departamento de Computación. En Linux usa `cp .env.example .env`. En PowerShell usa `Copy-Item .env.example .env`.
 
 ```dotenv
 APP_ENV=production
@@ -66,17 +66,17 @@ php artisan migrate:status --no-interaction
 
 Las migraciones crean las tablas y sus relaciones. El último comando debe mostrar todas las migraciones como ejecutadas.
 
-Con `APP_ENV=production`, la carga inicial incorpora las **nueve carreras, Cómputo y Sistemas, Decanato, Vicedecanato, roles, plantillas y configuración institucional**. La base comienza con **cero usuarios, beneficiarios y actividades**.
+Con `APP_ENV=production`, la carga inicial incorpora las **nueve carreras, el Departamento de Computación, Decanato, Vicedecanato, roles, plantillas y configuración institucional**. La base comienza con **cero usuarios, beneficiarios y actividades**.
 
 ### 5. Crear el primer superadministrador
 
-Ejecuta este comando en una terminal interactiva, usando el correo real de la persona responsable de Cómputo.
+Ejecuta este comando en una terminal interactiva, usando el correo real de la persona responsable del Departamento de Computación.
 
 ```bash
 php artisan certificates:create-admin administrador@tu-institucion.bo
 ```
 
-El comando solicita el nombre y una contraseña oculta. Después, Cómputo ingresa al sistema y crea las cuentas de jefatura y secretaría, vinculándolas con su carrera o departamento.
+El comando solicita el nombre y una contraseña oculta. Después, el personal del Departamento de Computación ingresa al sistema y crea las cuentas de jefatura y secretaría, vinculándolas con su carrera o departamento.
 
 ### 6. Preparar el frontend
 
@@ -97,7 +97,7 @@ Entrega al administrador del servidor estos datos para configurar el sitio.
 - El proceso web necesita permisos de escritura en `storage/` y `bootstrap/cache/`.
 - El sitio debe tener HTTPS para su uso con datos reales.
 
-Una vez configurado el sitio, ejecuta lo siguiente y pide a Cómputo activar o recargar el servicio web.
+Una vez configurado el sitio, ejecuta lo siguiente y pide al Departamento de Computación activar o recargar el servicio web.
 
 ```bash
 php artisan optimize --no-interaction

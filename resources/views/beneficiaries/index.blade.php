@@ -1,39 +1,56 @@
 @extends('layouts.app')
 
 @section('page-title', 'Padrón de Beneficiarios')
-@section('page-subtitle', 'Registro y consulta de participantes, estudiantes, docentes y expositores')
 
 @section('content')
 <div class="space-y-6">
 
     <!-- Actions & Search Bar -->
     <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80">
-        <form method="GET" action="{{ route('beneficiaries.index') }}" class="ft-form-filter w-full min-w-0 sm:flex-1 sm:min-w-64 max-w-lg flex items-center gap-2">
-            <div class="relative flex-1">
-                <input type="text" name="search" value="{{ request('search') }}"
-                       placeholder="Buscar por nombre, apellido, CI o correo..."
-                       class="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
-                <span class="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
-            </div>
+        <form method="GET" action="{{ route('beneficiaries.index') }}" class="ft-form-filter w-full min-w-0 sm:flex-1 sm:min-w-64 max-w-lg flex flex-wrap items-center gap-2">
+            <div class="relative flex-1 min-w-0">
+                <input
+            type="text"
+            name="search"
+            value="{{ request('search') }}"
+            placeholder="Buscar por nombres, CI o correo..."
+            autocomplete="off"
+            class="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand"
+        >
+        <span class="absolute left-3 top-2.5 text-slate-400 text-xs">
+            <x-icon name="search" class="size-4 align-middle" />
+        </span>
+    </div>
 
-            @if(auth()->user()->isAdmin())
-                <div class="w-48">
-                    <select name="unit_id" onchange="this.form.submit()" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
-                        <option value="">Todas las Carreras</option>
-                        @foreach($units as $u)
-                            <option value="{{ $u->id }}" {{ request('unit_id') == $u->id ? 'selected' : '' }}>
-                                [{{ $u->code }}] {{ $u->name }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-            @endif
-        </form>
+    @if(auth()->user()->isAdmin())
+        <div class="w-48">
+            <select name="unit_id" onchange="this.form.submit()" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
+                <option value="">Todas las Carreras</option>
+                @foreach($units as $u)
+                    <option value="{{ $u->id }}" {{ request('unit_id') == $u->id ? 'selected' : '' }}>
+                        [{{ $u->code }}] {{ $u->name }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
+    @endif
+
+    <button type="submit" class="px-3 py-2 bg-brand hover:bg-brand-deep text-white text-xs font-semibold rounded-xl transition-colors">
+        Buscar
+    </button>
+
+    @if(request()->hasAny(['search', 'unit_id']))
+        <a href="{{ route('beneficiaries.index') }}" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition-colors">
+            Limpiar
+        </a>
+    @endif
+</form>
+
 
         <div class="flex w-full flex-col sm:w-auto sm:flex-row sm:flex-wrap sm:items-center gap-2">
             <a href="{{ route('beneficiaries.import') }}"
                class="px-4 py-2 bg-brand hover:bg-brand-deep text-white text-xs font-semibold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
-                <svg class="w-4 h-4 text-indigo-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                <x-icon name="upload" class="w-4 h-4 text-indigo-200" />
                 <span>Importación Masiva (Excel/CSV)</span>
             </a>
 
@@ -79,7 +96,7 @@
                             </td>
                             <td class="px-5 py-3 text-slate-600">
                                 @if($ben->primaryOrganizationalUnit)
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-brand/10 text-brand border border-brand/20">
+                                    <span class="text-slate-600 text-xs">
                                         [{{ $ben->primaryOrganizationalUnit->code }}] {{ $ben->primaryOrganizationalUnit->name }}
                                     </span>
                                 @else
@@ -94,10 +111,10 @@
                             </td>
                             <td class="px-5 py-3 text-right space-x-1 whitespace-nowrap">
                                 <a href="{{ route('beneficiaries.show', $ben) }}" class="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-slate-100 rounded inline-block" title="Ver Historial y Perfil">
-                                    👁️
+                                    <x-icon name="eye" class="size-4 align-middle" />
                                 </a>
                                 <a href="{{ route('beneficiaries.edit', $ben) }}" class="p-1.5 text-slate-500 hover:text-amber-700 hover:bg-slate-100 rounded inline-block" title="Editar">
-                                    ✏️
+                                    <x-icon name="pencil" class="size-4 align-middle" />
                                 </a>
                             </td>
                         </tr>
@@ -118,6 +135,5 @@
             </div>
         @endif
     </div>
-
 </div>
 @endsection

@@ -14,7 +14,7 @@
 
 
     <!-- Vite Assets / Tailwind -->
-    @vite(['resources/css/app.css'])
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     @livewireStyles
     @stack('styles')
@@ -90,13 +90,12 @@
                     <img src="{{ asset('assets/institutional/logo_ft_umsa.svg') }}" class="w-full h-full object-contain" alt="Escudo FT-UMSA" onerror="this.onerror=null; this.src='{{ asset('assets/institutional/logo_ft_umsa.png') }}';">
                 </div>
                 <div>
-                    <div class="text-[9px] font-bold uppercase tracking-widest text-accent">UMSA • TECNOLOGÍA</div>
-                    <h1 class="text-sm font-black tracking-tight text-white leading-tight">VICEDECANATO</h1>
+                    <div class="text-[9px] font-bold uppercase tracking-widest text-accent">FT - UMSA</div>
                     <p class="text-[10px] text-slate-300 font-medium tracking-wide">Certificación Digital</p>
                 </div>
             </div>
             <button type="button" x-ref="sidebarClose" @click="closeSidebar()" aria-label="Cerrar menú" class="lg:hidden min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center text-slate-300 hover:text-white rounded-lg hover:bg-white/10">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                <x-icon name="x" class="w-6 h-6" />
             </button>
         </div>
 
@@ -108,28 +107,28 @@
             <a href="{{ route('dashboard') }}"
                aria-current="{{ request()->routeIs('dashboard') ? 'page' : 'false' }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('dashboard') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
-                <svg class="w-5 h-5 {{ request()->routeIs('dashboard') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
+                <x-icon name="house" />
                 <span>Dashboard</span>
             </a>
 
             <a href="{{ route('certificates.index') }}"
                aria-current="{{ request()->routeIs('certificates.*') ? 'page' : 'false' }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('certificates.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
-                <svg class="w-5 h-5 {{ request()->routeIs('certificates.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                <x-icon name="file-text" />
                 <span>Certificados</span>
             </a>
 
             <a href="{{ route('beneficiaries.index') }}"
                aria-current="{{ request()->routeIs('beneficiaries.*') ? 'page' : 'false' }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('beneficiaries.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
-                <svg class="w-5 h-5 {{ request()->routeIs('beneficiaries.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                <x-icon name="users-round" />
                 <span>Beneficiarios</span>
             </a>
 
             <a href="{{ route('activities.index') }}"
                aria-current="{{ request()->routeIs('activities.*') ? 'page' : 'false' }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('activities.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
-                <svg class="w-5 h-5 {{ request()->routeIs('activities.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                <x-icon name="calendar-days" />
                 <span>Actividades Académicas</span>
             </a>
 
@@ -137,7 +136,7 @@
                 <a href="{{ route('templates.index') }}"
                    aria-current="{{ request()->routeIs('templates.*') ? 'page' : 'false' }}"
                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('templates.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
-                    <svg class="w-5 h-5 {{ request()->routeIs('templates.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"></path></svg>
+                    <x-icon name="palette" />
                     <span>Plantillas y Diseñador</span>
                 </a>
             @endif
@@ -145,7 +144,7 @@
             <a href="{{ route('assets.index') }}"
                aria-current="{{ request()->routeIs('assets.*') ? 'page' : 'false' }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('assets.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
-                <svg class="w-5 h-5 {{ request()->routeIs('assets.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 00-2-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                <x-icon name="image" />
                 <span>Recursos Institucionales</span>
             </a>
 
@@ -153,7 +152,7 @@
                 <a href="{{ route('reports.index') }}"
                    aria-current="{{ request()->routeIs('reports.*') ? 'page' : 'false' }}"
                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('reports.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
-                    <svg class="w-5 h-5 {{ request()->routeIs('reports.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                    <x-icon name="chart-no-axes-column-increasing" />
                     <span>Reportes</span>
                 </a>
             @endif
@@ -164,28 +163,28 @@
                 <a href="{{ route('carreras-departamentos.index') }}"
                    aria-current="{{ request()->routeIs('carreras-departamentos.*') ? 'page' : 'false' }}"
                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('carreras-departamentos.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
-                    <svg class="w-5 h-5 {{ request()->routeIs('carreras-departamentos.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+                    <x-icon name="building-2" />
                     <span>Carreras y Departamentos</span>
                 </a>
 
                 <a href="{{ route('users.index') }}"
                    aria-current="{{ request()->routeIs('users.*') ? 'page' : 'false' }}"
                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('users.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
-                    <svg class="w-5 h-5 {{ request()->routeIs('users.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                    <x-icon name="users" />
                     <span>Usuarios y Roles</span>
                 </a>
 
                 <a href="{{ route('audit.index') }}"
                    aria-current="{{ request()->routeIs('audit.*') ? 'page' : 'false' }}"
                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('audit.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
-                    <svg class="w-5 h-5 {{ request()->routeIs('audit.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg>
+                    <x-icon name="list-checks" />
                     <span>Auditoría de Acciones</span>
                 </a>
 
                 <a href="{{ route('settings.index') }}"
                    aria-current="{{ request()->routeIs('settings.*') ? 'page' : 'false' }}"
                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all {{ request()->routeIs('settings.*') ? 'bg-white/15 text-white shadow-inner font-semibold border-l-4 border-accent' : 'text-slate-200 hover:bg-white/10 hover:text-white' }}">
-                    <svg class="w-5 h-5 {{ request()->routeIs('settings.*') ? 'text-accent' : 'text-slate-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                    <x-icon name="settings" />
                     <span>Configuración</span>
                 </a>
             @endif
@@ -194,7 +193,7 @@
 
             <a href="{{ route('verification.index') }}" target="_blank" rel="noopener" aria-label="Verificador Público QR (se abre en otra pestaña)"
                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-200 hover:bg-white/10 hover:text-white transition-all">
-                <svg class="w-5 h-5 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                <x-icon name="external-link" class="w-5 h-5 text-accent" />
                 <span>Verificador Público QR</span>
             </a>
 
@@ -224,7 +223,7 @@
             <form method="POST" action="{{ route('logout') }}" class="ml-2 shrink-0">
                 @csrf
                 <button type="submit" title="Cerrar sesión" aria-label="Cerrar sesión" class="min-h-11 min-w-11 inline-flex items-center justify-center p-2 text-slate-300 hover:text-red-400 hover:bg-white/10 rounded-lg transition-colors cursor-pointer">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                    <x-icon name="log-out" class="w-5 h-5" />
                 </button>
             </form>
         </div>
@@ -237,22 +236,23 @@
         <header class="ft-topbar bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-3 sticky top-0 z-30">
             <div class="flex items-center gap-2 sm:gap-4 min-w-0">
                 <button type="button" x-ref="sidebarToggle" @click="openSidebar()" aria-label="Abrir menú" aria-controls="main-navigation" :aria-expanded="sidebarOpen" class="lg:hidden min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-xl text-slate-600 hover:text-brand hover:bg-brand-soft">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                    <x-icon name="menu" class="w-6 h-6" />
                 </button>
                 <div class="min-w-0">
                     <p class="ft-topbar-label truncate uppercase font-bold text-xs tracking-wider text-brand">
                         {{ auth()->user()->isUnitScoped() ? (auth()->user()->organizationalUnit->name ?? 'FACULTAD DE TECNOLOGÍA') : 'ADMINISTRACIÓN CENTRAL / TECNOLOGÍA UMSA' }}
                     </p>
-                    <p class="ft-topbar-subtitle text-xs text-slate-500">
-                        {{ auth()->user()->role->display_name ?? 'Usuario' }} • Sistema Oficial de Certificación
+                    <p class="ft-topbar-subtitle text-xs text-slate-500 flex items-center gap-2">
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-md bg-indigo-100 text-indigo-800 font-semibold border border-indigo-200"> {{ auth()->user()->role->display_name ?? 'Usuario' }}</span>
+                        <span>- Sistema Oficial de Certificación</span>
                     </p>
                 </div>
             </div>
 
             <div class="flex items-center gap-3 shrink-0">
                 <div class="hidden xl:flex items-center gap-2 text-xs text-brand bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
-                    <svg class="w-3.5 h-3.5 text-brand-hover" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                    <span class="font-medium">{{ now()->translatedFormat('l, d \d\e F \d\e Y') }}</span>
+                    <x-icon name="calendar-days" class="w-3.5 h-3.5 text-brand-hover" />
+                    <span class="font-medium">{{ \Carbon\Carbon::now()->locale('es')->translatedFormat('l, d \d\e F \d\e Y') }}</span>
                 </div>
 
                 <a href="{{ route('activities.create') }}" aria-label="Nueva Actividad" class="min-h-11 inline-flex items-center gap-2 px-4 py-2 bg-brand hover:bg-brand-deep text-white text-xs font-bold rounded-xl shadow-xs hover:shadow-md transition-all active:scale-95 focus:ring-2 focus:ring-brand/40 cursor-pointer">
@@ -265,7 +265,7 @@
         <!-- Flash Messages -->
         <div class="ft-flash-messages px-6 pt-4" @if(request()->routeIs('templates.designer')) x-data="{ visible: true }" x-show="visible" @endif>
             @if(request()->routeIs('templates.designer') && (session('success') || session('error') || session('warning') || session('info') || $errors->any()))
-                <button type="button" @click="visible = false" class="ft-editor-flash-close" aria-label="Cerrar notificación">✕</button>
+                <button type="button" @click="visible = false" class="ft-editor-flash-close" aria-label="Cerrar notificación"><x-icon name="x" class="size-4 align-middle" /></button>
             @endif
             @if(session('success'))
                 <div class="flex items-center p-4 mb-3 text-sm text-emerald-800 rounded-xl bg-emerald-50 border border-emerald-200 shadow-xs" role="alert">
@@ -315,7 +315,6 @@
             <div class="ft-page-heading">
                 <p class="ft-eyebrow">VICEDECANATO / GESTIÓN INSTITUCIONAL</p>
                 <h1>@yield('page-title', 'Panel de Control')</h1>
-                <p>@yield('page-subtitle', 'Gestión y verificación de certificados académicos')</p>
             </div>
             @yield('content')
         </main>
@@ -323,7 +322,7 @@
         <!-- Footer -->
         <footer class="bg-white border-t border-slate-200 px-6 py-3 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
             <div>
-                <span class="font-bold text-brand">Facultad de Tecnología</span> • Universidad Mayor de San Andrés (Av. Arce No. 2295)
+                <span class="font-bold text-brand">Facultad de Tecnología</span> - Universidad Mayor de San Andrés (Av. Arce No. 2295)
             </div>
             <div class="text-[11px] text-slate-400">
                 Sistema Oficial de Certificación Digital &copy; {{ date('Y') }} Vicedecanato

@@ -78,7 +78,7 @@ class MultiCareerTenancyAndRolesTest extends TestCase
 
         // 3. Usuarios
         $this->superAdmin = User::create([
-            'name' => 'Administrador Cómputo',
+            'name' => 'Administrador del Departamento de Computación',
             'email' => 'admin.computo@umsa.bo',
             'password' => bcrypt('password'),
             'role_id' => $this->adminRole->id,

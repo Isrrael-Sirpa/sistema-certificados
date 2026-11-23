@@ -370,7 +370,7 @@ class TemplateEngineService
                     'border_width' => '2px',
                     'margins' => ['top' => 12, 'bottom' => 12, 'left' => 14, 'right' => 14],
                     'header_title' => 'UNIVERSIDAD MAYOR DE SAN ANDRÉS',
-                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA • VICEDECANATO',
+                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA - VICEDECANATO',
                     'award_intro' => 'Se confiere el presente certificado a:',
                     'body_text' => 'En reconocimiento a su participación y compromiso en "{{actividad.nombre}}", desarrollado del {{actividad.fechas}}, acreditando {{actividad.horas}} horas académicas.',
                     'show_watermark' => true,
@@ -519,7 +519,7 @@ class TemplateEngineService
                     'border_width' => '3px',
                     'margins' => ['top' => 12, 'bottom' => 12, 'left' => 14, 'right' => 14],
                     'header_title' => 'UNIVERSIDAD MAYOR DE SAN ANDRÉS',
-                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA • VICEDECANATO',
+                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA - VICEDECANATO',
                     'award_intro' => 'Certifica que:',
                     'body_text' => 'Ha participado activamente en el seminario académico especializado "{{actividad.nombre}}", llevado a cabo {{actividad.fechas}}, con una carga total de {{actividad.horas}} horas académicas.',
                     'show_watermark' => true,
@@ -571,7 +571,7 @@ class TemplateEngineService
                     'border_width' => '3.5px',
                     'margins' => ['top' => 12, 'bottom' => 12, 'left' => 14, 'right' => 14],
                     'header_title' => 'UNIVERSIDAD MAYOR DE SAN ANDRÉS',
-                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA • ÁREA INDUSTRIAL Y CONSTRUCCIONES',
+                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA - ÁREA INDUSTRIAL Y CONSTRUCCIONES',
                     'award_intro' => 'Otorga el presente certificado a:',
                     'body_text' => 'Por haber cursado y aprobado satisfactoriamente los módulos técnico-prácticos en laboratorios y talleres de "{{actividad.nombre}}", realizado {{actividad.fechas}}, con una intensidad de {{actividad.horas}} horas prácticas.',
                     'show_watermark' => true,
@@ -623,7 +623,7 @@ class TemplateEngineService
                     'border_width' => '3px',
                     'margins' => ['top' => 12, 'bottom' => 12, 'left' => 14, 'right' => 14],
                     'header_title' => 'UNIVERSIDAD MAYOR DE SAN ANDRÉS',
-                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA • CIENCIAS TECNOLÓGICAS Y DIGITALES',
+                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA - CIENCIAS TECNOLÓGICAS Y DIGITALES',
                     'award_intro' => 'Hace constar que:',
                     'body_text' => 'Ha completado con éxito la capacitación técnica en "{{actividad.nombre}}", desarrollada {{actividad.fechas}}, con una carga total de {{actividad.horas}} horas lectivas y de laboratorio.',
                     'show_watermark' => true,
@@ -668,7 +668,7 @@ class TemplateEngineService
                     'border_width' => '3.5px',
                     'margins' => ['top' => 12, 'bottom' => 12, 'left' => 15, 'right' => 15],
                     'header_title' => 'UNIVERSIDAD MAYOR DE SAN ANDRÉS',
-                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA • INSTITUTO DE INVESTIGACIONES (IIAT)',
+                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA - INSTITUTO DE INVESTIGACIONES (IIAT)',
                     'award_intro' => 'El Instituto de Investigaciones confiere el presente testimonio a:',
                     'body_text' => 'Por su notable aporte como {{certificado.tipo}} en el marco del proyecto científico y tecnológico "{{actividad.nombre}}", realizado {{actividad.fechas}} con {{actividad.horas}} horas de investigación y desarrollo.',
                     'show_watermark' => true,
@@ -719,7 +719,7 @@ class TemplateEngineService
                     'border_width' => '4px',
                     'margins' => ['top' => 14, 'bottom' => 14, 'left' => 16, 'right' => 16],
                     'header_title' => 'UNIVERSIDAD MAYOR DE SAN ANDRÉS',
-                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA • UNIDAD DE POSTGRADO',
+                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA - UNIDAD DE POSTGRADO',
                     'award_intro' => 'OTORGA EL PRESENTE DIPLOMA A:',
                     'body_text' => 'Por haber cumplido a cabalidad con el plan de estudios y requisitos de graduación del programa "{{actividad.nombre}}", realizado {{actividad.fechas}}, con una carga académica de {{actividad.horas}} horas créditos.',
                     'show_watermark' => true,
@@ -771,7 +771,7 @@ class TemplateEngineService
                     'border_width' => '3px',
                     'margins' => ['top' => 12, 'bottom' => 12, 'left' => 14, 'right' => 14],
                     'header_title' => 'UNIVERSIDAD MAYOR DE SAN ANDRÉS',
-                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA • CURSO PRE-UNIVERSITARIO',
+                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA - CURSO PRE-UNIVERSITARIO',
                     'award_intro' => 'Certifica formalmente que el(la) postulante:',
                     'body_text' => 'Ha cursado y APROBADO satisfactoriamente el {{actividad.nombre}}, realizado {{actividad.fechas}}, con una carga académica de {{actividad.horas}} horas reglamentarias para la admisión facultativa.',
                     'show_watermark' => true,
@@ -823,7 +823,7 @@ class TemplateEngineService
                     'border_width' => '3px',
                     'margins' => ['top' => 12, 'bottom' => 12, 'left' => 15, 'right' => 15],
                     'header_title' => 'UNIVERSIDAD MAYOR DE SAN ANDRÉS',
-                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA • VICEDECANATO',
+                    'header_subtitle' => 'FACULTAD DE TECNOLOGÍA - VICEDECANATO',
                     'award_intro' => 'Certificado de Disertante concedido a:',
                     'body_text' => 'En testimonio de reconocimiento por su brillante exposición y aporte científico en calidad de DISERTANTE MAGISTRAL en el evento "{{actividad.nombre}}", realizado {{actividad.fechas}} con una carga horaria de {{actividad.horas}} horas académicas.',
                     'show_watermark' => true,
@@ -1002,14 +1002,14 @@ class TemplateEngineService
         $headerWidth = $photo ? $photoX - $headerX : $pageWidth - 2 * $headerX;
         $headerCenter = $headerX + $headerWidth / 2;
         $addText('preset-'.$definition['slug'].'-institution', 'Universidad', 'UNIVERSIDAD MAYOR DE SAN ANDRÉS', $headerX, $headingY, $headerWidth, 7, 12, $bannerStyle ? '#ffffff' : $primary, 'bold');
-        $addText('preset-'.$definition['slug'].'-faculty', 'Facultad', 'FACULTAD DE TECNOLOGÍA · VICEDECANATO', $headerX, $headingY + 7, $headerWidth, 5, 9, $bannerStyle ? '#ffffff' : $secondary, 'bold');
+        $addText('preset-'.$definition['slug'].'-faculty', 'Facultad', 'FACULTAD DE TECNOLOGÍA - VICEDECANATO', $headerX, $headingY + 7, $headerWidth, 5, 9, $bannerStyle ? '#ffffff' : $secondary, 'bold');
         $addShape('preset-'.$definition['slug'].'-header-rule', 'Línea de encabezado', $headerCenter - $pageWidth * .11, $headingY + 14, $pageWidth * .22, .8, $secondary);
         $addText('preset-'.$definition['slug'].'-certificate-type', 'Tipo de certificado', '{{certificado.tipo}}', $textX, $awardY, $textWidth, 11, $orientation === 'portrait' ? 21 : 23, $primary, 'bold');
         $addText('preset-'.$definition['slug'].'-award-intro', 'Texto de otorgamiento', $definition['configuration']['award_intro'] ?? 'Se otorga a:', $textX, $awardY + 11, $textWidth, 5, 10, '#475569');
         $addText('preset-'.$definition['slug'].'-beneficiary', 'Nombre del beneficiario', '{{beneficiario.nombre}}', $textX, $recipientY, $textWidth, 10, $orientation === 'portrait' ? 19 : 22, $primary, 'bold');
         $addText('preset-'.$definition['slug'].'-document', 'Documento del beneficiario', '{{beneficiario.documento}}', $textX, $recipientY + 10, $textWidth, 4, 8.5, '#64748b');
         $addText('preset-'.$definition['slug'].'-activity', 'Descripción de la actividad', $definition['configuration']['body_text'] ?? 'Por su participación en {{actividad.nombre}}.', $textX, $bodyY, $textWidth, $photo ? 24 : 28, 11, '#334155');
-        $addText('preset-'.$definition['slug'].'-date', 'Fecha y lugar de emisión', 'La Paz · {{certificado.lugar_fecha_emision}}', 24, $pageHeight - 59, $pageWidth - 48, 5, 9, '#475569');
+        $addText('preset-'.$definition['slug'].'-date', 'Fecha y lugar de emisión', 'La Paz - {{certificado.lugar_fecha_emision}}', 24, $pageHeight - 59, $pageWidth - 48, 5, 9, '#475569');
 
         if ($photo) {
             $addShape('preset-'.$definition['slug'].'-photo-frame', 'Marco vacío para fotografía impresa', $photoX, $photoY, $photoWidth, $photoHeight, '#ffffff', 1.2, $secondary);
@@ -1833,7 +1833,7 @@ class TemplateEngineService
                 'id' => 'el_date_place',
                 'type' => 'text',
                 'name' => 'Lugar, Fecha y Acreditación',
-                'content' => '{{certificado.lugar_fecha_emision}} • {{acreditacion.resolucion}}',
+                'content' => '{{certificado.lugar_fecha_emision}} - {{acreditacion.resolucion}}',
                 'font_family' => $fontFamily,
                 'font_size' => 9.5,
                 'font_weight' => 'bold',

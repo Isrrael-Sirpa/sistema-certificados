@@ -74,29 +74,38 @@
 }
 
 @layer components {
+    svg.lucide {
+        flex-shrink: 0;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        vertical-align: middle;
+    }
+}
+
+@layer components {
     .ft-app { min-height: 100dvh; }
     .ft-sidebar { background: var(--color-brand-deep); box-shadow: 4px 0 24px rgb(11 6 63 / 8%); }
     .ft-sidebar-brand { min-height: 104px; background: transparent; }
     .ft-sidebar nav { padding: 20px 16px; }
-    .ft-sidebar nav > div { color: var(--color-accent); font-size: 9px; letter-spacing: .16em; }
-    .ft-sidebar nav > a { min-height: 44px; border: 1px solid transparent; border-radius: 12px; font-size: 12px; gap: 12px; }
+    .ft-sidebar nav > div { color: var(--color-accent); font-size: 12px; letter-spacing: .16em; }
+    .ft-sidebar nav > a { min-height: 44px; border: 1px solid transparent; border-radius: 12px; font-size: 15px; gap: 12px; }
     .ft-sidebar nav > a svg { width: 18px; height: 18px; }
     .ft-sidebar nav > a.border-l-4 { background: rgb(255 255 255 / 7%); border: 1px solid rgb(239 180 60 / 65%); box-shadow: none; }
     .ft-sidebar nav > a.border-l-4 svg { color: var(--color-accent); }
     .ft-sidebar nav > a:hover { background: rgb(255 255 255 / 9%); }
     .ft-sidebar-profile { background: rgb(255 255 255 / 3%); }
     .ft-topbar { min-height: 82px; padding-inline: 32px; box-shadow: none; border-color: var(--color-border); }
-    .ft-topbar-label { font-size: 10px; font-weight: 600; letter-spacing: .12em; color: var(--color-muted); }
-    .ft-topbar-subtitle { margin-top: 4px; font-size: 11px; color: var(--color-muted); }
+    .ft-topbar-label { font-size: 11px; font-weight: 600; letter-spacing: .12em; color: var(--color-muted); }
+    .ft-topbar-subtitle { margin-top: 4px; font-size: 12px; color: var(--color-muted); }
     .ft-workspace { width: 100%; max-width: 1600px; margin-inline: auto; padding: 30px 36px 40px; }
     .ft-page-heading { margin-bottom: 28px; }
-    .ft-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: var(--color-action); }
+    .ft-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: var(--color-action); }
     .ft-page-heading h1 { margin-top: 8px; font-size: clamp(1.45rem, 2vw, 1.8rem); line-height: 1.25; font-weight: 750; letter-spacing: -.035em; color: var(--color-brand); }
-    .ft-page-heading > p:last-child { margin-top: 8px; max-width: 72ch; font-size: 13px; line-height: 1.65; color: var(--color-muted); }
+    .ft-page-heading > p:last-child { margin-top: 8px; max-width: 72ch; font-size: 14px; line-height: 1.65; color: var(--color-muted); }
     .ft-panel { border-color: var(--color-border); border-radius: var(--radius-card); box-shadow: var(--shadow-panel); }
-    .ft-workspace .text-xs { line-height: 1.55; }
     .ft-workspace :where(thead) { background: var(--color-surface-muted); }
-    .ft-workspace :where(th) { padding-block: 17px; font-size: 10px; letter-spacing: .075em; color: var(--color-muted); }
+    .ft-workspace :where(th) { padding-block: 17px; font-size: 13px; line-height: 1.4; letter-spacing: .06em; color: var(--color-muted); }
     .ft-workspace :where(td) { padding-block: 17px; }
     .ft-workspace :where(tbody tr) { border-color: var(--color-border); }
     .ft-workspace :where(tbody tr:hover) { background-color: #fbf9f7; }
@@ -148,7 +157,7 @@
     .ft-login-card form > div + div { margin-top: 20px; }
     .ft-login-card label { font-size: 12px; font-weight: 600; color: var(--color-ink); }
     .ft-login-card input:not([type='checkbox']) { min-height: 48px; padding: 12px 16px; }
-    .ft-login-card button[type='submit'] { width: 100%; min-height: 48px; padding: 12px 24px; font-size: 13px; font-weight: 600; border-radius: 12px; color: white; background: var(--color-action); }
+    .ft-login-card button[type='submit'] { width: 100%; min-height: 48px; padding: 12px 24px; font-size: 14px; font-weight: 600; border-radius: 12px; color: white; background: var(--color-action); }
     .ft-login-card button[type='submit']:hover { background: var(--color-action-hover); }
     .ft-verify-header { background: var(--color-surface); }
     .ft-verify-header h1 { color: var(--color-brand); }
@@ -180,16 +189,16 @@
 @media (max-width: 639px) {
     .ft-workspace { padding: 20px 16px 28px; }
     .ft-topbar { min-height: 72px; padding: 14px 16px; gap: 12px; }
-    .ft-topbar-label { font-size: 8px; letter-spacing: .05em; }
+    .ft-topbar-label { font-size: 10px; letter-spacing: .05em; }
     .ft-topbar-subtitle { display: none; }
-    .ft-topbar a.bg-action { padding: 10px 12px; font-size: 10px; }
+    .ft-topbar a.bg-action { padding: 10px 12px; font-size: 12px; }
     .ft-topbar a.bg-action svg { display: none; }
     .ft-page-heading { margin-bottom: 22px; }
-    .ft-page-heading > p:last-child { font-size: 12px; }
+    .ft-page-heading > p:last-child { font-size: 13px; }
     .ft-workspace :where(th, td) { padding: 14px 16px; }
     .ft-public-header { padding: 12px 16px; min-height: 72px; }
     .ft-public-header .ft-public-brand-subtitle { display: none; }
-    .ft-public-header .ft-public-brand-title { font-size: 10px; }
+    .ft-public-header .ft-public-brand-title { font-size: 11px; }
     .ft-public-main { padding: 24px 16px; }
     .ft-login { margin: 0 auto 20px; }
     .ft-login-card { padding: 26px 22px; }
@@ -204,6 +213,19 @@
 @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+@layer utilities {
+    .ft-app:not(.ft-editor-page) .ft-workspace .text-xs,
+    .ft-public :not(.ft-public-brand-title).text-xs { font-size: 13px; line-height: 1.5; }
+
+    .ft-app:not(.ft-editor-page) .ft-workspace [class~="text-[11px]"],
+    .ft-public [class~="text-[11px]"] { font-size: 12px; line-height: 1.45; }
+
+    .ft-app:not(.ft-editor-page) .ft-workspace [class~="text-[10px]"],
+    .ft-public [class~="text-[10px]"] { font-size: 11px; line-height: 1.4; }
+
+    .ft-app:not(.ft-editor-page) .ft-workspace [class~="text-[9px]"] { font-size: 11px; line-height: 1.35; }
 }
 
 /* Dedicated certificate studio: document styling remains inside the sheet. */

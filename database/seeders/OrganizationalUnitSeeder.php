@@ -97,10 +97,10 @@ class OrganizationalUnitSeeder extends Seeder
                 'description' => 'Unidad académica facultativa superior de gestión de certificaciones, docencia y acreditación institucional.',
             ],
             [
-                'name' => 'Departamento de Cómputo y Sistemas',
+                'name' => 'Departamento de Computación',
                 'code' => 'computo',
                 'type' => OrganizationalUnit::TYPE_DEPARTAMENTO,
-                'responsible_title' => 'Jefe de Departamento de Cómputo',
+                'responsible_title' => 'Jefe del Departamento de Computación',
                 'responsible_name' => 'Ing. Administrador de Sistemas',
                 'description' => 'Departamento tecnológico administrador general de plataformas digitales, servidores y cuentas.',
             ],
@@ -115,6 +115,19 @@ class OrganizationalUnitSeeder extends Seeder
         ];
 
         foreach ($units as $u) {
+            if ($u['code'] === 'computo') {
+                $unit = OrganizationalUnit::firstOrCreate(
+                    ['code' => $u['code']],
+                    $u
+                );
+                $unit->update([
+                    'name' => $u['name'],
+                    'responsible_title' => $u['responsible_title'],
+                ]);
+
+                continue;
+            }
+
             OrganizationalUnit::firstOrCreate(
                 ['code' => $u['code']],
                 $u

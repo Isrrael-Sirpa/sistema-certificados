@@ -26,6 +26,95 @@ class CertificatePdfShapeStyleTest extends TestCase
         $this->assertStringNotContainsString('url(javascript:alert(1))', $html);
     }
 
+    public function test_pdf_canvas_and_live_preview_render_the_extended_shape_gallery(): void
+    {
+        $shapeNames = [
+            'triangle', 'right_triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'chevron',
+            'arrow_up', 'arrow_down', 'arrow_left', 'arrow_right', 'line_horizontal', 'line_vertical',
+            'line_diagonal_up', 'line_diagonal_down', 'line_dashed',
+        ];
+        $schema = $this->schema('solid');
+        $schema['elements'] = array_map(static fn (string $shapeName, int $index): array => [
+            'id' => 'shape-'.$index,
+            'type' => 'shape',
+            'shape' => $shapeName,
+            'x' => 2 + $index,
+            'y' => 2 + $index,
+            'width' => 10,
+            'height' => 10,
+            'styles' => [
+                'fill' => 'transparent',
+                'border_color' => '#123456',
+                'border_width' => 2,
+                'border_style' => $shapeName === 'line_dashed' ? 'dashed' : 'solid',
+            ],
+        ], $shapeNames, array_keys($shapeNames));
+        foreach (['rectangle', 'rounded_rectangle', 'square', 'ellipse', 'circle'] as $index => $shapeName) {
+            $schema['elements'][] = [
+                'id' => 'basic-shape-'.$index,
+                'type' => 'shape',
+                'shape' => $shapeName,
+                'x' => 4 + $index,
+                'y' => 4,
+                'width' => 10,
+                'height' => $shapeName === 'ellipse' ? 5 : 10,
+                'styles' => ['fill' => '#abcdef', 'border_color' => '#123456', 'border_width' => 1],
+            ];
+        }
+        foreach ([
+            'top' => [0, 0, 100, 3],
+            'bottom' => [0, 97, 100, 3],
+            'side' => [0, 0, 4, 100],
+            'right_band' => [96, 0, 4, 100],
+        ] as $shapeName => [$x, $y, $width, $height]) {
+            $schema['elements'][] = [
+                'id' => $shapeName,
+                'type' => 'shape',
+                'shape' => 'rectangle',
+                'x' => $x,
+                'y' => $y,
+                'width' => $width,
+                'height' => $height,
+                'styles' => ['fill' => '#abcdef', 'border_color' => '#123456', 'border_width' => 0],
+            ];
+        }
+        $schema['elements'][] = [
+            'id' => 'decorative-line',
+            'type' => 'divider',
+            'x' => 4,
+            'y' => 4,
+            'width' => 40,
+            'height' => 2,
+            'styles' => ['background' => '#654321', 'height' => 2],
+        ];
+
+        $pdf = $this->renderPdfCanvas('solid', $schema);
+        $preview = view('certificates.templates.preview_canvas', [
+            'certificate' => $this->certificate(),
+            'orientation' => 'landscape',
+            'schema' => $schema,
+            'template' => (object) ['name' => 'Plantilla de formas'],
+        ])->render();
+
+        preg_match_all('/src="data:image\/svg\+xml;base64,([^"]+)"/', $pdf, $pdfSvgMatches);
+        $pdfSvgMarkup = implode("\n", array_map(static fn (string $encodedSvg): string => (string) base64_decode($encodedSvg, true), $pdfSvgMatches[1]));
+
+        $this->assertSame(count($shapeNames), count($pdfSvgMatches[1]));
+        $this->assertSame(count($shapeNames), substr_count($preview, '<svg xmlns="http://www.w3.org/2000/svg"'));
+        $this->assertStringNotContainsString('<svg xmlns="http://www.w3.org/2000/svg"', $pdf);
+        $this->assertStringContainsString('points="50,3 98,97 2,97"', $pdfSvgMarkup);
+        $this->assertStringContainsString('stroke-dasharray="10 6"', $pdfSvgMarkup);
+        $this->assertStringContainsString('stroke-dasharray="10 6"', $preview);
+        $this->assertSame(9, substr_count($pdf, 'background:#abcdef;'));
+        $this->assertSame(9, substr_count($preview, 'background: #abcdef;'));
+        $this->assertStringContainsString('left:0mm;top:0mm;width:297mm;height:6.3mm;', $pdf);
+        $this->assertStringContainsString('left: 96%; top: 0%; width: 4%; height: 100%;', $preview);
+        $this->assertSame(2, substr_count($pdf, 'border-radius:50%;'));
+        $this->assertSame(2, substr_count($preview, 'border-radius: 50%;'));
+        $this->assertStringContainsString('background:#654321;', $pdf);
+        $this->assertStringContainsString('background-color: #654321', $preview);
+    }
+
     public function test_live_preview_uses_the_saved_shape_border_style(): void
     {
         $html = view('certificates.templates.preview_canvas', [

@@ -13,7 +13,7 @@
                 <input type="text" name="search" value="{{ request('search') }}"
                        placeholder="Buscar por nombre o lugar..."
                        class="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
-                <span class="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
+                <span class="absolute left-3 top-2.5 text-slate-400 text-xs"><x-icon name="search" class="size-4 align-middle" /></span>
             </div>
 
             <select name="activity_type" class="py-2 px-3 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
@@ -50,7 +50,7 @@
 
         <a href="{{ route('activities.create') }}"
            class="px-4 py-2 bg-action hover:bg-action-hover text-white text-xs font-semibold rounded-xl shadow-xs transition-all flex items-center gap-1.5">
-            <span>+ Nueva Actividad</span>
+            <span>Nueva Actividad</span>
         </a>
     </div>
 
@@ -71,14 +71,14 @@
                             @endif
                             @if($act->resolution_number)
                                 <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" title="{{ $act->resolution_number }}">
-                                    📜 Res.
+                                    <x-icon name="scroll-text" class="size-4 align-middle" /> Res.
                                 </span>
                             @endif
                         </div>
 
                         @if($act->status === 'activa')
                             <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                ● ACTIVA
+                                ACTIVA
                             </span>
                         @elseif($act->status === 'finalizada')
                             <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
@@ -103,16 +103,16 @@
 
                     <div class="mt-4 pt-3 border-t border-slate-100 space-y-1.5 text-xs text-slate-600">
                         <div class="flex items-center gap-2">
-                            <span>📅</span>
+                            <span><x-icon name="calendar-days" class="size-4 align-middle" /></span>
                             <span>{{ $act->formatted_date_range }}</span>
                         </div>
                         <div class="flex items-center gap-2">
-                            <span>⏱️</span>
+                            <span><x-icon name="clock-3" class="size-4 align-middle" /></span>
                             <span><strong>{{ $act->academic_hours }}</strong> horas académicas</span>
                         </div>
                         @if($act->location)
                             <div class="flex items-center gap-2 truncate">
-                                <span>📍</span>
+                                <span><x-icon name="map-pin" class="size-4 align-middle" /></span>
                                 <span class="truncate">{{ $act->location }}</span>
                             </div>
                         @endif

@@ -186,6 +186,128 @@ class CertificateLayoutTest extends TestCase
         $this->assertMatchesRegularExpression('/font-size:28\.[0-9]+pt/', $html);
     }
 
+    public function test_pdf_engine_renders_every_shape_gallery_element_with_its_geometry_and_style(): void
+    {
+        $template = CertificateTemplate::firstOrFail();
+        $shapeNames = [
+            'triangle', 'right_triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'chevron',
+            'arrow_up', 'arrow_down', 'arrow_left', 'arrow_right', 'line_horizontal', 'line_vertical',
+            'line_diagonal_up', 'line_diagonal_down', 'line_dashed',
+            'rectangle', 'rounded_rectangle', 'square', 'ellipse', 'circle',
+            'top', 'bottom', 'side', 'right_band', 'decorative_line',
+        ];
+        $elements = [];
+
+        foreach ($shapeNames as $index => $shapeName) {
+            $column = $index % 6;
+            $row = intdiv($index, 6);
+            $x = 2 + $column * 16;
+            $y = 2 + $row * 18;
+            $width = in_array($shapeName, ['circle', 'square'], true) ? 8 : 14;
+            $height = match ($shapeName) {
+                'circle', 'square' => 8 * 297 / 210,
+                'ellipse' => 7,
+                default => 12,
+            };
+            $elements[] = [
+                'id' => 'gallery-'.$shapeName,
+                'type' => $shapeName === 'decorative_line' ? 'divider' : 'shape',
+                'shape' => $shapeName === 'top' || $shapeName === 'bottom' || $shapeName === 'side' || $shapeName === 'right_band' ? 'rectangle' : $shapeName,
+                'x' => $x,
+                'y' => $y,
+                'width' => $width,
+                'height' => $height,
+                'rotation' => $shapeName === 'arrow_right' ? 15 : 0,
+                'opacity' => $shapeName === 'star' ? 0.55 : 1,
+                'z_index' => 10,
+                'styles' => [
+                    'fill' => str_starts_with($shapeName, 'line_') ? 'transparent' : '#bfdbfe',
+                    'background' => '#bfdbfe',
+                    'border_color' => '#1e3a8a',
+                    'border_width' => 2,
+                    'border_style' => $shapeName === 'line_dashed' ? 'dashed' : 'solid',
+                    'border_radius' => $shapeName === 'rounded_rectangle' ? 12 : 0,
+                    'height' => 2,
+                ],
+            ];
+            $elements[] = [
+                'id' => 'label-'.$shapeName,
+                'type' => 'text',
+                'content' => $shapeName,
+                'x' => $x,
+                'y' => $y + 13,
+                'width' => 14,
+                'height' => 4,
+                'styles' => ['font_size' => 6, 'text_align' => 'center', 'fit_text' => false],
+            ];
+        }
+
+        $schema = app(TemplateEngineService::class)->normalizeSchema([
+            'layout_version' => 2,
+            'border_style' => 'none',
+            'elements' => $elements,
+            'page' => ['paper_format' => 'a4', 'orientation' => 'landscape', 'width_mm' => 297, 'height_mm' => 210],
+        ], 'landscape', 'a4');
+        $template->setAttribute('configuration', $schema);
+        $certificate = $this->sampleCertificate($template);
+        $snapshot = app(CertificateSnapshotService::class)->buildImmutableSnapshot(
+            $certificate->beneficiary,
+            $certificate->activity,
+            $certificate->certificateType,
+            $template,
+            '2026-10-29',
+            'MUESTRA-FIGURAS-PDF',
+            [],
+            '2029-10-29',
+            93.5,
+        );
+        $certificate->setAttribute('snapshot_data', $snapshot);
+
+        $html = view('certificates.templates.engine', [
+            'certificate' => $certificate,
+            'font_metrics' => null,
+            'schema' => $snapshot['design_schema'],
+            'orientation' => 'landscape',
+        ])->render();
+
+        preg_match_all('/src="data:image\/svg\+xml;base64,([^"]+)"/', $html, $svgMatches);
+        $svgMarkup = implode("\n", array_map(static fn (string $encodedSvg): string => (string) base64_decode($encodedSvg, true), $svgMatches[1]));
+
+        $this->assertSame(26, count(array_filter(
+            $snapshot['design_schema']['elements'],
+            static fn (array $element): bool => ($element['type'] ?? '') !== 'text',
+        )));
+        $this->assertSame(16, count($svgMatches[1]));
+        $this->assertStringNotContainsString('<svg xmlns="http://www.w3.org/2000/svg"', $html);
+        $this->assertStringContainsString('points="50,2 98,50 50,98 2,50"', $svgMarkup);
+        $this->assertStringContainsString('stroke-dasharray="10 6"', $svgMarkup);
+        $this->assertStringContainsString('transform:rotate(15deg)', $html);
+        $this->assertStringContainsString('opacity:0.55', $html);
+        $this->assertStringContainsString('#bfdbfe', $svgMarkup);
+
+        $pdf = app(CertificatePdfService::class)->render($certificate);
+        $pdfBytes = $pdf->output();
+        $pdfObjects = $pdf->getDomPDF()->getCanvas()->get_cpdf()->objects;
+        $pdfVectorContent = implode("\n", array_map(
+            static fn (array $object): string => (string) ($object['c'] ?? ''),
+            array_filter($pdfObjects, static fn (array $object): bool => ($object['t'] ?? '') === 'contents'),
+        ));
+
+        $this->assertStringStartsWith('%PDF-', $pdfBytes);
+        $this->assertSame(1, $pdf->getDomPDF()->getCanvas()->get_page_count());
+        $this->assertGreaterThanOrEqual(16, preg_match_all('/\n-?[0-9.]+ -?[0-9.]+ m\b/', $pdfVectorContent));
+        $this->assertStringContainsString('0.749 0.859 0.996 rg', $pdfVectorContent);
+        $this->assertStringContainsString('0.118 0.227 0.541 RG', $pdfVectorContent);
+        $this->assertNotEmpty(array_filter(
+            $pdfObjects,
+            static fn (array $object): bool => ($object['t'] ?? '') === 'extGState'
+                && (($object['info']['ca'] ?? null) === 0.55 || ($object['info']['CA'] ?? null) === 0.55),
+        ));
+        if ($reviewDirectory = getenv('CERTIFICATE_LAYOUT_REVIEW_DIR')) {
+            file_put_contents($reviewDirectory.'/shape-gallery-26.pdf', $pdfBytes);
+        }
+    }
+
     public function test_dynamic_text_blocks_keep_their_styles_and_resolve_each_recipient_in_pdf_and_snapshot(): void
     {
         $template = CertificateTemplate::first();

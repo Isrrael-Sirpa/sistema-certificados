@@ -64,14 +64,14 @@
     <!-- Header Actions & Filters -->
     <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80">
         <div>
-            <h3 class="text-sm font-bold text-brand">Padrón de Carreras y Departamentos</h3>
-            <p class="text-xs text-slate-500">Espacios con soberanía para gestionar eventos, nóminas y certificar a sus estudiantes</p>
+            <h2 class="text-sm font-bold text-brand">Padrón de Carreras y Departamentos</h2>
+            <p class="text-xs text-slate-500">Gestiona las carreras y departamentos responsables de sus actividades académicas y procesos de certificación</p>
         </div>
 
         <button type="button" @click="createModalOpen = true"
                 class="px-4 py-2 bg-brand hover:bg-brand-deep text-white text-xs font-semibold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-            <span>+ Nueva Carrera o Departamento</span>
+            <x-icon name="plus" class="w-4 h-4" />
+            <span>Nueva Carrera o Departamento</span>
         </button>
     </div>
 
@@ -101,11 +101,11 @@
                     <option value="inactive" {{ request('status') === 'inactive' ? 'selected' : '' }}>Inactivas</option>
                 </select>
 
-                <button type="submit" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all">
+                <button type="submit" class="px-3 py-2 bg-brand hover:bg-brand/90 text-white text-xs font-semibold rounded-xl transition-all">
                     Filtrar
                 </button>
                 @if(request()->hasAny(['search', 'type', 'status']))
-                    <a href="{{ route('carreras-departamentos.index') }}" class="px-2 py-2 text-slate-400 hover:text-slate-600 text-xs" title="Limpiar filtros">✕</a>
+                    <a href="{{ route('carreras-departamentos.index') }}" class="px-2 py-2 text-slate-400 hover:text-slate-600 text-xs" title="Limpiar filtros">Limpiar</a>
                 @endif
             </div>
         </form>
@@ -165,7 +165,7 @@
                             <td class="px-5 py-3.5">
                                 @if($unit->is_active)
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                        ● ACTIVA
+                                        ACTIVA
                                     </span>
                                 @else
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800" title="Emisiones pausadas. Certificados históricos protegidos.">
@@ -222,7 +222,7 @@
         <div class="ft-form-dialog w-full max-w-xl space-y-5 p-4 sm:p-6" @click.away="createModalOpen = false">
             <div class="ft-dialog-heading">
                 <h3 id="create-unit-title">Registrar Nueva Unidad Organizacional</h3>
-                <button type="button" @click="createModalOpen = false" class="ft-dialog-close" aria-label="Cerrar">✕</button>
+                <button type="button" @click="createModalOpen = false" class="ft-dialog-close" aria-label="Cerrar"><x-icon name="x" class="size-4 align-middle" /></button>
             </div>
 
             <form method="POST" action="{{ route('carreras-departamentos.store') }}" class="space-y-4 text-xs">
@@ -303,7 +303,7 @@
         <div class="ft-form-dialog w-full max-w-xl space-y-5 p-4 sm:p-6" @click.away="editModalOpen = false">
             <div class="ft-dialog-heading">
                 <h3 id="edit-unit-title">Editar Carrera o Departamento</h3>
-                <button type="button" @click="editModalOpen = false" class="ft-dialog-close" aria-label="Cerrar">✕</button>
+                <button type="button" @click="editModalOpen = false" class="ft-dialog-close" aria-label="Cerrar"><x-icon name="x" class="size-4 align-middle" /></button>
             </div>
 
             <form method="POST" :action="'{{ url('carreras-departamentos') }}/' + editUnit.id" class="space-y-4 text-xs">

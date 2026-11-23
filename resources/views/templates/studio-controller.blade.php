@@ -11,8 +11,8 @@ function certificateStudio(config) {
     const listeners = [];
     const handledKeys = new WeakSet();
     let historyTimer = null;
-    let localDraftTimer = null;
     let autoSaveTimer = null;
+    let autoSaveRequested = false;
     let draftDatabasePromise = null;
     let resizeObserver = null;
     let savedState = '';
@@ -52,6 +52,34 @@ function certificateStudio(config) {
             { label: 'Calificación', token: '@{{certificado.calificacion}}', group: 'Certificado' },
             { label: 'Vigencia', token: '@{{certificado.vigencia}}', group: 'Certificado' },
             { label: 'Fecha de vencimiento', token: '@{{certificado.fecha_vencimiento}}', group: 'Certificado' }
+        ],
+        shapePresets: [
+            { id: 'top', label: 'Franja superior', shape: 'rectangle' },
+            { id: 'bottom', label: 'Franja inferior', shape: 'rectangle' },
+            { id: 'side', label: 'Franja izquierda', shape: 'rectangle' },
+            { id: 'right_band', label: 'Franja derecha', shape: 'rectangle' },
+            { id: 'rectangle', label: 'Rectángulo', shape: 'rectangle' },
+            { id: 'rounded_rectangle', label: 'Rectángulo redondeado', shape: 'rounded_rectangle' },
+            { id: 'square', label: 'Cuadrado', shape: 'square' },
+            { id: 'ellipse', label: 'Elipse', shape: 'ellipse' },
+            { id: 'circle', label: 'Círculo', shape: 'circle' },
+            { id: 'triangle', label: 'Triángulo', shape: 'triangle' },
+            { id: 'right_triangle', label: 'Triángulo rectángulo', shape: 'right_triangle' },
+            { id: 'diamond', label: 'Rombo', shape: 'diamond' },
+            { id: 'pentagon', label: 'Pentágono', shape: 'pentagon' },
+            { id: 'hexagon', label: 'Hexágono', shape: 'hexagon' },
+            { id: 'star', label: 'Estrella', shape: 'star' },
+            { id: 'chevron', label: 'Chevron', shape: 'chevron' },
+            { id: 'decorative_line', label: 'Línea ornamental', shape: 'line_horizontal' },
+            { id: 'line_horizontal', label: 'Línea horizontal', shape: 'line_horizontal' },
+            { id: 'line_vertical', label: 'Línea vertical', shape: 'line_vertical' },
+            { id: 'line_diagonal_up', label: 'Línea diagonal /', shape: 'line_diagonal_up' },
+            { id: 'line_diagonal_down', label: 'Línea diagonal \\', shape: 'line_diagonal_down' },
+            { id: 'line_dashed', label: 'Línea discontinua', shape: 'line_dashed' },
+            { id: 'arrow_up', label: 'Flecha arriba', shape: 'arrow_up' },
+            { id: 'arrow_down', label: 'Flecha abajo', shape: 'arrow_down' },
+            { id: 'arrow_left', label: 'Flecha izquierda', shape: 'arrow_left' },
+            { id: 'arrow_right', label: 'Flecha derecha', shape: 'arrow_right' },
         ],
         description: config.description || '',
         schema: clone(config.initialSchema || {}),
@@ -226,11 +254,9 @@ function certificateStudio(config) {
         destroy() {
             destroyed = true;
             clearTimeout(historyTimer);
-            clearTimeout(localDraftTimer);
             clearTimeout(autoSaveTimer);
             clearTimeout(ignoreCanvasClickTimer);
             historyTimer = null;
-            localDraftTimer = null;
             autoSaveTimer = null;
             ignoreCanvasClickTimer = null;
             listeners.splice(0).forEach(remove => remove());
@@ -258,13 +284,13 @@ function certificateStudio(config) {
             return ({
                 loading: 'Verificando borrador local…',
                 pending: 'Cambios pendientes',
-                saving: 'Guardando cambios…',
-                syncing: 'Sincronizando cambios…',
-                saved: 'Todos los cambios guardados',
-                'local-saved': 'Borrador guardado localmente',
-                'offline-pending': 'Sin conexión · guardando borrador local…',
-                offline: 'Sin conexión · cambios locales guardados',
-                error: 'Error al guardar · borrador local conservado',
+                saving: 'Guardando…',
+                syncing: 'Guardando…',
+                saved: 'Guardado',
+                'local-saved': 'Respaldo local · sincronización pendiente',
+                'offline-pending': 'Sin conexión · respaldo local pendiente…',
+                offline: 'Sin conexión · respaldo local disponible',
+                error: 'Error · respaldo local disponible',
                 'storage-error': 'No se pudo guardar el borrador local',
                 conflict: 'Conflicto · borrador local conservado',
             })[this.saveStatus] || 'Cambios pendientes';
@@ -397,6 +423,38 @@ function certificateStudio(config) {
             return { name: this.name, category: this.category, description: this.description, orientation: this.orientation, paperFormat: this.paperFormat, schema, elements: clone(this.elements) };
         },
         serializeDocument() { return stable(this.getDocumentState()); },
+        shapeGeometry(shape) {
+            const geometry = {
+                rectangle: { type: 'rect' }, rounded_rectangle: { type: 'rect' }, square: { type: 'rect' },
+                ellipse: { type: 'ellipse' }, circle: { type: 'ellipse' },
+                triangle: { type: 'polygon', points: '50,4 96,94 4,94' },
+                right_triangle: { type: 'polygon', points: '4,4 96,94 4,94' },
+                diamond: { type: 'polygon', points: '50,3 97,50 50,97 3,50' },
+                pentagon: { type: 'polygon', points: '50,3 97,39 79,96 21,96 3,39' },
+                hexagon: { type: 'polygon', points: '25,4 75,4 98,50 75,96 25,96 2,50' },
+                star: { type: 'polygon', points: '50,2 61,37 98,37 68,59 79,96 50,73 21,96 32,59 2,37 39,37' },
+                chevron: { type: 'polygon', points: '4,4 60,4 96,50 60,96 4,96 40,50' },
+                arrow_up: { type: 'polygon', points: '50,2 94,45 69,45 69,98 31,98 31,45 6,45' },
+                arrow_down: { type: 'polygon', points: '31,2 69,2 69,55 94,55 50,98 6,55 31,55' },
+                arrow_left: { type: 'polygon', points: '2,50 45,6 45,31 98,31 98,69 45,69 45,94' },
+                arrow_right: { type: 'polygon', points: '2,31 55,31 55,6 98,50 55,94 55,69 2,69' },
+                line_horizontal: { type: 'line', x1: 4, y1: 50, x2: 96, y2: 50 },
+                line_vertical: { type: 'line', x1: 50, y1: 4, x2: 50, y2: 96 },
+                line_diagonal_up: { type: 'line', x1: 4, y1: 94, x2: 96, y2: 6 },
+                line_diagonal_down: { type: 'line', x1: 4, y1: 6, x2: 96, y2: 94 },
+                line_dashed: { type: 'line', x1: 4, y1: 50, x2: 96, y2: 50 },
+            };
+
+            return geometry[shape] || geometry.rectangle;
+        },
+        shapeStrokeDash(element) {
+            const borderStyle = element.styles?.border_style || 'solid';
+
+            if (borderStyle === 'dashed' || element.shape === 'line_dashed') { return '10 6'; }
+            if (borderStyle === 'dotted') { return '1 6'; }
+
+            return null;
+        },
         refreshDirtyState() { this.isDirty = this.serializeDocument() !== savedState; return this.isDirty; },
         markDirty() {
             const previous = this.undoStack.length ? JSON.parse(this.undoStack.at(-1)).elements.find(element => element.id === this.selectedId) : null;
@@ -526,15 +584,14 @@ function certificateStudio(config) {
         },
         queuePersistence() {
             if (destroyed || this.isRestoringDraft || !this.isDirty) { return; }
-            clearTimeout(localDraftTimer);
-            localDraftTimer = setTimeout(() => { this.writeLocalDraft(); }, 350);
             clearTimeout(autoSaveTimer);
             autoSaveTimer = null;
             if (!this.isOnline()) {
                 if (!this.isConflict) { this.saveStatus = 'offline-pending'; }
+                this.writeLocalDraft();
                 return;
             }
-            if (!this.isConflict) { this.scheduleAutoSave(1100); }
+            if (!this.isConflict) { this.scheduleAutoSave(1500); }
         },
         scheduleAutoSave(delay = 1100) {
             clearTimeout(autoSaveTimer);
@@ -544,7 +601,11 @@ function certificateStudio(config) {
             }, delay);
         },
         async autoSave() {
-            if (this.isRestoringDraft || !this.isDirty || this.isConflict || this.isAutoSaving || this.isSaving) { return false; }
+            if (this.isAutoSaving) {
+                autoSaveRequested = true;
+                return false;
+            }
+            if (this.isRestoringDraft || !this.isDirty || this.isConflict || this.isSaving) { return false; }
             if (this.isDragging || this.isResizing) {
                 this.scheduleAutoSave(500);
                 return false;
@@ -611,20 +672,27 @@ function certificateStudio(config) {
                 savedState = snapshot;
                 this.refreshDirtyState();
                 if (this.serializeDocument() === snapshot) {
-                    this.saveStatus = await this.removeLocalDraft() ? 'saved' : 'storage-error';
+                    const localDraftRemoved = await this.removeLocalDraft();
+                    this.saveStatus = 'saved';
+                    if (!localDraftRemoved) { this.previewNotice = 'El servidor guardó los cambios; no se pudo retirar el respaldo local.'; }
                 } else {
-                    await this.writeLocalDraft(this.serializeDocument(), this.baseRevision);
                     this.saveStatus = this.isDirty ? 'pending' : 'saved';
                     if (this.isDirty) { this.queuePersistence(); }
                 }
                 return true;
             } catch (error) {
-                this.saveStatus = this.isOnline() ? 'error' : 'offline';
-                this.previewNotice = error.message || 'No fue posible guardar los cambios.';
+                const failureMessage = error.message || 'No fue posible guardar los cambios.';
                 await this.writeLocalDraft();
+                this.saveStatus = this.isOnline() ? 'error' : 'offline';
+                this.previewNotice = failureMessage;
                 return false;
             } finally {
                 this.isAutoSaving = false;
+                if (autoSaveRequested) {
+                    autoSaveRequested = false;
+                    this.refreshDirtyState();
+                    if (this.isDirty && !this.isConflict && !this.isRestoringDraft) { this.scheduleAutoSave(0); }
+                }
             }
         },
         flushHistory() {
@@ -1009,7 +1077,7 @@ function certificateStudio(config) {
             } while (true);
         },
         getElementIcon(type) {
-            return ({ header_title: '🏛️', header_subtitle: '🏢', certificate_type: '📜', beneficiary_name: '👤', beneficiary_document: '🪪', body_text: '📝', activity_dates: '📅', metadata_code: '🔢', text: '🔤', logo: '🛡️', signature: '✍️', signature_block: '✍️', stamp: '⭕', watermark: '💧', qr: '🏁', qr_code: '🏁', divider: '➖', decorative_line: '➖' })[type] || '📦';
+            return ({ header_title: 'landmark', header_subtitle: 'building-2', certificate_type: 'scroll-text', beneficiary_name: 'user-round', beneficiary_document: 'id-card', body_text: 'file-pen-line', activity_dates: 'calendar-days', metadata_code: 'hash', text: 'letter-text', logo: 'shield-check', signature: 'pencil-line', signature_block: 'pencil-line', stamp: 'circle', watermark: 'droplet', qr: 'qr-code', qr_code: 'qr-code', divider: 'minus', decorative_line: 'minus' })[type] || 'package';
         },
         resolveAssetUrl(element) {
             const asset = this.allAssets.find(item => (element.asset_id && String(item.id) === String(element.asset_id))
@@ -1310,7 +1378,12 @@ function certificateStudio(config) {
                 return;
             }
             const modifier = event.ctrlKey || event.metaKey;
-            if (modifier && key === 's') { event.preventDefault(); this.saveTemplate(false); return; }
+            if (modifier && key === 's') {
+                event.preventDefault();
+                this.refreshDirtyState();
+                if (this.isDirty && !this.isConflict && !this.isRestoringDraft) { this.scheduleAutoSave(0); }
+                return;
+            }
             const target = event.target;
             const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName) || target?.isContentEditable || target?.closest?.('[contenteditable="true"]');
             if (editing || this.showVersionDialog || this.isSaving) { return; }
@@ -1389,14 +1462,50 @@ function certificateStudio(config) {
             return Boolean(definition && this.elements.some(element => element.data_field === field || definition.tokens.some(token => new RegExp('\\{\\{\\s*' + token.replaceAll('.', '\\.') + '\\s*\\}\\}').test(element.content || ''))));
         },
         academicFieldPosition(height) {
-            const obstacles = this.elements.filter(element => element.is_visible !== false && !['watermark', 'background'].includes(element.type));
-            for (const [x, width] of [[12, 76], [8, 40], [52, 40]]) {
-                for (const [start, end] of [[54, 70], [36, 92]]) {
-                    for (let y = start; y <= end; y += 1) {
-                        if (!obstacles.some(element => x < Number(element.x) + Number(element.width) && x + width > Number(element.x) && y < Number(element.y) + Number(element.height || 3) + 0.4 && y + height + 0.4 > Number(element.y))) { return { x, y, width, height }; }
+            const obstacles = this.elements.filter(element => element.is_visible !== false
+                && !['watermark', 'background'].includes(element.type)
+                && !this.isLineType(element.type)
+                && !(element.type === 'shape' && this.shapeGeometry(element.shape).type === 'line')
+                && !(element.type === 'shape' && ['transparent', 'none'].includes(String(element.styles?.fill || '').toLowerCase()))
+                && Number(element.opacity ?? 1) > 0
+                && Number(element.width) > 0
+                && Number(element.height) > 0);
+            const preferredY = 58;
+
+            for (let width = 76; width >= 24; width -= 8) {
+                const xCandidates = new Set();
+                for (let x = 0; x <= 100 - width; x += 4) { xCandidates.add(x); }
+                xCandidates.add((100 - width) / 2);
+                obstacles.forEach(element => {
+                    xCandidates.add(Number(element.x) + Number(element.width) + 0.5);
+                    xCandidates.add(Number(element.x) - width - 0.5);
+                });
+
+                const yCandidates = new Set();
+                for (let y = 0; y <= 100 - height; y += 2) { yCandidates.add(y); }
+                obstacles.forEach(element => {
+                    yCandidates.add(Number(element.y) + Number(element.height) + 0.5);
+                    yCandidates.add(Number(element.y) - height - 0.5);
+                });
+
+                const sortedX = [...xCandidates]
+                    .filter(x => x >= 0 && x + width <= 100)
+                    .sort((first, second) => Math.abs(first + width / 2 - 50) - Math.abs(second + width / 2 - 50));
+                const sortedY = [...yCandidates]
+                    .filter(y => y >= 0 && y + height <= 100)
+                    .sort((first, second) => Math.abs(first + height / 2 - preferredY) - Math.abs(second + height / 2 - preferredY));
+
+                for (const y of sortedY) {
+                    for (const x of sortedX) {
+                        const overlapsObstacle = obstacles.some(element => x < Number(element.x) + Number(element.width) + 0.4
+                            && x + width + 0.4 > Number(element.x)
+                            && y < Number(element.y) + Number(element.height) + 0.4
+                            && y + height + 0.4 > Number(element.y));
+                        if (!overlapsObstacle) { return { x: round(x), y: round(y), width, height }; }
                     }
                 }
             }
+
             return null;
         },
         addCertificateField(field) {
@@ -1419,14 +1528,54 @@ function certificateStudio(config) {
         },
         addDecorativeLine() { this.insertElement(this.createElement('divider', { name: 'LÍNEA ORNAMENTAL', x: 25, y: 35, width: 50, height: 2, z_index: 15, opacity: 0.8, styles: { height: 2 } })); },
         addShape(preset) {
+            if (preset === 'decorative_line') {
+                this.addDecorativeLine();
+                return;
+            }
             const settings = {
-                top: ['Franja superior', 0, 0, 100, 3, 1], bottom: ['Franja inferior', 0, 97, 100, 3, 1],
-                side: ['Franja lateral', 0, 0, 4, 100, 1], rectangle: ['Rectángulo', 15, 38, 70, 20, .12],
-                ellipse: ['Elipse', 40, 40, 18, 18 * this.canvasWidth / this.canvasHeight, .12]
+                top: [0, 0, 100, 3, 1], bottom: [0, 97, 100, 3, 1],
+                side: [0, 0, 4, 100, 1], right_band: [96, 0, 4, 100, 1],
+                rectangle: [15, 38, 70, 20, .12], rounded_rectangle: [20, 38, 60, 22, .12],
+                square: [40, 38, 20, 20 * this.canvasWidth / this.canvasHeight, .12],
+                ellipse: [35, 43, 30, 14 * this.canvasWidth / this.canvasHeight, .12],
+                circle: [40, 40, 20, 20 * this.canvasWidth / this.canvasHeight, .12],
+                triangle: [37, 36, 26, 28 * this.canvasWidth / this.canvasHeight, .12],
+                right_triangle: [37, 36, 26, 28 * this.canvasWidth / this.canvasHeight, .12],
+                diamond: [38, 35, 24, 30 * this.canvasWidth / this.canvasHeight, .12],
+                pentagon: [38, 35, 24, 30 * this.canvasWidth / this.canvasHeight, .12],
+                hexagon: [38, 35, 24, 30 * this.canvasWidth / this.canvasHeight, .12],
+                star: [38, 35, 24, 30 * this.canvasWidth / this.canvasHeight, .12],
+                chevron: [37, 38, 26, 24 * this.canvasWidth / this.canvasHeight, .12],
+                line_horizontal: [25, 49, 50, 2, 1], line_vertical: [49, 25, 2, 50, 1],
+                line_diagonal_up: [28, 35, 44, 30 * this.canvasWidth / this.canvasHeight, 1],
+                line_diagonal_down: [28, 35, 44, 30 * this.canvasWidth / this.canvasHeight, 1],
+                line_dashed: [25, 49, 50, 2, 1],
+                arrow_up: [39, 36, 22, 28 * this.canvasWidth / this.canvasHeight, .12],
+                arrow_down: [39, 36, 22, 28 * this.canvasWidth / this.canvasHeight, .12],
+                arrow_left: [35, 39, 30, 22 * this.canvasWidth / this.canvasHeight, .12],
+                arrow_right: [35, 39, 30, 22 * this.canvasWidth / this.canvasHeight, .12],
             }[preset];
-            if (!settings) { return; }
-            const [name, x, y, width, height, opacity] = settings;
-            const element = this.createElement('shape', { name, shape: preset === 'ellipse' ? 'ellipse' : 'rectangle', x, y, width, height, opacity, z_index: 2, styles: { fill: this.schema.primary_color || '#110b51', border_color: this.schema.secondary_color || '#efb43c', border_width: 0, border_radius: 0 } });
+            const presetDefinition = this.shapePresets.find(item => item.id === preset);
+            if (!settings || !presetDefinition) { return; }
+            const [x, y, width, height, opacity] = settings;
+            const shape = presetDefinition.shape;
+            const element = this.createElement('shape', {
+                name: presetDefinition.label,
+                shape,
+                x,
+                y,
+                width,
+                height,
+                opacity,
+                z_index: 2,
+                styles: {
+                    fill: shape.startsWith('line_') ? 'transparent' : (this.schema.primary_color || '#110b51'),
+                    border_color: this.schema.secondary_color || '#efb43c',
+                    border_width: shape.startsWith('line_') ? 1.5 : 0,
+                    border_style: preset === 'line_dashed' ? 'dashed' : 'solid',
+                    border_radius: shape === 'rounded_rectangle' ? 12 : 0,
+                },
+            });
             this.commitChange(() => { element._studioAdded = true; this.schema.layout_version = 2; this.elements.push(element); this.selectedId = element.id; });
             this.activePanel = 'canvas';
         },
@@ -2211,12 +2360,12 @@ function certificateStudio(config) {
                 schema,
             });
         },
-        saveTemplate(createNewVersion = false) {
+        createNewVersion() {
             if (this.isSaving || this.isAutoSaving || this.isRestoringDraft || this.isConflict) { return false; }
             clearTimeout(autoSaveTimer);
             autoSaveTimer = null;
             this.flushHistory();
-            if (!String(this.name).trim() || this.name.length > 150 || !String(this.category).trim() || this.category.length > 60 || this.description.length > 255 || (createNewVersion && this.versionChangeSummary.length > 255)) {
+            if (!String(this.name).trim() || this.name.length > 150 || !String(this.category).trim() || this.category.length > 60 || this.description.length > 255 || this.versionChangeSummary.length > 255) {
                 this.previewNotice = 'Revise el nombre, la categoría y la descripción. El resumen de versión admite hasta 255 caracteres.';
                 return false;
             }
@@ -2231,8 +2380,8 @@ function certificateStudio(config) {
             }
             if (typeof form.reportValidity === 'function' && !form.reportValidity()) { return false; }
             schemaInput.value = JSON.stringify(this.buildSchemaForSubmission());
-            versionInput.value = createNewVersion ? '1' : '0';
-            summaryInput.value = createNewVersion ? this.versionChangeSummary.trim() : '';
+            versionInput.value = '1';
+            summaryInput.value = this.versionChangeSummary.trim();
             revisionInput.value = this.baseRevision;
             for (const property of ['name', 'category', 'orientation', 'paper_format', 'description']) {
                 const stateProperty = property === 'paper_format' ? 'paperFormat' : property;
@@ -2242,9 +2391,9 @@ function certificateStudio(config) {
             if (!this.isOnline()) {
                 this.saveStatus = 'offline-pending';
                 this.isSaving = true;
-                if (createNewVersion) { this.previewNotice = 'Crear una nueva versión requiere conexión. El borrador se conservará localmente.'; }
+                this.previewNotice = 'Crear una nueva versión requiere conexión. El borrador se conservará localmente.';
                 this.saveSubmission = this.writeLocalDraft().finally(() => { this.isSaving = false; });
-                return !createNewVersion;
+                return false;
             }
             this.isSaving = true;
             this.saveStatus = 'saving';

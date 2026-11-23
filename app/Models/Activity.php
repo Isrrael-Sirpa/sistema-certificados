@@ -60,15 +60,6 @@ class Activity extends Model
         ];
     }
 
-    protected static function booted(): void
-    {
-        static::updating(function (Activity $activity): void {
-            if ($activity->isDirty(['requires_payment', 'cost_amount'])) {
-                throw ValidationException::withMessages(['cost_amount' => 'La modalidad y el monto quedan definidos al crear la actividad y no se pueden modificar.']);
-            }
-        });
-    }
-
     public function getFormattedCostAttribute(): string
     {
         return $this->requires_payment ? 'Bs '.number_format((float) $this->cost_amount, 2, '.', ',') : 'Sin costo';

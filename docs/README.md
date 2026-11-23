@@ -7,9 +7,9 @@ Bienvenido a la documentación oficial del **Sistema Web de Gestión, Generació
 ## 📚 Documentos Disponibles en la Carpeta `docs/`
 
 ### 1. 👥 [Manual de Usuario y Guía Operativa](MANUAL_USUARIO.md)
-Documento dirigido a **Autoridades Facultativas, Jefes de Carrera, Secretarías Académicas y Personal Administrativo de Cómputo**:
+Documento dirigido a **Autoridades Facultativas, Jefes de Carrera, Secretarías Académicas y Personal Administrativo del Departamento de Computación**:
 - **Matriz de Roles y Permisos Institucionales**:
-  - 👑 **Super Administrador (Cómputo y Sistemas)**: Control absoluto global, gestión de cuentas y administración de Carreras y Departamentos.
+  - 👑 **Super Administrador (Departamento de Computación)**: Control absoluto global, gestión de cuentas y administración de Carreras y Departamentos.
   - 🎓 **Jefe de Carrera / Departamento**: Dashboard, Actividades, Certificados, Beneficiarios, Diseñador de Plantillas y **Módulo de Reportes Estadísticos** (todo aislado estrictamente a su propia unidad).
   - 💼 **Secretaria de Carrera**: Dashboard, Actividades, Certificados, Beneficiarios, Diseñador de Plantillas y emisión masiva (aislado a su carrera; con restricción formal de acceso a Reportes).
   - ⚙️ **Operador**: Emisión y validación operativa de documentos.
@@ -94,7 +94,7 @@ php artisan serve --port=8000
 
 | Rol Institucional | Correo Electrónico | Contraseña | Alcance / Permisos |
 | :--- | :--- | :--- | :--- |
-| **Super Administrador (Cómputo)** | `admin@universidad.edu` | `Admin*2026` | Acceso Global a todas las carreras, gestión de cuentas y unidades organizacionales. |
+| **Super Administrador (Departamento de Computación)** | `admin@universidad.edu` | `Admin*2026` | Acceso Global a todas las carreras, gestión de cuentas y unidades organizacionales. |
 | **Jefe de Carrera (Ej. Química)** | `jefe.quimica@umsa.bo` | `password` | Gestión completa de su carrera (incluye Reportes Estadísticos y Diseñador). |
 | **Secretaria (Ej. Química)** | `secretaria.quimica@umsa.bo` | `password` | Gestión operativa de su carrera (excluida del módulo de Reportes). |
 | **Operador General** | `operador@universidad.edu` | `Admin*2026` | Operaciones centrales del Vicedecanato. |

@@ -868,6 +868,140 @@ class CertificateTemplateDesignerTest extends TestCase
         $this->assertSame('Autoguardado del diseñador', $template->fresh()->configuration['elements'][0]['content']);
     }
 
+    public function test_designer_autosave_persists_consecutive_changes_using_the_latest_server_revision(): void
+    {
+        $template = CertificateTemplate::firstOrFail();
+        $versionCount = $template->versions()->count();
+        $revision = $this->actingAs($this->adminUser)
+            ->get(route('templates.designer', $template))
+            ->assertOk()
+            ->viewData('designerRevision');
+        $schema = $template->configuration;
+        $schema['elements'][0]['content'] = 'Primer cambio pendiente';
+
+        $firstResponse = $this->putJson(route('templates.designer.update', $template), [
+            'name' => $template->name,
+            'category' => $template->category,
+            'orientation' => $template->orientation,
+            'paper_format' => $schema['page']['paper_format'],
+            'schema_json' => json_encode($schema),
+            'expected_revision' => $revision,
+            'autosave' => true,
+        ])->assertOk();
+
+        $schema['elements'][0]['content'] = 'Segundo cambio pendiente';
+        $this->putJson(route('templates.designer.update', $template), [
+            'name' => $template->name,
+            'category' => $template->category,
+            'orientation' => $template->orientation,
+            'paper_format' => $schema['page']['paper_format'],
+            'schema_json' => json_encode($schema),
+            'expected_revision' => $firstResponse->json('revision'),
+            'autosave' => true,
+        ])->assertOk();
+
+        $this->assertSame('Segundo cambio pendiente', $template->fresh()->configuration['elements'][0]['content']);
+        $this->assertSame($versionCount, $template->versions()->count());
+    }
+
+    public function test_designer_autosave_rejects_a_second_tab_with_a_stale_revision_without_overwriting(): void
+    {
+        $template = CertificateTemplate::firstOrFail();
+        $revision = $this->actingAs($this->adminUser)
+            ->get(route('templates.designer', $template))
+            ->assertOk()
+            ->viewData('designerRevision');
+        $firstSchema = $template->configuration;
+        $firstSchema['elements'][0]['content'] = 'Cambio guardado desde la primera pestaña';
+        $secondSchema = $template->configuration;
+        $secondSchema['elements'][0]['content'] = 'Cambio obsoleto desde la segunda pestaña';
+
+        $this->putJson(route('templates.designer.update', $template), [
+            'name' => $template->name,
+            'category' => $template->category,
+            'orientation' => $template->orientation,
+            'paper_format' => $firstSchema['page']['paper_format'],
+            'schema_json' => json_encode($firstSchema),
+            'expected_revision' => $revision,
+            'autosave' => true,
+        ])->assertOk();
+
+        $this->putJson(route('templates.designer.update', $template), [
+            'name' => $template->name,
+            'category' => $template->category,
+            'orientation' => $template->orientation,
+            'paper_format' => $secondSchema['page']['paper_format'],
+            'schema_json' => json_encode($secondSchema),
+            'expected_revision' => $revision,
+            'autosave' => true,
+        ])->assertStatus(409);
+
+        $this->assertSame('Cambio guardado desde la primera pestaña', $template->fresh()->configuration['elements'][0]['content']);
+    }
+
+    public function test_designer_view_uses_autosave_and_keeps_version_creation_as_a_separate_action(): void
+    {
+        $template = CertificateTemplate::firstOrFail();
+
+        $response = $this->actingAs($this->adminUser)->get(route('templates.designer', $template))->assertOk();
+
+        $response->assertDontSee('Guardar cambios')
+            ->assertSee('Crear nueva versión')
+            ->assertSee('scheduleAutoSave(1500)', false)
+            ->assertSee('Respaldo local · sincronización pendiente')
+            ->assertSee('shapePresets');
+    }
+
+    public function test_designer_autosave_persists_new_shapes_and_their_editable_styles(): void
+    {
+        $template = CertificateTemplate::firstOrFail();
+        $revision = $this->actingAs($this->adminUser)
+            ->get(route('templates.designer', $template))
+            ->assertOk()
+            ->viewData('designerRevision');
+        $schema = $template->configuration;
+        $schema['elements'] = [
+            [
+                'id' => 'triangle-test',
+                'type' => 'shape',
+                'shape' => 'triangle',
+                'name' => 'Triángulo',
+                'x' => 21,
+                'y' => 32,
+                'width' => 18,
+                'height' => 24,
+                'styles' => ['fill' => '#123456', 'border_color' => '#abcdef', 'border_width' => 2, 'border_style' => 'solid'],
+            ],
+            [
+                'id' => 'line-test',
+                'type' => 'shape',
+                'shape' => 'line_dashed',
+                'name' => 'Línea discontinua',
+                'x' => 42,
+                'y' => 55,
+                'width' => 30,
+                'height' => 2,
+                'styles' => ['fill' => 'transparent', 'border_color' => '#654321', 'border_width' => 1.5, 'border_style' => 'dashed'],
+            ],
+        ];
+
+        $this->putJson(route('templates.designer.update', $template), [
+            'name' => $template->name,
+            'category' => $template->category,
+            'orientation' => $template->orientation,
+            'paper_format' => $schema['page']['paper_format'],
+            'schema_json' => json_encode($schema),
+            'expected_revision' => $revision,
+            'autosave' => true,
+        ])->assertOk();
+
+        $savedShapes = $template->fresh()->configuration['elements'];
+        $this->assertSame(['triangle', 'line_dashed'], array_column($savedShapes, 'shape'));
+        $this->assertSame('#123456', $savedShapes[0]['styles']['fill']);
+        $this->assertSame(1.5, $savedShapes[1]['styles']['border_width']);
+        $this->assertSame('dashed', $savedShapes[1]['styles']['border_style']);
+    }
+
     public function test_designer_autosave_returns_409_when_revision_is_stale(): void
     {
         $template = CertificateTemplate::firstOrFail();

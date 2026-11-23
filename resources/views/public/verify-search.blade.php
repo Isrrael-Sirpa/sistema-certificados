@@ -41,7 +41,7 @@
             @endif
 
             <div class="ft-eyebrow text-action">
-                {{ $settings['portal_verify_tagline'] ?? 'Universidad Mayor de San Andrés • Facultad de Tecnología' }}
+                {{ $settings['portal_verify_tagline'] ?? 'Universidad Mayor de San Andrés - Facultad de Tecnología' }}
             </div>
             <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-brand mt-3">
                 {{ $settings['portal_verify_title'] ?? 'Verificación Oficial de Certificados' }}
@@ -54,7 +54,7 @@
         <div class="ft-verify-body space-y-6">
             @if(session('error'))
                 <div class="p-4 bg-red-50 text-red-800 rounded-2xl border border-red-200 text-sm flex items-start gap-3">
-                    <svg class="w-5 h-5 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <x-icon name="alert-circle" class="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
                     <div class="font-medium">{{ session('error') }}</div>
                 </div>
             @endif
@@ -65,7 +65,7 @@
                         @click="openScannerModal()"
                         class="ft-scan-button w-full py-4 px-4 sm:px-6 bg-gradient-to-r from-brand via-brand to-brand-deep hover:from-brand-deep hover:to-brand-deep text-white text-sm font-bold rounded-2xl shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-3 cursor-pointer border border-brand/20 active:scale-98 group">
                     <div class="w-9 h-9 shrink-0 rounded-xl bg-white/10 flex items-center justify-center group-hover:scale-110 transition-transform shadow-xs">
-                        <svg class="w-5 h-5 text-indigo-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                        <x-icon name="camera" class="w-5 h-5 text-indigo-200" />
                     </div>
                     <span class="text-sm sm:text-base">Escanear código QR <span class="hidden sm:inline">con cámara</span></span>
                     <span class="hidden sm:inline ml-1 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Cámara / Móvil</span>
@@ -89,7 +89,7 @@
                     </label>
                     <div class="relative rounded-2xl shadow-xs">
                         <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                            <svg class="h-6 w-6 text-brand-hover" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            <x-icon name="file-text" class="h-6 w-6 text-brand-hover" />
                         </div>
                         <input type="text" name="certificate_code" id="certificate_code" x-ref="certificateCodeInput"
                                value="{{ old('certificate_code') }}" required
@@ -97,7 +97,7 @@
                                placeholder="{{ $settings['portal_verify_code_placeholder'] ?? 'EJ: CERT-2026-000001' }}">
                     </div>
                     <p class="text-xs text-slate-500 mt-2 flex items-center gap-1.5">
-                        <svg class="w-4 h-4 text-sky-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        <x-icon name="info" class="w-4 h-4 text-sky-600 shrink-0" />
                         <span>Ingrese el código del certificado o el nombre y/o apellido de su titular.</span>
                     </p>
                 </div>
@@ -105,7 +105,7 @@
                 <div class="pt-2">
                     <button type="submit"
                             class="w-full py-4 px-6 bg-action hover:bg-action-hover text-white text-base font-bold rounded-2xl shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98">
-                        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                        <x-icon name="search" class="w-5 h-5 text-white" />
                         <span>Verificar autenticidad</span>
                     </button>
                 </div>
@@ -166,7 +166,7 @@
                     @if($showQrCard)
                         <div @click="openScannerModal()" class="flex items-start gap-3.5 p-4 bg-slate-50 hover:bg-slate-100/80 rounded-2xl border border-slate-200/80 cursor-pointer transition-all group">
                             <div class="w-10 h-10 rounded-xl bg-brand-soft text-brand group-hover:bg-brand group-hover:text-white flex items-center justify-center shrink-0 border border-brand/10 transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
+                                <x-icon name="qr-code" class="w-5 h-5" />
                             </div>
                             <div>
                                 <span class="font-bold text-slate-800 block text-xs group-hover:text-brand">
@@ -180,7 +180,7 @@
                     @if($showValCard)
                         <div class="flex items-start gap-3.5 p-4 bg-slate-50 rounded-2xl border border-slate-200/80">
                             <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                <x-icon name="clock-3" class="w-5 h-5" />
                             </div>
                             <div>
                                 <span class="font-bold text-slate-800 block text-xs">
@@ -194,7 +194,7 @@
                     @if($showTypesCard)
                         <div class="flex items-start gap-3.5 p-4 bg-slate-50 rounded-2xl border border-slate-200/80 sm:col-span-2">
                             <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center shrink-0 border border-purple-100 font-bold text-lg">
-                                🎓
+                                <x-icon name="graduation-cap" class="size-4 align-middle" />
                             </div>
                             <div>
                                 <span class="font-bold text-slate-800 block text-xs">
@@ -230,7 +230,7 @@
             <div class="p-5 bg-gradient-to-r from-brand to-brand-deep text-white flex items-center justify-between">
                 <div class="flex items-center gap-3">
                     <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center border border-white/20">
-                        <svg class="w-5 h-5 text-indigo-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
+                        <x-icon name="qr-code" class="w-5 h-5 text-indigo-200" />
                     </div>
                     <div>
                         <h3 class="text-sm font-bold text-white">Lector QR de Certificados</h3>
@@ -239,7 +239,7 @@
                 </div>
 
                 <button type="button" @click="closeScannerModal()" class="text-white/80 hover:text-white p-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    <x-icon name="x" class="w-5 h-5" />
                 </button>
             </div>
 
@@ -248,7 +248,7 @@
 
                 <!-- Estado: Mensaje de Éxito / Redireccionando -->
                 <div x-show="scanSuccess" x-cloak class="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl flex items-center gap-3">
-                    <svg class="w-6 h-6 text-emerald-600 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <x-icon name="check-circle-2" class="w-6 h-6 text-emerald-600 animate-bounce" />
                     <div>
                         <span class="font-bold text-xs block">¡Código QR Validado!</span>
                         <span class="text-[11px]" x-text="scanSuccessMessage">Redirigiendo a la verificación oficial...</span>
@@ -257,7 +257,7 @@
 
                 <!-- Estado: Mensaje de Error -->
                 <div x-show="scanError" x-cloak class="p-4 bg-red-50 border border-red-200 text-red-800 rounded-2xl flex items-start gap-3">
-                    <svg class="w-5 h-5 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <x-icon name="alert-circle" class="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
                     <div>
                         <span class="font-bold text-xs block">Aviso del Lector</span>
                         <span class="text-[11px]" x-text="scanErrorMessage"></span>
@@ -284,7 +284,7 @@
 
                     <!-- Indicador de Carga de Cámara -->
                     <div x-show="loadingCamera" class="absolute inset-0 bg-slate-900/90 flex flex-col items-center justify-center text-white gap-2 z-10">
-                        <svg class="animate-spin h-8 w-8 text-sky-400" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                        <x-icon name="loader-circle" class="animate-spin h-8 w-8 text-sky-400" />
                         <span class="text-xs font-semibold">Activando cámara...</span>
                     </div>
                 </div>
@@ -296,7 +296,7 @@
                                 @click="switchCamera()"
                                 x-show="hasMultipleCameras"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
-                            <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                            <x-icon name="refresh-ccw" class="w-3.5 h-3.5 text-slate-600" />
                             <span>Cambiar Cámara</span>
                         </button>
 
@@ -308,8 +308,8 @@
                         <input type="file" id="qr-file-input" accept="image/*" class="hidden" @change="handleFileScan($event)">
                         <label for="qr-file-input"
                                class="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors">
-                            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                            <span>📁 ¿Tiene una foto o archivo del QR? Subir imagen</span>
+                            <x-icon name="image" class="w-4 h-4 text-slate-500" />
+                            <span><x-icon name="folder" class="size-4 align-middle" /> ¿Tiene una foto o archivo del QR? Subir imagen</span>
                         </label>
                     </div>
                 </div>

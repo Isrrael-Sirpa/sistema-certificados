@@ -53,7 +53,7 @@
 
         <div class="ft-form-hero" style="margin-bottom:0">
             <div>
-                <span class="ft-form-kicker">Gestión académica · Nueva actividad</span>
+                <span class="ft-form-kicker">Gestión académica - Nueva actividad</span>
                 <h2>Prepara tu próximo evento.</h2>
                 <p>Organiza la actividad, define quiénes pueden participar y elige la presentación de sus certificados.</p>
             </div>
@@ -70,8 +70,8 @@
 
             <!-- SECCIÓN 1: DATOS GENERALES DE LA ACTIVIDAD -->
             <div id="activity-info" class="ft-form-section space-y-5 scroll-mt-28">
-                <div class="border-b border-slate-100 pb-2">
-                    <h4 class="text-xs font-bold text-brand uppercase tracking-wider flex items-center gap-2">
+                <div class="rounded-xl border border-blue-100 bg-blue-50/70 p-3 sm:p-4">
+                    <h4 class="text-xs font-bold text-blue-950 uppercase tracking-wider flex items-center gap-2">
                         <span class="w-5 h-5 rounded-md bg-brand/10 text-brand flex items-center justify-center text-[11px] font-bold">1</span>
                         <span>Datos Académicos del Evento</span>
                     </h4>
@@ -110,6 +110,15 @@
                         <input type="number" name="academic_hours" id="academic_hours" value="{{ old('academic_hours', 40) }}" min="0" required
                                class="w-full py-2 px-3 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
                     </div>
+                </div>
+
+                <div class="max-w-xl">
+                    <label for="modality" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Modalidad</label>
+                    <select name="modality" id="modality" class="ft-input w-full">
+                        <option value="Presencial" {{ old('modality', 'Presencial') === 'Presencial' ? 'selected' : '' }}>Presencial</option>
+                        <option value="Virtual" {{ old('modality') === 'Virtual' ? 'selected' : '' }}>Virtual</option>
+                        <option value="Semipresencial" {{ old('modality') === 'Semipresencial' ? 'selected' : '' }}>Mixto</option>
+                    </select>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -183,8 +192,8 @@
 
             <!-- SECCIÓN 2: RESOLUCIÓN Y ALCANCE DE CARRERAS -->
             <div id="activity-audience" class="ft-form-section space-y-5 scroll-mt-28">
-                <div class="border-b border-slate-100 pb-2">
-                    <h4 class="text-xs font-bold text-brand uppercase tracking-wider flex items-center gap-2">
+                <div class="rounded-xl border border-blue-100 bg-blue-50/70 p-3 sm:p-4">
+                    <h4 class="text-xs font-bold text-blue-950 uppercase tracking-wider flex items-center gap-2">
                         <span class="w-5 h-5 rounded-md bg-brand/10 text-brand flex items-center justify-center text-[11px] font-bold">2</span>
                         <span>Marco Normativo y Carreras Habilitadas</span>
                     </h4>
@@ -252,9 +261,9 @@
 
             <!-- SECCIÓN 3: TIPO DE CERTIFICADO Y POLÍTICA DE VIGENCIA/NOTAS -->
             <div id="activity-certification" class="ft-form-section space-y-6 scroll-mt-28">
-                <div class="border-b border-slate-100 pb-2 flex items-center justify-between">
+                <div class="rounded-xl border border-blue-100 bg-blue-50/70 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <h4 class="text-xs font-bold text-brand uppercase tracking-wider flex items-center gap-2">
+                        <h4 class="text-xs font-bold text-blue-950 uppercase tracking-wider flex items-center gap-2">
                             <span class="w-5 h-5 rounded-md bg-brand/10 text-brand flex items-center justify-center text-[11px] font-bold">3</span>
                             <span>Tipo de Certificado Oficial y Políticas de Emisión</span>
                         </h4>
@@ -287,7 +296,7 @@
                                 <input type="radio" name="validity_mode" value="permanent" x-model="validityMode" class="mt-0.5 text-brand focus:ring-brand">
                                 <div>
                                     <div class="flex items-center gap-1.5 font-bold text-xs text-slate-900">
-                                        <span>♾️</span> Vigencia Permanente / Vitalicia
+                                        <span><x-icon name="infinity" class="size-4 align-middle" /></span> Vigencia Permanente / Vitalicia
                                     </div>
                                     <p class="text-[11px] text-slate-500 mt-0.5">El certificado no vence jamás. Solo registrará la fecha en que fue otorgado.</p>
                                 </div>
@@ -298,7 +307,7 @@
                                 <input type="radio" name="validity_mode" value="temporal" x-model="validityMode" class="mt-0.5 text-brand focus:ring-brand">
                                 <div>
                                     <div class="flex items-center gap-1.5 font-bold text-xs text-slate-900">
-                                        <span>⏳</span> Con Vencimiento Temporal
+                                        <x-icon name="hourglass" class="size-4 align-middle" /> Con Vencimiento Temporal
                                     </div>
                                     <p class="text-[11px] text-slate-500 mt-0.5">El certificado expirará luego de un período regulado por la institución.</p>
                                 </div>
@@ -307,7 +316,7 @@
 
                         <!-- Temporal Duration Selector (shown only if temporal) -->
                         <div x-show="validityMode === 'temporal'" x-cloak class="mt-3 p-4 bg-white rounded-xl border border-slate-200 space-y-3">
-                            <label for="validity_years" class="ft-field-label">Duración de la validez</label>
+                            <label for="validity_years" class="ft-field-label"><x-icon name="hourglass" class="size-4 align-middle" /> Duración de la validez</label>
                             <div class="flex flex-wrap items-center gap-3">
                                 <input type="number" id="validity_years" name="validity_years" x-model.number="validityYears" min="1" max="50" :required="validityMode === 'temporal'" :disabled="validityMode !== 'temporal'" class="ft-input max-w-28">
                                 <span class="text-sm text-muted">años desde la emisión</span>
@@ -323,7 +332,7 @@
                     <!-- Score and Evaluation Options (Shown if currentType?.has_score or user wants) -->
                     <div x-show="currentType && currentType.has_score" x-cloak class="pt-4 border-t border-slate-200 space-y-3">
                         <div class="flex items-center gap-2">
-                            <span class="text-base">📊</span>
+                            <span class="text-base"><x-icon name="chart-no-axes-column-increasing" class="size-4 align-middle" /></span>
                             <h5 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Configuración de Calificación y Puntajes</h5>
                         </div>
                         <p class="text-xs text-slate-500">
@@ -366,7 +375,7 @@
                                 <label class="ft-template-choice" x-show="templateVisible({{ $tpl->id }})" :class="String(selectedTemplateId) === '{{ $tpl->id }}' ? 'is-selected' : ''">
                                     <input type="radio" name="certificate_template_id" value="{{ $tpl->id }}" x-model="selectedTemplateId" class="sr-only">
                                     <div class="ft-choice-preview">@include('templates.thumbnail', ['tpl' => $tpl])</div>
-                                    <span class="flex items-start justify-between gap-2"><strong class="text-sm text-brand">{{ $tpl->name }}</strong><span class="text-brand" x-show="String(selectedTemplateId) === '{{ $tpl->id }}'" aria-hidden="true">✓</span></span>
+                                    <span class="flex items-start justify-between gap-2"><strong class="text-sm text-brand">{{ $tpl->name }}</strong><span class="text-brand" x-show="String(selectedTemplateId) === '{{ $tpl->id }}'" aria-hidden="true"><x-icon name="check" class="size-4 align-middle" /></span></span>
                                     <span class="block text-xs text-muted mt-2">{{ $paperFormats[$tpl->configuration['page']['paper_format'] ?? 'a4']['name'] ?? 'A4' }} {{ $tpl->orientation === 'landscape' ? 'horizontal' : 'vertical' }} · {{ $tpl->configuration['page']['width_mm'] ?? ($tpl->orientation === 'portrait' ? 210 : 297) }} × {{ $tpl->configuration['page']['height_mm'] ?? ($tpl->orientation === 'portrait' ? 297 : 210) }} mm · v{{ $tpl->current_version }}.0</span>
                                     <span class="block text-xs text-muted mt-1">{{ $tpl->organizationalUnit?->name ?? 'Institucional · Compartida' }}</span>
                                 </label>
@@ -378,7 +387,11 @@
                     </fieldset>
                 </div>
             </div>
-
+            <div class="max-w-xl">
+                    <label for="custom_title" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Título especial del certificado (opcional)</label>
+                    <input type="text" name="custom_title" id="custom_title" value="{{ old('custom_title') }}" maxlength="255" class="ft-input w-full" placeholder="Ej: CERTIFICADO DE APROBACIÓN CON MENCIÓN DE HONOR">
+                    @error('custom_title')<p class="ft-field-error">{{ $message }}</p>@enderror
+                </div>
             <!-- BOTONES DE ACCIÓN -->
             <div class="ft-form-actions">
                 <a href="{{ route('activities.index') }}" class="px-5 py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900">

@@ -121,7 +121,26 @@
             }
         @endphp
         @if(in_array($type, ['shape', 'band', 'rectangle', 'ellipse'], true))
-            <div class="element" style="{{ $position }}background:{{ $styles['fill'] ?? $primary }};border:{{ (float) ($styles['border_width'] ?? 0) * $unit }}pt {{ $borderStyle }} {{ $styles['border_color'] ?? $secondary }};border-radius:{{ ($element['shape'] ?? $type) === 'ellipse' ? '50%' : ((float) ($styles['border_radius'] ?? 0) * $unit).'pt' }};"></div>
+            @php
+                $shapeName = $element['shape'] ?? $type;
+            @endphp
+            @if(in_array($shapeName, ['triangle', 'right_triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'chevron', 'arrow_up', 'arrow_down', 'arrow_left', 'arrow_right', 'line_horizontal', 'line_vertical', 'line_diagonal_up', 'line_diagonal_down', 'line_dashed'], true))
+                @php
+                    $shapeSvg = view('certificates.templates.shape_svg', [
+                        'shapeName' => $shapeName,
+                        'shapeFill' => $styles['fill'] ?? $primary,
+                        'shapeBorderColor' => $styles['border_color'] ?? $secondary,
+                        'shapeBorderWidth' => (float) ($styles['border_width'] ?? 0) * $unit * 100 / max(1, $width * 72 / 25.4),
+                        'shapeBorderStyle' => $styles['border_style'] ?? $borderStyle,
+                    ])->render();
+                    $shapeSvgDataUri = 'data:image/svg+xml;base64,'.base64_encode($shapeSvg);
+                @endphp
+                <div class="element" style="{{ $position }}">
+                    <img src="{{ $shapeSvgDataUri }}" style="display:block;width:100%;height:100%;" alt="">
+                </div>
+            @else
+                <div class="element" style="{{ $position }}background:{{ $styles['fill'] ?? $primary }};border:{{ (float) ($styles['border_width'] ?? 0) * $unit }}pt {{ $borderStyle }} {{ $styles['border_color'] ?? $secondary }};border-radius:{{ in_array($shapeName, ['ellipse', 'circle'], true) ? '50%' : ((float) ($styles['border_radius'] ?? 0) * $unit).'pt' }};"></div>
+            @endif
         @elseif(in_array($type, ['logo', 'image', 'background', 'stamp', 'watermark'], true))
             <div class="element asset" style="{{ $position }}">
                 @if($asset)<img src="{{ $asset }}" alt="{{ $element['name'] ?? '' }}">@elseif($type === 'watermark')<span style="font-size:48pt;color:{{ $primary }};">{{ $element['watermark_text'] ?? 'UMSA' }}</span>@endif

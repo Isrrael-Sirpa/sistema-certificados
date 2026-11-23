@@ -119,7 +119,7 @@
                 <section class="ft-form-section">
                     <button type="button" @click="detailsOpen = !detailsOpen" :aria-expanded="detailsOpen" aria-controls="beneficiary-extra-fields" class="flex w-full items-center justify-between gap-4 text-left">
                         <span class="flex gap-3 items-start"><span class="ft-section-number">03</span><span><strong class="block text-base text-brand">Datos complementarios</strong><span class="block ft-field-help">Título académico, contacto y observaciones. Opcionales.</span></span></span>
-                        <span class="text-brand text-xl" aria-hidden="true" x-text="detailsOpen ? '−' : '+'">+</span>
+                        <span class="text-brand text-xl" aria-hidden="true" x-html="lucideIconSvg(detailsOpen ? 'minus' : 'plus', 'size-4')"></span>
                     </button>
                     <div id="beneficiary-extra-fields" x-show="detailsOpen" x-cloak class="mt-6 grid gap-5 sm:grid-cols-2">
                         <div>

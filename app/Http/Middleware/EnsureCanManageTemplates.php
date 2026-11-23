@@ -20,6 +20,7 @@ class EnsureCanManageTemplates
                 'templates.index',
                 'templates.designer',
                 'templates.designer.update',
+                'templates.duplicate',
                 'templates.preview',
                 'templates.live-preview',
             );

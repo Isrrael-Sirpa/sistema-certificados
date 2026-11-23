@@ -40,7 +40,12 @@ class ActivityManagementTest extends TestCase
         $response->assertStatus(200);
         $response->assertViewIs('activities.show');
         $response->assertSee($activity->name);
-        $response->assertSee('Diseño y Personalización de Certificado');
+        $response->assertSee('Vista previa del certificado');
+        $response->assertSee('bg-accent', false);
+        $response->assertDontSee('Ver / Ajustar Parámetros');
+        $response->assertSee('fileExtension', false);
+        $response->assertSee('fileSize', false);
+        $response->assertSee('clearFile(); enrollExcelModal = false', false);
         $response->assertSee('Certificados Emitidos en este Evento');
         $response->assertSee('Nómina de Participantes de esta Actividad');
     }
@@ -118,6 +123,79 @@ class ActivityManagementTest extends TestCase
         $this->assertNotNull($config);
         $this->assertEquals('V-FCPN N° 120/2026', $config->custom_fields_schema['resolucion'] ?? null);
         $this->assertEquals('Presencial', $config->custom_fields_schema['modalidad'] ?? null);
+    }
+
+    public function test_activity_creation_saves_modality_and_optional_custom_title(): void
+    {
+        $type = CertificateType::where('code', 'asistencia')->firstOrFail();
+
+        $response = $this->actingAs($this->adminUser)->post(route('activities.store'), [
+            'name' => 'Seminario de modalidad virtual',
+            'activity_type' => 'Seminario',
+            'certificate_type_id' => $type->id,
+            'start_date' => now()->toDateString(),
+            'end_date' => now()->addDay()->toDateString(),
+            'academic_hours' => 8,
+            'requires_payment' => '0',
+            'modality' => 'Virtual',
+            'custom_title' => 'CONSTANCIA DE PARTICIPACIÓN',
+            'resolution_number' => 'R-15/2026',
+            'status' => 'activa',
+            'validity_mode' => 'permanent',
+            'show_score_on_pdf' => '1',
+            'show_score_on_portal' => '1',
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+
+        $activity = Activity::where('name', 'Seminario de modalidad virtual')->firstOrFail();
+        $config = ActivityCertificateConfig::where('activity_id', $activity->id)->firstOrFail();
+        $this->assertSame('CONSTANCIA DE PARTICIPACIÓN', $config->custom_title);
+        $this->assertSame('Virtual', $config->custom_fields_schema['modalidad']);
+        $this->assertSame('R-15/2026', $activity->resolution_number);
+    }
+
+    public function test_activity_edit_recovers_and_updates_modality_custom_title_and_resolution(): void
+    {
+        $activity = Activity::firstOrFail();
+        $type = CertificateType::where('code', 'asistencia')->firstOrFail();
+        $config = ActivityCertificateConfig::updateOrCreate(
+            ['activity_id' => $activity->id],
+            ['custom_title' => 'TÍTULO ANTERIOR', 'custom_fields_schema' => ['modalidad' => 'Presencial']]
+        );
+
+        $this->actingAs($this->adminUser)
+            ->get(route('activities.edit', $activity))
+            ->assertOk()
+            ->assertSee('name="modality"', false)
+            ->assertSee('name="custom_title"', false)
+            ->assertSee('TÍTULO ANTERIOR')
+            ->assertSee('name="resolution_number"', false);
+
+        $response = $this->actingAs($this->adminUser)->put(route('activities.update', $activity), [
+            'name' => $activity->name,
+            'activity_type' => $activity->activity_type,
+            'certificate_type_id' => $type->id,
+            'start_date' => $activity->start_date->toDateString(),
+            'end_date' => $activity->end_date->toDateString(),
+            'academic_hours' => $activity->academic_hours,
+            'modality' => 'Semipresencial',
+            'custom_title' => '',
+            'resolution_number' => 'R-22/2026',
+            'status' => $activity->status,
+            'target_audience_mode' => $activity->target_audience_mode,
+            'validity_mode' => 'permanent',
+            'show_score_on_pdf' => '1',
+            'show_score_on_portal' => '1',
+        ]);
+
+        $response->assertRedirect();
+        $savedConfig = $config->fresh();
+        $this->assertSame('Semipresencial', $savedConfig->custom_fields_schema['modalidad']);
+        $this->assertNull($savedConfig->custom_title);
+        $this->assertSame('R-22/2026', $activity->fresh()->resolution_number);
+        $this->assertSame('R-22/2026', $savedConfig->custom_fields_schema['resolucion']);
     }
 
     public function test_batch_issue_generates_certificates_correctly(): void

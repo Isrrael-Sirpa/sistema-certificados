@@ -10,7 +10,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
         <div>
             <h2 class="text-lg font-bold text-brand flex items-center gap-2">
-                <span>🏛️</span> Biblioteca de Identidad Universitaria
+                <span><x-icon name="landmark" class="size-4 align-middle" /></span> Biblioteca de Identidad Universitaria
             </h2>
             <p class="text-xs text-slate-500 mt-1">Recursos oficiales disponibles para su incorporación en plantillas y actividades del Vicedecanato</p>
         </div>
@@ -18,7 +18,7 @@
         <div class="flex items-center gap-3">
             <button @click="uploadModalOpen = true"
                     class="inline-flex items-center gap-2 px-4 py-2.5 bg-action hover:bg-action-hover text-white text-xs font-bold rounded-xl shadow-xs transition-all transform hover:-translate-y-0.5 cursor-pointer">
-                <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                <x-icon name="plus" class="w-4 h-4 text-white" />
                 <span>Nuevo Recurso Oficial</span>
             </button>
         </div>
@@ -32,19 +32,19 @@
         </a>
         <a href="{{ route('assets.index', ['type' => 'logo']) }}"
            class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all {{ $type === 'logo' ? 'bg-brand text-white shadow-xs' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200' }}">
-            🛡️ Logos y Escudos ({{ $counts['logo'] }})
+            <x-icon name="shield-check" class="size-4 align-middle" /> Logos y Escudos ({{ $counts['logo'] }})
         </a>
         <a href="{{ route('assets.index', ['type' => 'signature']) }}"
            class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all {{ $type === 'signature' ? 'bg-brand text-white shadow-xs' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200' }}">
-            ✍️ Firmas Digitalizadas ({{ $counts['signature'] }})
+            <x-icon name="pencil-line" class="size-4 align-middle" /> Firmas Digitalizadas ({{ $counts['signature'] }})
         </a>
         <a href="{{ route('assets.index', ['type' => 'stamp']) }}"
            class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all {{ $type === 'stamp' ? 'bg-brand text-white shadow-xs' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200' }}">
-            ⭕ Sellos Oficiales ({{ $counts['stamp'] }})
+            <x-icon name="circle" class="size-4 align-middle" /> Sellos Oficiales ({{ $counts['stamp'] }})
         </a>
         <a href="{{ route('assets.index', ['type' => 'watermark']) }}"
            class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all {{ $type === 'watermark' ? 'bg-brand text-white shadow-xs' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200' }}">
-            💧 Marcas de Agua ({{ $counts['watermark'] }})
+            <x-icon name="droplet" class="size-4 align-middle" /> Marcas de Agua ({{ $counts['watermark'] }})
         </a>
     </div>
 
@@ -56,7 +56,7 @@
                 <div class="h-44 bg-gradient-to-br from-slate-50 to-slate-100/70 p-4 flex items-center justify-center relative border-b border-slate-100">
                     @if($asset->is_mandatory)
                         <span class="absolute top-3 left-3 bg-amber-500/10 text-amber-800 border border-amber-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
-                            <span class="text-amber-600">★</span> Obligatorio
+                            <span class="text-amber-600"><x-icon name="star" class="size-4 align-middle" /></span> Obligatorio
                         </span>
                     @endif
 
@@ -78,11 +78,11 @@
                 <div class="p-4 space-y-3 flex-1 flex flex-col justify-between">
                     <div>
                         <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            @if($asset->type === 'logo') 🛡️ Logo Institucional
-                            @elseif($asset->type === 'signature') ✍️ Firma de Autoridad
-                            @elseif($asset->type === 'stamp') ⭕ Sello Oficial
-                            @elseif($asset->type === 'watermark') 💧 Marca de Agua
-                            @else 🎨 Recurso Gráfico
+                            @if($asset->type === 'logo') <x-icon name="shield-check" class="size-4 align-middle" /> Logo Institucional
+                            @elseif($asset->type === 'signature') <x-icon name="pencil-line" class="size-4 align-middle" /> Firma de Autoridad
+                            @elseif($asset->type === 'stamp') <x-icon name="circle" class="size-4 align-middle" /> Sello Oficial
+                            @elseif($asset->type === 'watermark') <x-icon name="droplet" class="size-4 align-middle" /> Marca de Agua
+                            @else <x-icon name="palette" class="size-4 align-middle" /> Recurso Gráfico
                             @endif
                         </div>
                         <h4 class="text-sm font-bold text-slate-900 mt-1 line-clamp-1" title="{{ $asset->name }}">
@@ -123,7 +123,7 @@
         @empty
             <div class="col-span-full ft-panel bg-white rounded-2xl p-12 text-center border border-slate-200">
                 <div class="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto text-2xl mb-3">
-                    📁
+                    <x-icon name="folder" class="size-4 align-middle" />
                 </div>
                 <h3 class="text-sm font-bold text-slate-800">No se encontraron recursos registrados</h3>
                 <p class="text-xs text-slate-500 mt-1">Comience subiendo logos, firmas o sellos para sus certificados universitarios.</p>
@@ -167,12 +167,12 @@
                     </label>
                     <select id="asset-upload-type" name="type" x-model="currentType" required
                             class="w-full py-2.5 px-3 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
-                        <option value="logo">🛡️ Logo / Escudo Institucional</option>
-                        <option value="signature">✍️ Firma Digitalizada de Autoridad</option>
-                        <option value="stamp">⭕ Sello Oficial / Seco</option>
-                        <option value="watermark">💧 Marca de Agua Transparente</option>
-                        <option value="background">🖼️ Fondo / Patrón Institucional</option>
-                        <option value="decorative">✨ Elemento Decorativo / Marco</option>
+                        <option value="logo"> Logo / Escudo Institucional</option>
+                        <option value="signature"> Firma Digitalizada de Autoridad</option>
+                        <option value="stamp"> Sello Oficial / Seco</option>
+                        <option value="watermark"> Marca de Agua Transparente</option>
+                        <option value="background"> Fondo / Patrón Institucional</option>
+                        <option value="decorative"> Elemento Decorativo / Marco</option>
                     </select>
                 </div>
 
@@ -216,7 +216,7 @@
                     <p class="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
                         Formatos: <strong class="text-slate-700">Imágenes SVG, PNG, JPG, WebP, GIF, BMP; PDF, Word, Excel, PowerPoint, TXT y RTF</strong> (Máx. 5 MB).<br>
                         <span class="text-slate-400">Los documentos se consultan desde la biblioteca y no se insertan como imágenes en el certificado.</span><br>
-                        <span class="text-slate-400">💡 <strong>Marcas de agua y logos:</strong> Se recomienda PNG con fondo transparente o SVG para nitidez perfecta. Las imágenes JPG de alta resolución también son procesadas automáticamente para el motor PDF.</span>
+                        <span class="text-slate-400"><x-icon name="lightbulb" class="size-4 align-middle" /> <strong>Marcas de agua y logos:</strong> Se recomienda PNG con fondo transparente o SVG para nitidez perfecta. Las imágenes JPG de alta resolución también son procesadas automáticamente para el motor PDF.</span>
                     </p>
                 </div>
 

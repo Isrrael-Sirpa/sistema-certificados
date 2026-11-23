@@ -7,6 +7,7 @@ use App\Models\Beneficiary;
 use App\Models\Certificate;
 use App\Models\CertificateTemplate;
 use App\Models\CertificateType;
+use App\Models\OrganizationalUnit;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\CertificateService;
@@ -30,11 +31,34 @@ class ProductionReadinessTest extends TestCase
             $this->assertDatabaseCount('beneficiaries', 0);
             $this->assertDatabaseCount('activities', 0);
             $this->assertDatabaseHas('certificate_types', ['code' => 'aprobacion', 'has_score' => true, 'min_passing_score' => 51]);
+            $this->assertDatabaseHas('organizational_units', [
+                'code' => 'computo',
+                'name' => 'Departamento de Computación',
+                'responsible_title' => 'Jefe del Departamento de Computación',
+            ]);
 
             $template = CertificateTemplate::firstOrFail();
             $template->update(['name' => 'Plantilla oficial editada', 'current_version' => 2]);
+            OrganizationalUnit::where('code', 'computo')->firstOrFail()->update([
+                'name' => 'Departamento de Cómputo y Sistemas',
+                'responsible_title' => 'Jefe de Departamento de Cómputo',
+                'responsible_name' => 'Responsable editado',
+                'description' => 'Descripción personalizada',
+                'is_active' => false,
+            ]);
+            OrganizationalUnit::where('code', 'vicedecanato')->firstOrFail()->update(['name' => 'Vicedecanato personalizado']);
+
             $this->artisan('db:seed', ['--force' => true, '--no-interaction' => true])->assertSuccessful();
             $this->assertDatabaseHas('certificate_templates', ['id' => $template->id, 'name' => 'Plantilla oficial editada', 'current_version' => 2]);
+            $this->assertDatabaseHas('organizational_units', [
+                'code' => 'computo',
+                'name' => 'Departamento de Computación',
+                'responsible_title' => 'Jefe del Departamento de Computación',
+                'responsible_name' => 'Responsable editado',
+                'description' => 'Descripción personalizada',
+                'is_active' => false,
+            ]);
+            $this->assertDatabaseHas('organizational_units', ['code' => 'vicedecanato', 'name' => 'Vicedecanato personalizado']);
         } finally {
             app()->instance('env', $environment);
         }

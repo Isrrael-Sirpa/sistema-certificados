@@ -124,7 +124,7 @@ class CertificateTemplateController extends Controller
             $description = $description ?? 'Plantilla creada en lienzo en blanco';
         } elseif ($mode === 'duplicate' && ! empty($validated['source_template_id'])) {
             $source = $sourceTemplate ?? CertificateTemplate::findOrFail($validated['source_template_id']);
-            abort_unless($source->is_active && ($source->organizational_unit_id === null || $request->user()->canAccessOrganizationalUnit($source->organizational_unit_id)), 403, 'No puede duplicar una plantilla privada de otra unidad.');
+            abort_unless($source->canBeDuplicatedBy($request->user()), 403, 'No tiene autorización para duplicar esta plantilla.');
             $configuration = $source->configuration ?? [];
             $description = $description ?? "Duplicada a partir de {$source->name}";
         } else {
@@ -414,6 +414,8 @@ class CertificateTemplateController extends Controller
      */
     public function duplicate(Request $request, CertificateTemplate $template)
     {
+        abort_unless($template->canBeDuplicatedBy($request->user()), 403, 'No tiene autorización para duplicar esta plantilla.');
+
         $newName = $request->input('name', "Copia de {$template->name}");
         $newTemplate = $template->duplicate($newName, $request->user());
 

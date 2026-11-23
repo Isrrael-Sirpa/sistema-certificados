@@ -87,7 +87,7 @@ class DatabaseSeeder extends Seeder
         User::firstOrCreate(
             ['email' => 'admin@universidad.edu'],
             [
-                'name' => 'Dpto. Cómputo Administrador',
+                'name' => 'Administrador del Departamento de Computación',
                 'role_id' => $adminRole->id,
                 'organizational_unit_id' => $computoUnit?->id,
                 'password' => Hash::make('Admin*2026'),

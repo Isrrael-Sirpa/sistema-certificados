@@ -65,7 +65,7 @@
                     <p class="text-xs text-slate-300 mt-0.5">Configure los textos, logotipos institucionales y tarjetas visibles para estudiantes y público general.</p>
                 </div>
                 <a href="{{ route('verification.index') }}" target="_blank" class="inline-flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-xl border border-white/20 backdrop-blur-xs transition-all shadow-xs shrink-0">
-                    <svg class="w-4 h-4 text-indigo-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                    <x-icon name="external-link" class="w-4 h-4 text-indigo-200" />
                     <span>Ver Portal Público en vivo</span>
                 </a>
             </div>
@@ -105,7 +105,7 @@
                                 Etiqueta Superior Institucional
                             </label>
                             <input type="text" name="portal_verify_tagline" id="portal_verify_tagline" x-model="portalTagline"
-                                   value="{{ old('portal_verify_tagline', $allSettings['portal_verify_tagline']->value ?? 'Universidad Mayor de San Andrés • Facultad de Tecnología') }}"
+                                   value="{{ old('portal_verify_tagline', $allSettings['portal_verify_tagline']->value ?? 'Universidad Mayor de San Andrés - Facultad de Tecnología') }}"
                                    class="w-full py-2 px-3 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
                             <p class="text-[11px] text-slate-400 mt-1">Texto en mayúsculas pequeñas sobre el título.</p>
                         </div>
@@ -180,7 +180,7 @@
                         <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-brand flex items-center gap-1.5">
-                                    <span>📷</span>
+                                    <span><x-icon name="camera" class="size-4 align-middle" /></span>
                                     <span>Escaneo QR</span>
                                 </span>
                                 <label class="relative inline-flex items-center cursor-pointer">
@@ -207,7 +207,7 @@
                         <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-brand flex items-center gap-1.5">
-                                    <span>⏱️</span>
+                                    <span><x-icon name="clock-3" class="size-4 align-middle" /></span>
                                     <span>Vigencia Oficial</span>
                                 </span>
                                 <label class="relative inline-flex items-center cursor-pointer">
@@ -234,7 +234,7 @@
                         <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-brand flex items-center gap-1.5">
-                                    <span>🎓</span>
+                                    <span><x-icon name="graduation-cap" class="size-4 align-middle" /></span>
                                     <span>Tipos de Certificado</span>
                                 </span>
                                 <label class="relative inline-flex items-center cursor-pointer">
@@ -324,7 +324,7 @@
 
                 <div class="pt-4 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100">
                     <a href="{{ route('verification.index') }}" target="_blank" class="text-xs text-brand hover:underline font-semibold flex items-center gap-1">
-                        <span>👁️ Probar portal público</span>
+                        <span><x-icon name="eye" class="size-4 align-middle" /> Probar portal público</span>
                     </a>
                     <button type="submit" class="px-6 py-2.5 bg-action hover:bg-action-hover text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer">
                         Guardar Personalización del Portal
@@ -466,7 +466,7 @@
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="flex items-center gap-3">
                                         <div class="w-12 h-12 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-2xl shadow-2xs shrink-0">
-                                            {{ $tp->icon ?? '📜' }}
+                                            <x-icon name="scroll-text" class="size-6" />
                                         </div>
                                         <div>
                                             <h4 class="text-sm font-bold text-slate-900 group-hover:text-brand transition-colors">{{ $tp->name }}</h4>
@@ -485,21 +485,21 @@
                                 <div class="flex flex-wrap gap-1.5 text-[11px]">
                                     @if($tp->validity_mode === 'permanent')
                                         <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
-                                            ♾️ Vitalicio / Permanente
+                                            <x-icon name="infinity" class="size-4 align-middle" /> Vitalicio / Permanente
                                         </span>
                                     @else
                                         <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                                            ⏳ Temporal ({{ $tp->default_validity_years ?? 3 }} años)
+                                            <x-icon name="hourglass" class="size-4 align-middle" /> Temporal ({{ $tp->default_validity_years ?? 3 }} años)
                                         </span>
                                     @endif
 
                                     @if($tp->has_score)
                                         <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                            📊 Con calificación
+                                            <x-icon name="chart-no-axes-column-increasing" class="size-4 align-middle" /> Con calificación
                                         </span>
                                     @else
                                         <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-200/80 text-slate-700">
-                                            🛡️ Acreditación Directa
+                                            <x-icon name="shield-check" class="size-4 align-middle" /> Acreditación Directa
                                         </span>
                                     @endif
                                 </div>
@@ -509,7 +509,7 @@
                                     <button type="button"
                                             @click="lastTrigger = $event.currentTarget; editingType = @js(array_merge($tp->only(['id', 'name', 'code', 'description', 'validity_mode', 'default_validity_years', 'has_score', 'score_scale', 'min_passing_score', 'icon', 'badge_color', 'is_active']), ['updateUrl' => route('settings.certificate-types.update', $tp)])); editTypeModal = true; $nextTick(() => $refs.editTypeName.focus());"
                                             class="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 hover:text-brand border border-slate-200 text-xs font-semibold rounded-xl shadow-2xs transition-all flex items-center gap-1">
-                                        <span>✏️ Editar Políticas</span>
+                                        <span><x-icon name="pencil" class="size-4 align-middle" /> Editar Políticas</span>
                                     </button>
 
                                     <form method="POST" action="{{ route('settings.certificate-types.toggle', $tp) }}">
@@ -630,7 +630,7 @@
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center text-xl font-bold">
-                        ✨
+                        <x-icon name="sparkles" class="size-4 align-middle" />
                     </div>
                     <div>
                         <h3 id="new-type-title" class="text-base font-bold text-slate-800">Registrar Nuevo Tipo de Certificado</h3>
@@ -693,11 +693,11 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <label class="flex items-center gap-2 p-2.5 bg-white rounded-xl border border-slate-200 cursor-pointer">
                             <input type="radio" name="validity_mode" value="permanent" x-model="newValidityMode" class="text-brand">
-                            <span class="text-xs font-bold text-slate-800">♾️ Vitalicio / Permanente</span>
+                            <span class="text-xs font-bold text-slate-800"><x-icon name="infinity" class="size-4 align-middle" /> Vitalicio / Permanente</span>
                         </label>
                         <label class="flex items-center gap-2 p-2.5 bg-white rounded-xl border border-slate-200 cursor-pointer">
                             <input type="radio" name="validity_mode" value="years" x-model="newValidityMode" class="text-brand">
-                            <span class="text-xs font-bold text-slate-800">⏳ Con Vencimiento Temporal</span>
+                            <span class="text-xs font-bold text-slate-800"><x-icon name="hourglass" class="size-4 align-middle" /> Con Vencimiento Temporal</span>
                         </label>
                     </div>
 
@@ -712,7 +712,7 @@
                 <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
                     <label class="flex items-center gap-2 cursor-pointer select-none">
                         <input type="hidden" name="has_score" value="0"><input type="checkbox" name="has_score" value="1" x-model="newHasScore" class="rounded text-brand focus:ring-brand">
-                        <span class="text-xs font-bold text-slate-800">📊 Admite Calificaciones y Notas Académicas</span>
+                        <span class="text-xs font-bold text-slate-800"><x-icon name="chart-no-axes-column-increasing" class="size-4 align-middle" /> Admite Calificaciones y Notas Académicas</span>
                     </label>
 
                     <div x-show="newHasScore" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -749,7 +749,7 @@
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center text-xl font-bold">
-                        ⚙️
+                        <x-icon name="settings" class="size-4 align-middle" />
                     </div>
                     <div>
                         <h3 id="edit-type-title" class="text-base font-bold text-slate-800">Modificar Políticas del Certificado</h3>
@@ -818,12 +818,12 @@
                         <label class="flex items-center gap-2 p-2.5 bg-white rounded-xl border border-slate-200 cursor-pointer"
                                :class="editingType.validity_mode === 'permanent' ? 'border-brand ring-2 ring-brand/20' : ''">
                             <input type="radio" name="validity_mode" value="permanent" x-model="editingType.validity_mode" class="text-brand">
-                            <span class="text-xs font-bold text-slate-800">♾️ Vitalicio / Permanente</span>
+                            <span class="text-xs font-bold text-slate-800"><x-icon name="infinity" class="size-4 align-middle" /> Vitalicio / Permanente</span>
                         </label>
                         <label class="flex items-center gap-2 p-2.5 bg-white rounded-xl border border-slate-200 cursor-pointer"
                                :class="editingType.validity_mode === 'years' ? 'border-brand ring-2 ring-brand/20' : ''">
                             <input type="radio" name="validity_mode" value="years" x-model="editingType.validity_mode" class="text-brand">
-                            <span class="text-xs font-bold text-slate-800">⏳ Con Vencimiento Temporal</span>
+                            <span class="text-xs font-bold text-slate-800"><x-icon name="hourglass" class="size-4 align-middle" /> Con Vencimiento Temporal</span>
                         </label>
                     </div>
 
@@ -838,7 +838,7 @@
                 <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
                     <label class="flex items-center gap-2 cursor-pointer select-none">
                         <input type="hidden" name="has_score" value="0"><input type="checkbox" name="has_score" value="1" x-model="editingType.has_score" class="rounded text-brand focus:ring-brand">
-                        <span class="text-xs font-bold text-slate-800">📊 Admite Calificaciones y Notas Académicas</span>
+                        <span class="text-xs font-bold text-slate-800"><x-icon name="chart-no-axes-column-increasing" class="size-4 align-middle" /> Admite Calificaciones y Notas Académicas</span>
                     </label>
 
                     <div x-show="editingType.has_score" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">

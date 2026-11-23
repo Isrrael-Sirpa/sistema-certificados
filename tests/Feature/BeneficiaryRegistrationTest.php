@@ -47,7 +47,7 @@ class BeneficiaryRegistrationTest extends TestCase
     public function test_administrator_can_register_students_in_any_career_or_department(): void
     {
         [$career, $otherCareer] = $this->makeUnits();
-        $department = OrganizationalUnit::create(['name' => 'Departamento de Cómputo', 'code' => 'DCS', 'type' => 'departamento', 'is_active' => true]);
+        $department = OrganizationalUnit::create(['name' => 'Departamento de Computación', 'code' => 'DCS', 'type' => 'departamento', 'is_active' => true]);
         $response = $this->actingAs($this->makeUser(Role::ADMIN))->get(route('beneficiaries.create'))->assertOk();
         $this->assertEqualsCanonicalizing([$career->id, $otherCareer->id, $department->id], $response->viewData('units')->modelKeys());
         $xpath = $this->formDocument($response->getContent());

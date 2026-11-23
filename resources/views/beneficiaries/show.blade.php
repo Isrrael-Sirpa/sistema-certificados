@@ -41,18 +41,18 @@
                     <h3 class="text-xl font-bold text-brand">{{ $beneficiary->full_title_name }}</h3>
                     @if($beneficiary->primaryOrganizationalUnit)
                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-brand/10 text-brand border border-brand/20">
-                            🎓 Carrera: {{ $beneficiary->primaryOrganizationalUnit->name }}
+                            <x-icon name="graduation-cap" class="size-4 align-middle" /> Carrera: {{ $beneficiary->primaryOrganizationalUnit->name }}
                         </span>
                     @endif
                 </div>
-                <p class="text-xs text-slate-500 font-mono">{{ $beneficiary->formatted_document }} • {{ $beneficiary->institution_or_department ?? 'Padrón Central UMSA' }}</p>
+                <p class="text-xs text-slate-500 font-mono">{{ $beneficiary->formatted_document }} - {{ $beneficiary->institution_or_department ?? 'Padrón Central UMSA' }}</p>
             </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
             <a href="{{ route('beneficiaries.edit', $beneficiary) }}"
                class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all flex items-center gap-1.5">
-                <span>✏️</span>
+                <span><x-icon name="pencil" class="size-4 align-middle" /></span>
                 <span>Editar Beneficiario</span>
             </a>
         </div>
@@ -131,15 +131,15 @@
                                 <td class="px-5 py-3">
                                     @if($isOwnCareer)
                                         <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                            🟢 Propia Carrera ({{ $cert->organizationalUnit->code ?? 'CARRERA' }})
+                                            <x-icon name="check-circle-2" class="size-4 align-middle" /> Propia Carrera ({{ $cert->organizationalUnit->code ?? 'CARRERA' }})
                                         </span>
                                     @elseif($isFacultyWide)
                                         <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
-                                            🌐 Facultad de Tecnología
+                                            <x-icon name="globe-2" class="size-4 align-middle" /> Facultad de Tecnología
                                         </span>
                                     @else
                                         <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200" title="{{ $cert->activity?->resolution_number }}">
-                                            📜 {{ $cert->activity?->resolution_number ?? 'Resolución' }} / {{ $cert->organizationalUnit->code ?? 'Ext.' }}
+                                            <x-icon name="scroll-text" class="size-4 align-middle" /> {{ $cert->activity?->resolution_number ?? 'Resolución' }} / {{ $cert->organizationalUnit->code ?? 'Ext.' }}
                                         </span>
                                     @endif
                                 </td>
@@ -169,10 +169,10 @@
                                 </td>
                                 <td class="px-5 py-3 text-right space-x-1 whitespace-nowrap">
                                     <a href="{{ route('certificates.preview', $cert) }}" target="_blank" class="p-1.5 text-slate-500 hover:text-brand-hover hover:bg-slate-100 rounded inline-block" title="Vista Previa PDF">
-                                        👁️
+                                        <x-icon name="eye" class="size-4 align-middle" />
                                     </a>
                                     <a href="{{ route('certificates.download', $cert) }}" class="p-1.5 text-slate-500 hover:text-green-700 hover:bg-slate-100 rounded inline-block" title="Descargar">
-                                        📥
+                                        <x-icon name="inbox" class="size-4 align-middle" />
                                     </a>
                                 </td>
                             </tr>

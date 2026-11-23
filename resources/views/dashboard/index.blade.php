@@ -1,7 +1,6 @@
 @extends('layouts.app')
 
 @section('page-title', 'Panel de Control Principal')
-@section('page-subtitle', 'Resumen ejecutivo de actividades, certificados y estado de vigencia')
 
 @section('content')
 <div class="space-y-6">
@@ -25,31 +24,33 @@
                 </div>
                 <div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <span class="text-[10px] font-extrabold uppercase tracking-widest text-red-200 bg-red-900/40 px-2 py-0.5 rounded-full border border-red-500/30">UMSA • TECNOLOGÍA</span>
+                        <span class="text-[10px] font-extrabold uppercase tracking-widest text-red-200 bg-red-900/40 px-2 py-0.5 rounded-full border border-red-500/30">FT - UMSA</span>
                         <span class="text-[11px] text-indigo-100 italic font-serif">"Ciencia, cálculo y jerarquía Adelante Tecnología"</span>
                     </div>
                     <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-white mt-2">El mérito académico, bien respaldado.</h2>
-                    <p class="text-sm text-white/80 mt-2">Facultad de Tecnología — Vicedecanato</p>
+                    <p class="text-sm text-white/80 mt-2">Facultad de Tecnología</p>
                     <p class="text-xs text-slate-300 mt-0.5">
-                        <span class="font-bold text-white">Decano:</span> Lic. Jorge Velasco Orellanos &nbsp;•&nbsp;
-                        <span class="font-bold text-white">Vicedecano:</span> Ing. Aniceto Velarde Forest
+                        <span class="font-bold text-white">{{ $settings['dean_position'] ?? 'Decano' }}:</span> {{ $settings['dean_name'] ?? 'Sin asignar' }}
+    &nbsp;-&nbsp;
+
+                         <span class="font-bold text-white">{{ $settings['authority_position'] ?? 'Vicedecano' }}:</span> {{ $settings['authority_name'] ?? 'Sin asignar' }}
                     </p>
                 </div>
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
                 <a href="{{ route('beneficiaries.import') }}" class="inline-flex items-center gap-2 px-3.5 py-2.5 bg-emerald-600/90 hover:bg-emerald-600 text-white text-xs font-semibold rounded-xl border border-emerald-400/30 backdrop-blur-xs transition-all shadow-xs hover:shadow cursor-pointer">
-                    <svg class="w-4 h-4 text-emerald-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                    <x-icon name="upload" class="w-4 h-4 text-emerald-200" />
                     <span>Importar Estudiantes</span>
                 </a>
 
                 <a href="{{ route('activities.create') }}" class="inline-flex items-center gap-2 px-3.5 py-2.5 bg-white/15 hover:bg-white/25 text-white text-xs font-semibold rounded-xl border border-white/20 backdrop-blur-xs transition-all shadow-xs hover:shadow cursor-pointer">
-                    <svg class="w-4 h-4 text-amber-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    <x-icon name="calendar-days" class="w-4 h-4 text-amber-300" />
                     <span>Nueva Actividad</span>
                 </a>
 
                 <a href="{{ route('templates.index') }}" class="inline-flex items-center gap-2 px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-xl border border-white/20 backdrop-blur-xs transition-all shadow-xs hover:shadow cursor-pointer">
-                    <svg class="w-4 h-4 text-indigo-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"></path></svg>
+                    <x-icon name="layout-dashboard" class="w-4 h-4 text-indigo-200" />
                     <span>Plantillas</span>
                 </a>
             </div>
@@ -67,7 +68,7 @@
                 <span class="text-[11px] text-slate-400">Histórico de emisiones</span>
             </div>
             <div class="w-12 h-12 rounded-xl bg-brand-soft text-brand flex items-center justify-center border border-brand/10">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                <x-icon name="file-text" class="w-6 h-6" />
             </div>
         </div>
 
@@ -77,12 +78,11 @@
                 <p class="text-xs font-semibold text-emerald-600 uppercase tracking-wider">Certificados Vigentes</p>
                 <h3 class="text-2xl font-bold text-emerald-700 mt-1">{{ number_format($totalActive) }}</h3>
                 <span class="text-[11px] text-emerald-600 font-medium flex items-center gap-1 mt-0.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
                     Regla de 3 años activa
                 </span>
             </div>
             <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <x-icon name="check-circle-2" class="w-6 h-6" />
             </div>
         </div>
 
@@ -92,12 +92,11 @@
                 <p class="text-xs font-semibold text-amber-600 uppercase tracking-wider">Certificados Expirados</p>
                 <h3 class="text-2xl font-bold text-amber-700 mt-1">{{ number_format($totalExpired) }}</h3>
                 <span class="text-[11px] text-amber-600 font-medium flex items-center gap-1 mt-0.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span>
                     Mayor a 3 años
                 </span>
             </div>
             <div class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <x-icon name="clock-3" class="w-6 h-6" />
             </div>
         </div>
 
@@ -107,12 +106,11 @@
                 <p class="text-xs font-semibold text-red-600 uppercase tracking-wider">Revocados / Anulados</p>
                 <h3 class="text-2xl font-bold text-red-700 mt-1">{{ number_format($totalRevoked) }}</h3>
                 <span class="text-[11px] text-red-600 font-medium flex items-center gap-1 mt-0.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-red-500 inline-block"></span>
                     Sin validez legal
                 </span>
             </div>
             <div class="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center border border-red-100">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path></svg>
+                <x-icon name="ban" class="w-6 h-6" />
             </div>
         </div>
 
@@ -122,7 +120,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 flex items-center gap-3.5">
             <div class="w-11 h-11 rounded-xl bg-red-50 text-action flex items-center justify-center border border-red-100">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                <x-icon name="users-round" class="w-5 h-5" />
             </div>
             <div>
                 <span class="text-xs text-slate-500 font-medium block">Beneficiarios Registrados</span>
@@ -132,7 +130,7 @@
 
         <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 flex items-center gap-3.5">
             <div class="w-11 h-11 rounded-xl bg-blue-50 text-brand-hover flex items-center justify-center border border-blue-100">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                <x-icon name="calendar-days" class="w-5 h-5" />
             </div>
             <div>
                 <span class="text-xs text-slate-500 font-medium block">Actividades Académicas</span>
@@ -142,7 +140,7 @@
 
         <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 flex items-center gap-3.5">
             <div class="w-11 h-11 rounded-xl bg-slate-100 text-brand flex items-center justify-center border border-slate-200">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
+                <x-icon name="qr-code" class="w-5 h-5" />
             </div>
             <div>
                 <span class="text-xs text-slate-500 font-medium block">Verificaciones QR Consultadas</span>
@@ -163,7 +161,7 @@
                 </div>
                 <a href="{{ route('certificates.index') }}" class="text-xs font-semibold text-brand-hover hover:underline flex items-center gap-1">
                     <span>Ver todos</span>
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    <x-icon name="chevron-right" class="w-3.5 h-3.5" />
                 </a>
             </div>
 
@@ -209,10 +207,10 @@
                                 </td>
                                 <td class="px-5 py-3 text-right space-x-1">
                                     <a href="{{ route('certificates.preview', $cert) }}" target="_blank" title="Vista Previa PDF" class="p-1.5 text-slate-500 hover:text-brand-hover hover:bg-slate-100 rounded-lg inline-block transition-colors">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                                        <x-icon name="eye" class="w-4 h-4" />
                                     </a>
                                     <a href="{{ route('certificates.download', $cert) }}" title="Descargar PDF" class="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-slate-100 rounded-lg inline-block transition-colors">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                        <x-icon name="upload" class="w-4 h-4" />
                                     </a>
                                 </td>
                             </tr>
@@ -239,7 +237,7 @@
                 @forelse($recentVerifications as $ver)
                     <div class="py-3 flex items-start gap-3">
                         <span class="p-2 rounded-xl bg-slate-100 text-brand border border-slate-200 shrink-0">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
+                            <x-icon name="qr-code" class="w-4 h-4" />
                         </span>
                         <div class="flex-1 min-w-0">
                             <p class="text-xs font-semibold text-slate-800 truncate font-mono">

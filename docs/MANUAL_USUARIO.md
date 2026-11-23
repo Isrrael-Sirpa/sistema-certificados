@@ -50,7 +50,7 @@ El **Sistema de Certificados de la Facultad de Tecnología de la UMSA** es una p
 
 ## 2. Roles de Usuario y Matriz de Permisos Institucionales
 
-| Funcionalidad / Módulo | 👑 Super Admin (Cómputo) | 🎓 Jefe de Carrera | 💼 Secretaria | ⚙️ Operador |
+| Funcionalidad / Módulo | 👑 Super Admin (Departamento de Computación) | 🎓 Jefe de Carrera | 💼 Secretaria | ⚙️ Operador |
 | :--- | :---: | :---: | :---: | :---: |
 | **Administración de Carreras y Deptos.** | ✅ Total | ❌ Acceso Denegado (403) | ❌ Acceso Denegado (403) | ❌ |
 | **Gestión de Usuarios y Roles** | ✅ Total | ❌ | ❌ | ❌ |
@@ -69,7 +69,7 @@ El **Sistema de Certificados de la Facultad de Tecnología de la UMSA** es una p
 
 1. Ingrese con su navegador a la dirección del sistema: `http://localhost:8000/login`
 2. Digite sus credenciales institucionales:
-   - **Super Administrador (Cómputo):** `admin@universidad.edu` | Contraseña: `Admin*2026`
+   - **Super Administrador (Departamento de Computación):** `admin@universidad.edu` | Contraseña: `Admin*2026`
    - **Jefe de Carrera (Ej. Química):** `jefe.quimica@umsa.bo` | Contraseña: `password`
    - **Secretaria (Ej. Química):** `secretaria.quimica@umsa.bo` | Contraseña: `password`
    - **Operador:** `operador@universidad.edu` | Contraseña: `Admin*2026`
@@ -116,7 +116,7 @@ El sistema cuenta con un **Padrón Único Institucional**:
 - Cada estudiante se registra una sola vez en el sistema mediante su número de C.I.
 - Al acceder a la ficha de un estudiante en **Beneficiarios $\rightarrow$ Ver Portafolio** (`beneficiaries/{id}`), se despliega el **Portafolio Académico 360°**, donde se muestran cronológicamente todos los certificados que el estudiante ha obtenido en la Facultad de Tecnología:
   - 🏷️ **Certificados de su Propia Carrera**: Emitidos directamente por su carrera de origen.
-  - 🏛️ **Certificados de la Facultad**: Emitidos por Vicedecanato o Cómputo (ej. Jornadas de Inducción).
+  - 🏛️ **Certificados de la Facultad**: Emitidos por Vicedecanato o el Departamento de Computación (ej. Jornadas de Inducción).
   - 📜 **Certificados Inter-carreras**: Emitidos en eventos conjuntos respaldados por Resolución Facultativa.
 
 ---

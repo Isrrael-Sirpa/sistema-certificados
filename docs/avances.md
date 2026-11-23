@@ -375,12 +375,12 @@ Se amplió el esquema de autenticación y autorización con dos nuevos roles fun
 2. **Secretaria (`secretaria`)**:
    - Acceso operativo a su carrera: Dashboard, Actividades, Certificados, Beneficiarios y Diseñador de Plantillas.
    - **Restricción de Acceso**: Bloqueada expresamente del módulo de Reportes mediante el middleware [`EnsureCanAccessReports`](file:///c:/Users/WINDOWS/OneDrive/Escritorio/inf-2026/sistema-certificado/app/Http/Middleware/EnsureCanAccessReports.php) (HTTP 403 Forbidden).
-3. **Super Administrador (`admin` / Departamento de Cómputo y Sistemas)**:
+3. **Super Administrador (`admin` / Departamento de Computación)**:
    - Control total de la plataforma, creación de cuentas de usuario y administración exclusiva de Carreras y Departamentos. Cuenta con selectores dinámicos para filtrar actividades, certificados y reportes por carrera o a nivel facultativo global.
 
 ### 11.2 Módulo de Carreras y Departamentos (`/carreras-departamentos`)
 - **Implementación:** Controlador [`OrganizationalUnitController`](file:///c:/Users/WINDOWS/OneDrive/Escritorio/inf-2026/sistema-certificado/app/Http/Controllers/OrganizationalUnitController.php), vistas [`resources/views/units/`](file:///c:/Users/WINDOWS/OneDrive/Escritorio/inf-2026/sistema-certificado/resources/views/units/) y rutas REST protegidas con `EnsureUserIsAdmin`.
-- **9 Carreras Oficiales Registradas:** Aeronáutica (`AER`), Construcciones Civiles (`CIV`), Electricidad Industrial (`ELE`), Electrónica y Telecomunicaciones (`ELT`), Electromecánica Industrial (`ELM`), Geodesia/Topografía/Geomática (`TOP`), Mecánica Automotriz (`AUT`), Mecánica Industrial (`MEC`) y Química Industrial (`QUI`), además de *Vicedecanato*, *Cómputo* y *Decanato*.
+- **9 Carreras Oficiales Registradas:** Aeronáutica (`AER`), Construcciones Civiles (`CIV`), Electricidad Industrial (`ELE`), Electrónica y Telecomunicaciones (`ELT`), Electromecánica Industrial (`ELM`), Geodesia/Topografía/Geomática (`TOP`), Mecánica Automotriz (`AUT`), Mecánica Industrial (`MEC`) y Química Industrial (`QUI`), además de *Vicedecanato*, *Departamento de Computación* y *Decanato*.
 - **Desactivación Segura con Protección Histórica:**
   - Cuando una carrera o departamento suspende sus emisiones, el Super Admin puede desactivarla.
   - La desactivación bloquea la creación de nuevos eventos o certificados en esa carrera.
