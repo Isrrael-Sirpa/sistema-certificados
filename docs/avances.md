@@ -143,7 +143,7 @@ El asistente ofrece 3 caminos según las necesidades del usuario:
 - **Posicionamiento Absoluto Milimétrico**: La plantilla Blade genera contenedores CSS con posición absoluta utilizando porcentajes y milímetros calculados con precisión para hoja A4 (297×210 mm en horizontal o 210×297 mm en vertical).
 - **Interpolación Dinámica de Datos**: Sustituye las variables en tiempo de ejecución:
   - `{{beneficiario.nombre}}`: Nombre completo del participante.
-  - `{{beneficiario.documento}}`: Tipo y número de documento (CI/Pasaporte).
+  - `{{beneficiario.documento}}`: Tipo y número de documento (CI / Cédula de extranjería).
   - `{{actividad.nombre}}`: Título de la actividad académica.
   - `{{actividad.horas}}`: Carga horaria certificada.
   - `{{actividad.fechas}}`: Rango de fechas de realización.

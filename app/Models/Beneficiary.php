@@ -13,6 +13,10 @@ class Beneficiary extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const DOCUMENT_TYPE_CI = 'CI';
+
+    public const DOCUMENT_TYPE_EXTRANJERIA = 'EXTRANJERIA';
+
     protected $fillable = [
         'document_type',
         'document_number',
@@ -25,6 +29,17 @@ class Beneficiary extends Model
         'primary_organizational_unit_id',
         'notes',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    public static function documentTypes(): array
+    {
+        return [
+            self::DOCUMENT_TYPE_CI => 'Cédula de identidad (CI)',
+            self::DOCUMENT_TYPE_EXTRANJERIA => 'Cédula de extranjería',
+        ];
+    }
 
     public function certificates(): HasMany
     {

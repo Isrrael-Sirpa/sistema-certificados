@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('beneficiaries', function (Blueprint $table) {
             $table->id();
-            $table->string('document_type', 30)->default('CI'); // CI, DNI, Pasaporte, Cédula de Extranjería
+            $table->string('document_type', 30)->default('CI'); // CI, EXTRANJERIA (Cédula de Extranjería)
             $table->string('document_number', 50);
             $table->string('first_name', 100);
             $table->string('last_name', 100);

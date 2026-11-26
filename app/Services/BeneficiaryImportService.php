@@ -30,7 +30,8 @@ class BeneficiaryImportService
      */
     protected array $headerSynonyms = [
         'document_number' => [
-            'ci', 'c.i.', 'carnet', 'documento', 'cedula', 'cédula', 'dni',
+            'ci', 'c.i.', 'carnet', 'documento', 'cedula', 'cédula',
+            'cedula_extranjeria', 'cédula_extranjería', 'extranjeria', 'extranjería',
             'nro_documento', 'numero_documento', 'número_documento', 'ci_estudiante',
             'identificacion', 'identificación', 'num_doc',
         ],

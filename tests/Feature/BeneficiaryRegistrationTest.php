@@ -66,6 +66,46 @@ class BeneficiaryRegistrationTest extends TestCase
         $this->assertDatabaseCount('beneficiaries', 0);
     }
 
+    public function test_only_ci_and_extranjeria_document_types_are_allowed(): void
+    {
+        [$unit] = $this->makeUnits();
+        $user = $this->makeUser(Role::ADMIN);
+
+        $response = $this->actingAs($user)->get(route('beneficiaries.create'))->assertOk();
+        $xpath = $this->formDocument($response->getContent());
+        $options = [];
+        foreach ($xpath->query('//select[@name="document_type"]/option') as $option) {
+            if ($option instanceof \DOMElement) {
+                $options[$option->getAttribute('value')] = trim($option->textContent);
+            }
+        }
+
+        $this->assertSame([
+            'CI' => 'Cédula de identidad (CI)',
+            'EXTRANJERIA' => 'Cédula de extranjería',
+        ], $options);
+
+        $this->post(route('beneficiaries.store'), [
+            ...$this->registrationData('E-100200'),
+            'document_type' => 'EXTRANJERIA',
+            'primary_organizational_unit_id' => $unit->id,
+        ])->assertSessionHas('success');
+
+        $this->assertDatabaseHas('beneficiaries', [
+            'document_type' => 'EXTRANJERIA',
+            'document_number' => 'E-100200',
+            'primary_organizational_unit_id' => $unit->id,
+        ]);
+
+        foreach (['DNI', 'PASAPORTE'] as $disallowedType) {
+            $this->post(route('beneficiaries.store'), [
+                ...$this->registrationData('DOC-'.$disallowedType),
+                'document_type' => $disallowedType,
+                'primary_organizational_unit_id' => $unit->id,
+            ])->assertSessionHasErrors(['document_type']);
+        }
+    }
+
     public function test_editing_cannot_transfer_or_remove_assigned_unit(): void
     {
         [$ownUnit, $otherUnit] = $this->makeUnits();

@@ -64,7 +64,7 @@ class BeneficiaryController extends Controller
         $this->enforceAssignedUnit($request);
         $documentType = $request->input('document_type');
         $validated = $request->validate([
-            'document_type' => ['required', 'string', 'max:30'],
+            'document_type' => ['required', 'string', Rule::in(array_keys(Beneficiary::documentTypes()))],
             'document_number' => ['required', 'string', 'max:50', Rule::unique('beneficiaries', 'document_number')->where('document_type', is_string($documentType) ? $documentType : null)],
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
@@ -118,7 +118,7 @@ class BeneficiaryController extends Controller
         $this->enforceAssignedUnit($request);
         $documentType = $request->input('document_type');
         $validated = $request->validate([
-            'document_type' => ['required', 'string', 'max:30'],
+            'document_type' => ['required', 'string', Rule::in(array_keys(Beneficiary::documentTypes()))],
             'document_number' => ['required', 'string', 'max:50', Rule::unique('beneficiaries', 'document_number')->ignore($beneficiary)->where('document_type', is_string($documentType) ? $documentType : null)],
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],

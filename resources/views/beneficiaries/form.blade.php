@@ -49,7 +49,7 @@
                         <div>
                             <label for="document_type" class="ft-field-label">Tipo de documento <span class="text-action">*</span></label>
                             <select id="document_type" name="document_type" x-model="documentType" required class="ft-input" aria-invalid="{{ $errors->has('document_type') ? 'true' : 'false' }}">
-                                @foreach(['CI' => 'Cédula de identidad (CI)', 'DNI' => 'DNI', 'PASAPORTE' => 'Pasaporte', 'EXTRANJERIA' => 'Cédula de extranjería'] as $code => $label)
+                                @foreach(\App\Models\Beneficiary::documentTypes() as $code => $label)
                                     <option value="{{ $code }}" @selected(old('document_type', $beneficiary?->document_type ?? 'CI') === $code)>{{ $label }}</option>
                                 @endforeach
                             </select>

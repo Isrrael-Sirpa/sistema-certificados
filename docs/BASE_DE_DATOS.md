@@ -148,7 +148,7 @@ Padrón único de estudiantes, docentes y participantes externos identificados p
 | Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador del beneficiario |
-| `document_type` | `VARCHAR(20)` | NO | | `'CI'` | Tipo de documento (`CI`, `PASAPORTE`, `DNI`) |
+| `document_type` | `VARCHAR(30)` | NO | | `'CI'` | Tipo de documento (`CI`, `EXTRANJERIA`) |
 | `document_number` | `VARCHAR(50)` | NO | UK | | Número de documento único (CI normalizado) |
 | `first_name` | `VARCHAR(100)` | NO | | | Nombres del beneficiario |
 | `last_name` | `VARCHAR(100)` | NO | | | Apellidos del beneficiario |
