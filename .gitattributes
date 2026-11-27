@@ -7,5 +7,13 @@
 *.php diff=php
 
 /.github export-ignore
-CHANGELOG.md export-ignore
+/.agents export-ignore
+/docs export-ignore
+/tests export-ignore
+.editorconfig export-ignore
 .styleci.yml export-ignore
+AGENTS.md export-ignore
+CHANGELOG.md export-ignore
+CLAUDE.md export-ignore
+boost.json export-ignore
+phpunit.xml export-ignore

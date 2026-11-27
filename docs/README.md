@@ -64,15 +64,6 @@ Bitácora histórica del desarrollo del sistema:
 
 ## 🚀 Inicio Rápido para Pruebas Locales (Laragon)
 
-### Opción A: Lanzador Automático de 1 Clic (Recomendado)
-Haz doble clic en el archivo `iniciar_proyecto.bat` ubicado en la raíz del proyecto. Podrás elegir entre:
-- **Modo Autónomo:** Limpia temporales y levanta `php artisan serve` con estilos compilados fijos.
-- **Modo Desarrollo:** Levanta `php artisan serve` y `npm run dev` en paralelo para recarga en vivo.
-
----
-
-### Opción B: Ejecución Manual en Terminal de Laragon
-
 ```powershell
 # 1. Asegurar que MySQL esté iniciado en el panel de Laragon (Puerto 3306)
 

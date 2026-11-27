@@ -905,6 +905,12 @@ class ActivityController extends Controller
         $tempDir = storage_path('app/temp');
         if (! file_exists($tempDir)) {
             mkdir($tempDir, 0755, true);
+        } else {
+            foreach (glob($tempDir.DIRECTORY_SEPARATOR.'*.zip') ?: [] as $staleZip) {
+                if (is_file($staleZip) && @filemtime($staleZip) < (time() - 3600)) {
+                    @unlink($staleZip);
+                }
+            }
         }
 
         $slugName = Str::slug($activity->name);

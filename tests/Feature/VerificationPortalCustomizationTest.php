@@ -26,7 +26,7 @@ class VerificationPortalCustomizationTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Verificación Oficial de Certificados');
-        $response->assertSee('Universidad Mayor de San Andrés • Facultad de Tecnología');
+        $response->assertSee('Universidad Mayor de San Andrés - Facultad de Tecnología');
         $response->assertSee('Escanear código QR');
         $response->assertSee('EJ: CERT-2026-000001');
     }

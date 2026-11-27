@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\CertificateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
 
 class ActivityRosterBulkIssuanceTest extends TestCase
@@ -156,5 +157,9 @@ class ActivityRosterBulkIssuanceTest extends TestCase
         $response->assertOk();
         $this->assertEquals('application/zip', $response->headers->get('Content-Type'));
         $this->assertStringContainsString('.zip', $response->headers->get('Content-Disposition'));
+
+        if ($response->baseResponse instanceof BinaryFileResponse) {
+            @unlink($response->baseResponse->getFile()->getPathname());
+        }
     }
 }
