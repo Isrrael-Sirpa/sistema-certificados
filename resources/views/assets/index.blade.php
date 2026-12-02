@@ -55,12 +55,12 @@
                 <!-- Preview Canvas -->
                 <div class="h-44 bg-gradient-to-br from-slate-50 to-slate-100/70 p-4 flex items-center justify-center relative border-b border-slate-100">
                     @if($asset->is_mandatory)
-                        <span class="absolute top-3 left-3 bg-amber-500/10 text-amber-800 border border-amber-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <span class="absolute top-3 left-3 bg-slate-100/80 border border-slate-200 text-slate-700 text-[10px] font-bold px-2.5 py-1 rounded-md flex items-center gap-1">
                             <span class="text-amber-600"><x-icon name="star" class="size-4 align-middle" /></span> Obligatorio
                         </span>
                     @endif
 
-                    <span class="absolute top-3 right-3 text-[10px] font-bold px-2 py-0.5 rounded-full {{ $asset->is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200' }}">
+                    <span class="absolute top-3 right-3 text-[10px] font-bold px-2.5 py-1 rounded-md {{ $asset->is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200' }}">
                         {{ $asset->is_active ? 'Activo' : 'Inactivo' }}
                     </span>
 

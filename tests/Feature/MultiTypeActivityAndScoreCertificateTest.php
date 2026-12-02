@@ -85,6 +85,9 @@ class MultiTypeActivityAndScoreCertificateTest extends TestCase
 
     public function test_activity_roster_enroll_detects_and_saves_scores_from_file(): void
     {
+        $primaryUnitId = Beneficiary::query()->value('primary_organizational_unit_id');
+        Beneficiary::create(['first_name' => 'Carlos', 'last_name' => 'Mamani Flores', 'document_type' => 'CI', 'document_number' => '10020030 LP', 'primary_organizational_unit_id' => $primaryUnitId]);
+        Beneficiary::create(['first_name' => 'Laura', 'last_name' => 'Choque Quispe', 'document_type' => 'CI', 'document_number' => '10020031 LP', 'primary_organizational_unit_id' => $primaryUnitId]);
         $activity = Activity::create([
             'name' => 'Curso de Robótica e IoT',
             'min_passing_score' => 51,
@@ -190,6 +193,8 @@ class MultiTypeActivityAndScoreCertificateTest extends TestCase
         $activity = Activity::create([
             'name' => 'Taller de Diseño 3D',
             'activity_type' => 'Taller',
+            'certificate_type_id' => $this->aprobacionType->id,
+            'min_passing_score' => 51,
             'start_date' => now()->toDateString(),
             'end_date' => now()->addDays(1)->toDateString(),
             'academic_hours' => 10,

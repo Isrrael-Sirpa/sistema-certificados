@@ -113,7 +113,8 @@
 
     <!-- Table of Organizational Units -->
     <div class="ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-        <div class="overflow-x-auto">
+        <div x-data="tableOverflowHint()" class="overflow-x-auto" :style="hasPendingScroll ? 'box-shadow: inset -12px 0 12px -10px rgba(15,23,42,.32)' : ''">
+            <p x-cloak x-show="hasOverflow" class="sticky left-0 z-10 mb-1 w-fit rounded-r bg-white/95 px-3 py-1 text-[11px] text-slate-500 shadow-sm">↔ Deslizar tabla</p>
             <table class="w-full text-left text-xs">
                 <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-100">
                     <tr>
@@ -141,7 +142,7 @@
                                 <div class="text-[10px] text-slate-400">{{ $unit->faculty_name }}</div>
                             </td>
                             <td class="px-5 py-3.5">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold {{ $unit->type === 'carrera' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700' }}">
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700">
                                     {{ $unit->type_label }}
                                 </span>
                             </td>
@@ -164,11 +165,11 @@
                             </td>
                             <td class="px-5 py-3.5">
                                 @if($unit->is_active)
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">
                                         ACTIVA
                                     </span>
                                 @else
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800" title="Emisiones pausadas. Certificados históricos protegidos.">
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800" title="Emisiones pausadas. Certificados históricos protegidos.">
                                         PAUSADA
                                     </span>
                                 @endif

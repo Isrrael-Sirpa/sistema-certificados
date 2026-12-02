@@ -81,8 +81,8 @@ class DatabaseSeeder extends Seeder
 
     private function seedDemoAccounts(Role $adminRole, Role $operatorRole): void
     {
-        $vicedecanatoUnit = OrganizationalUnit::where('code', 'vicedecanato')->firstOrFail();
-        $computoUnit = OrganizationalUnit::where('code', 'computo')->firstOrFail();
+        $vicedecanatoUnit = OrganizationalUnit::where('code', 'VDECFT')->firstOrFail();
+        $computoUnit = OrganizationalUnit::where('code', 'DCFT')->firstOrFail();
 
         User::firstOrCreate(
             ['email' => 'admin@universidad.edu'],
@@ -142,9 +142,9 @@ class DatabaseSeeder extends Seeder
 
     private function seedDemoRecords(): void
     {
-        $vicedecanato = OrganizationalUnit::where('code', 'vicedecanato')->firstOrFail();
-        $quimica = OrganizationalUnit::where('code', 'quimica_industrial')->firstOrFail();
-        $mecanica = OrganizationalUnit::where('code', 'mecanica_industrial')->firstOrFail();
+        $vicedecanato = OrganizationalUnit::where('code', 'VDECFT')->firstOrFail();
+        $quimica = OrganizationalUnit::where('code', 'QMC')->firstOrFail();
+        $mecanica = OrganizationalUnit::where('code', 'MEI')->firstOrFail();
 
         Beneficiary::firstOrCreate(
             ['document_number' => '8493021'],

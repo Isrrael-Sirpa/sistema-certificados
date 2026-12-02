@@ -110,10 +110,10 @@ class AcademicRecordProtectionTest extends TestCase
         $this->assertDatabaseHas('beneficiaries', ['id' => $this->student->id, 'first_name' => 'Ana']);
     }
 
-    public function test_own_note_can_change_before_issuance(): void
+    public function test_scoreless_activity_ignores_submitted_note_before_issuance(): void
     {
-        $this->actingAs($this->user)->patch(route('activities.participants.update', [$this->activity, $this->student]), ['score' => 90])->assertRedirect()->assertSessionHas('success');
-        $this->assertDatabaseHas('activity_participants', ['activity_id' => $this->activity->id, 'beneficiary_id' => $this->student->id, 'score' => 90]);
+        $this->actingAs($this->user)->patch(route('activities.participants.update', [$this->activity, $this->student]), ['score' => 90, 'score_label' => 'Aprobado'])->assertRedirect()->assertSessionHas('success');
+        $this->assertDatabaseHas('activity_participants', ['activity_id' => $this->activity->id, 'beneficiary_id' => $this->student->id, 'score' => null, 'score_label' => null]);
     }
 
     public function test_issued_note_cannot_change_from_form_or_reimport(): void
@@ -123,19 +123,18 @@ class AcademicRecordProtectionTest extends TestCase
         $this->actingAs($this->user)->patch(route('activities.participants.update', [$this->activity, $this->student]), ['score' => 99, 'score_label' => 'Otra'])->assertRedirect()->assertSessionHas('error');
 
         $csv = "CI,NOMBRES,APELLIDOS,CARRERA,NOTA\n910001,Ana,Prueba,QUI,99";
-        $this->actingAs($this->user)->post(route('activities.roster.enroll', $this->activity), ['file' => UploadedFile::fake()->createWithContent('nomina.csv', $csv)])->assertRedirect()->assertSessionHas('success');
+        $this->actingAs($this->user)->post(route('activities.roster.enroll', $this->activity), ['file' => UploadedFile::fake()->createWithContent('nomina.csv', $csv)])->assertRedirect()->assertSessionHas('warning');
 
         $this->assertDatabaseHas('activity_participants', ['activity_id' => $this->activity->id, 'beneficiary_id' => $this->student->id, 'score' => 85, 'score_label' => 'Distinción']);
         $this->assertSame($snapshot, $certificate->fresh()->snapshot_data);
     }
 
-    public function test_other_career_can_download_issued_pdf(): void
+    public function test_other_career_cannot_download_issued_pdf(): void
     {
         $certificate = $this->issue();
         $this->user->update(['organizational_unit_id' => $this->otherUnit->id]);
 
-        $response = $this->actingAs($this->user)->get(route('certificates.download', $certificate))->assertOk();
-        $this->assertStringStartsWith('%PDF', $response->getContent());
+        $this->actingAs($this->user)->get(route('certificates.download', $certificate))->assertForbidden();
     }
 
     public static function resolutions(): array
@@ -155,10 +154,11 @@ class AcademicRecordProtectionTest extends TestCase
 
     public function test_unknown_career_is_not_assigned_to_importer_or_certified(): void
     {
-        $rows = [['status' => 'new_student', 'data' => ['document_number' => '910009', 'first_name' => 'Sin', 'last_name' => 'Carrera', 'institution_or_department' => 'Desconocida', 'score' => 90]]];
+        $student = Beneficiary::create(['first_name' => 'Sin', 'last_name' => 'Carrera', 'document_type' => 'CI', 'document_number' => '910009']);
+        $rows = [['status' => 'existing_student', 'data' => ['document_number' => '910009', 'first_name' => 'Sin', 'last_name' => 'Carrera', 'institution_or_department' => 'Desconocida', 'score' => 90]]];
         $service = app(BeneficiaryImportService::class);
         $service->enrollParticipantsFromRows($rows, $this->activity, $this->user);
-        $student = Beneficiary::where('document_number', '910009')->firstOrFail();
+        $student->refresh();
         $this->assertNull($student->primary_organizational_unit_id);
         $this->assertDatabaseHas('activity_participants', ['beneficiary_id' => $student->id, 'career_eligible' => false, 'status' => 'observado']);
         $result = $service->issueCertificatesToActivityParticipants($this->activity, $this->type->id, $this->template->id, '2026-11-02', $this->user, app(CertificateService::class), [$student->id]);
@@ -205,10 +205,10 @@ class AcademicRecordProtectionTest extends TestCase
 
     public function test_bulk_confirmation_keeps_observed_students_without_emitting(): void
     {
+        $student = Beneficiary::create(['first_name' => 'Sin', 'last_name' => 'Carrera', 'document_type' => 'CI', 'document_number' => '910009']);
         $rows = [['status' => 'ineligible_career', 'data' => ['document_number' => '910009', 'first_name' => 'Sin', 'last_name' => 'Carrera', 'institution_or_department' => 'Desconocida']]];
         $result = app(BeneficiaryImportService::class)->executeActivityBulkIssuance($rows, $this->activity, $this->type->id, $this->template->id, '2026-11-02', $this->user, app(CertificateService::class));
         $this->assertSame(0, $result['issued_count']);
-        $student = Beneficiary::where('document_number', '910009')->firstOrFail();
         $this->assertDatabaseHas('activity_participants', ['beneficiary_id' => $student->id, 'status' => 'observado', 'career_eligible' => false]);
         $this->assertDatabaseCount('certificates', 0);
     }

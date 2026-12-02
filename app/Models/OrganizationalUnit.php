@@ -74,6 +74,11 @@ class OrganizationalUnit extends Model
         return $this->hasMany(Beneficiary::class, 'primary_organizational_unit_id');
     }
 
+    public function beneficiaryRegistrationNumbers(): HasMany
+    {
+        return $this->hasMany(BeneficiaryRegistrationNumber::class);
+    }
+
     public function allowedActivities(): BelongsToMany
     {
         return $this->belongsToMany(Activity::class, 'activity_allowed_units');

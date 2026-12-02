@@ -22,7 +22,7 @@
     editingType: @js($editingState), typeSearch: '', lastTrigger: null,
     portalTitle: @js(old('portal_verify_title', $allSettings['portal_verify_title']->value ?? 'Verificación Oficial de Certificados')),
     portalSubtitle: @js(old('portal_verify_subtitle', $allSettings['portal_verify_subtitle']->value ?? 'Consulta la autenticidad de un certificado institucional.')),
-    portalTagline: @js(old('portal_verify_tagline', $allSettings['portal_verify_tagline']->value ?? 'FACULTAD DE TECNOLOGÍA · UMSA')),
+    portalTagline: @js(old('portal_verify_tagline', $allSettings['portal_verify_tagline']->value ?? 'FACULTAD DE TECNOLOGÍA - UMSA')),
     institutionName: @js(old('institution_name', $allSettings['institution_name']->value ?? 'Universidad Mayor de San Andrés')),
     facultyName: @js(old('faculty_name', $allSettings['faculty_name']->value ?? 'Facultad de Tecnología')),
     authorityName: @js(old('authority_name', $allSettings['authority_name']->value ?? '')),
@@ -58,7 +58,7 @@
             <div class="p-6 bg-gradient-to-r from-brand via-brand to-brand-deep text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <div class="flex items-center gap-2">
-                        <span class="text-[10px] font-extrabold uppercase tracking-widest text-red-200 bg-red-900/40 px-2.5 py-0.5 rounded-full border border-red-500/30">MÓDULO DE VERIFICACIÓN</span>
+                        <span class="text-[10px] font-extrabold uppercase tracking-widest text-red-200 bg-red-900/40 px-2.5 py-1 rounded-md border border-red-500/30">MÓDULO DE VERIFICACIÓN</span>
                         <span class="text-xs text-indigo-100">Ruta pública: <strong>/verificar</strong></span>
                     </div>
                     <h3 class="text-lg font-bold text-white mt-1">Personalización de la Pantalla de Verificación y Escáner QR</h3>
@@ -443,7 +443,7 @@
                 <div>
                     <h3 class="text-base font-bold flex items-center gap-2">
                         <span>Tipos Oficiales de Certificado Institucional</span>
-                        <span class="bg-white/20 text-white text-xs px-2.5 py-0.5 rounded-full font-mono">{{ $types->count() }} registrados</span>
+                        <span class="bg-white/20 text-white text-xs px-2.5 py-1 rounded-md font-mono">{{ $types->count() }} registrados</span>
                     </h3>
                     <p class="text-xs text-slate-300 mt-0.5">Defina las políticas de validez (vitalicia o temporal), escalas de calificación y apariencia de cada mérito.</p>
                 </div>
@@ -473,8 +473,8 @@
                                             <span class="text-[10px] font-mono text-slate-400">código: {{ $tp->code }}</span>
                                         </div>
                                     </div>
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 {{ $tp->is_active ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-200 text-slate-600' }}">
-                                        {{ $tp->is_active ? '● Activo' : '○ Inactivo' }}
+                                    <span class="px-2.5 py-1 rounded-md text-[10px] font-bold shrink-0 {{ $tp->is_active ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-200 text-slate-600' }}">
+                                        {{ $tp->is_active ? 'Activo' : 'Inactivo' }}
                                     </span>
                                 </div>
                                 <p class="text-xs text-slate-500 mt-3 line-clamp-2">{{ $tp->description ?? 'Sin descripción adicional registrada.' }}</p>
@@ -484,17 +484,17 @@
                                 <!-- Badges de Políticas -->
                                 <div class="flex flex-wrap gap-1.5 text-[11px]">
                                     @if($tp->validity_mode === 'permanent')
-                                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                                        <span class="px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700">
                                             <x-icon name="infinity" class="size-4 align-middle" /> Vitalicio / Permanente
                                         </span>
                                     @else
-                                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                                        <span class="px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700">
                                             <x-icon name="hourglass" class="size-4 align-middle" /> Temporal ({{ $tp->default_validity_years ?? 3 }} años)
                                         </span>
                                     @endif
 
                                     @if($tp->has_score)
-                                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                        <span class="px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700">
                                             <x-icon name="chart-no-axes-column-increasing" class="size-4 align-middle" /> Con calificación
                                         </span>
                                     @else
@@ -572,7 +572,7 @@
                         <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-slate-900">{{ $tpl->name }}</span>
-                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full {{ $tpl->is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600' }}">
+                                <span class="text-[10px] font-bold px-2.5 py-1 rounded-md {{ $tpl->is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600' }}">
                                     {{ $tpl->is_active ? 'Activa' : 'Inactiva' }}
                                 </span>
                             </div>

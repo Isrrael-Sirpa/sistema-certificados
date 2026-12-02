@@ -11,13 +11,16 @@ use App\Models\CertificateTemplate;
 use App\Models\CertificateType;
 use App\Models\OrganizationalUnit;
 use App\Models\User;
+use App\Services\CertificatePdfCacheService;
 use App\Services\CertificatePdfService;
 use App\Services\CertificateService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class CertificateController extends Controller
 {
@@ -156,7 +159,7 @@ class CertificateController extends Controller
             'validity_type' => ['nullable', 'string', 'in:permanent,temporal,custom'],
             'validity_years' => ['nullable', 'integer', 'min:1', 'max:50'],
             'expiration_date' => ['nullable', 'date'],
-            'score' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'score' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'score_label' => ['nullable', 'string', 'max:100'],
             'special_note' => ['nullable', 'string', 'max:500'],
             'logo_left_id' => ['nullable', 'exists:institutional_assets,id'],
@@ -246,19 +249,95 @@ class CertificateController extends Controller
         return view('certificates.show', compact('certificate'));
     }
 
-    public function previewPdf(Certificate $certificate)
+    public function previewPdf(Request $request, Certificate $certificate)
     {
+        $this->authorizeCertificatePdfAccess($request, $certificate);
+
         $pdf = $this->pdfService->render($certificate);
 
         return $pdf->stream("{$certificate->certificate_code}.pdf");
     }
 
-    public function downloadPdf(Certificate $certificate)
+    public function downloadPdf(Request $request, Certificate $certificate)
     {
-        AuditLog::log('certificate_download', "Descarga de PDF para {$certificate->certificate_code}", $certificate);
-        $pdf = $this->pdfService->render($certificate);
+        $this->authorizeCertificatePdfAccess($request, $certificate);
 
-        return $pdf->download("{$certificate->certificate_code}.pdf");
+        AuditLog::log('certificate_download', "Descarga de PDF para {$certificate->certificate_code}", $certificate);
+
+        return app(CertificatePdfCacheService::class)->withCertificateLock($certificate, function () use ($certificate): Response {
+            $disk = Storage::disk('local');
+            $path = app(CertificatePdfCacheService::class)->path($certificate->refresh());
+            $filename = basename($path);
+
+            if ($disk->exists($path)) {
+                $cachedPdf = $disk->get($path);
+                if (is_string($cachedPdf) && str_starts_with($cachedPdf, '%PDF')) {
+                    return response($cachedPdf, 200, [
+                        'Content-Type' => 'application/pdf',
+                        'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+                    ]);
+                }
+
+                $disk->delete($path);
+            }
+
+            for ($attempt = 0; $attempt < 3; $attempt++) {
+                $certificate->refresh();
+                $state = $this->certificatePdfState($certificate);
+                $pdfContent = $this->pdfService->render($certificate)->output();
+
+                if (! is_string($pdfContent) || ! str_starts_with($pdfContent, '%PDF')) {
+                    throw new \RuntimeException('El generador no produjo un PDF válido.');
+                }
+
+                $temporaryPath = $path.'.'.bin2hex(random_bytes(8)).'.tmp';
+                if (! $disk->put($temporaryPath, $pdfContent)) {
+                    throw new \RuntimeException('No se pudo guardar temporalmente el PDF.');
+                }
+
+                $certificate->refresh();
+                if ($state !== $this->certificatePdfState($certificate)) {
+                    $disk->delete($temporaryPath);
+
+                    continue;
+                }
+
+                if (! $disk->move($temporaryPath, $path)) {
+                    $disk->delete($temporaryPath);
+                    throw new \RuntimeException('No se pudo publicar el PDF generado.');
+                }
+
+                return response($pdfContent, 200, [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+                ]);
+            }
+
+            throw new \RuntimeException('El certificado cambió durante la generación del PDF. Intente nuevamente.');
+        });
+    }
+
+    /** @return array{status: mixed, revoked_at: mixed, revocation_reason: mixed, updated_at: mixed, snapshot: string} */
+    private function certificatePdfState(Certificate $certificate): array
+    {
+        return [
+            'status' => $certificate->status,
+            'revoked_at' => $certificate->revoked_at?->toISOString(),
+            'revocation_reason' => $certificate->revocation_reason,
+            'updated_at' => $certificate->updated_at?->toISOString(),
+            'snapshot' => hash('sha256', serialize($certificate->snapshot_data)),
+        ];
+    }
+
+    private function authorizeCertificatePdfAccess(Request $request, Certificate $certificate): void
+    {
+        $unitId = $certificate->activity?->organizational_unit_id ?? $certificate->organizational_unit_id;
+
+        abort_unless(
+            $request->user()->isSuperAdmin()
+                || ($unitId !== null && (int) $request->user()->organizational_unit_id === (int) $unitId),
+            403
+        );
     }
 
     public function previewDraft(Request $request)
@@ -272,7 +351,7 @@ class CertificateController extends Controller
             'validity_type' => ['nullable', 'string', 'in:permanent,temporal,custom'],
             'validity_years' => ['nullable', 'integer', 'min:1', 'max:50'],
             'expiration_date' => ['nullable', 'date'],
-            'score' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'score' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'score_label' => ['nullable', 'string', 'max:100'],
             'special_note' => ['nullable', 'string', 'max:500'],
             'logo_left_id' => ['nullable', 'exists:institutional_assets,id'],

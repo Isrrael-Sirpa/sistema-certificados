@@ -70,7 +70,7 @@
                                 </span>
                             @endif
                             @if($act->resolution_number)
-                                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" title="{{ $act->resolution_number }}">
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[9px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700" title="{{ $act->resolution_number }}">
                                     <x-icon name="scroll-text" class="size-4 align-middle" /> Res.
                                 </span>
                             @endif

@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         // 1. Biblioteca de Recursos Institucionales (Logos, Firmas, Sellos, Marcas de Agua)
-        if (!Schema::hasTable('institutional_assets')) {
+        if (! Schema::hasTable('institutional_assets')) {
             Schema::create('institutional_assets', function (Blueprint $table) {
                 $table->id();
                 $table->string('name', 150);
@@ -32,16 +32,16 @@ return new class extends Migration
 
         // 2. Extender certificate_templates con categoría, versión activa y flag predeterminado
         Schema::table('certificate_templates', function (Blueprint $table) {
-            if (!Schema::hasColumn('certificate_templates', 'category')) {
+            if (! Schema::hasColumn('certificate_templates', 'category')) {
                 $table->string('category', 60)->default('general')->after('slug');
             }
-            if (!Schema::hasColumn('certificate_templates', 'current_version')) {
+            if (! Schema::hasColumn('certificate_templates', 'current_version')) {
                 $table->unsignedInteger('current_version')->default(1)->after('orientation');
             }
-            if (!Schema::hasColumn('certificate_templates', 'is_default')) {
+            if (! Schema::hasColumn('certificate_templates', 'is_default')) {
                 $table->boolean('is_default')->default(false)->after('is_active');
             }
-            if (!Schema::hasColumn('certificate_templates', 'created_by_user_id')) {
+            if (! Schema::hasColumn('certificate_templates', 'created_by_user_id')) {
                 $table->foreignId('created_by_user_id')->nullable()->after('is_default')->constrained('users')->onDelete('set null');
             }
         });
@@ -66,7 +66,7 @@ return new class extends Migration
         });
 
         // 4. Configuración Personalizada de Certificado por Actividad Académica
-        if (!Schema::hasTable('activity_certificate_configs')) {
+        if (! Schema::hasTable('activity_certificate_configs')) {
             Schema::create('activity_certificate_configs', function (Blueprint $table) {
                 $table->id();
                 $table->foreignId('activity_id')->unique()->constrained('activities')->onDelete('cascade');
@@ -84,10 +84,10 @@ return new class extends Migration
 
         // 5. Extender tabla certificates con versionado y campos personalizados
         Schema::table('certificates', function (Blueprint $table) {
-            if (!Schema::hasColumn('certificates', 'template_version_id')) {
+            if (! Schema::hasColumn('certificates', 'template_version_id')) {
                 $table->foreignId('template_version_id')->nullable()->after('certificate_template_id')->constrained('certificate_template_versions')->onDelete('set null');
             }
-            if (!Schema::hasColumn('certificates', 'custom_fields_data')) {
+            if (! Schema::hasColumn('certificates', 'custom_fields_data')) {
                 $table->json('custom_fields_data')->nullable()->after('snapshot_data');
             }
         });

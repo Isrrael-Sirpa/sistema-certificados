@@ -17,8 +17,8 @@
         this.$refs.resolutionInput.value = '';
         this.selectedName = '';
     }
-}" class="mt-3">
-    <label for="resolution_document" class="block text-xs font-semibold text-slate-700">Documento oficial de respaldo (PDF, máximo 10 MB)</label>
+}">
+    <label for="resolution_document" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Documento oficial de respaldo (PDF, máximo 10 MB)</label>
     <input type="file" name="resolution_document" id="resolution_document" x-ref="resolutionInput" accept="application/pdf,.pdf" @change="assignFile($event)" class="sr-only">
 
     <div @dragover.prevent="$el.classList.add('border-brand', 'bg-brand/5')"
@@ -28,7 +28,6 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0 text-xs">
                 <p class="font-semibold text-slate-700" x-text="selectedName || (removeDocument ? 'El documento se eliminará al guardar.' : @js($documentName ?: 'Arrastra aquí el PDF de la resolución'))"></p>
-                <p class="mt-1 text-[10px] text-slate-500" x-show="!selectedName && !removeDocument">PDF · máximo 10 MB</p>
                 @error('resolution_document')<p class="ft-field-error">{{ $message }}</p>@enderror
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -45,7 +44,5 @@
     @if($documentUrl)
         <input type="hidden" name="remove_resolution_document" :value="removeDocument ? '1' : '0'">
         <p class="mt-1 text-[10px] text-slate-500">Documento guardado: {{ $documentName }}. El reemplazo o eliminación se aplica al guardar la actividad.</p>
-    @else
-        <p class="mt-1 text-[10px] text-slate-500">Opcional. Puedes dejar el número y el documento vacíos si no existe resolución.</p>
     @endif
 </div>

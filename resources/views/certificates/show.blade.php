@@ -40,15 +40,15 @@
                 <div class="flex flex-wrap items-center gap-2">
                     <h3 class="text-lg font-bold font-mono text-brand">{{ $certificate->certificate_code }}</h3>
                     @if($certificate->isRevoked())
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800">
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold bg-red-100 text-red-800">
                             REVOCADO
                         </span>
                     @elseif($certificate->isExpired())
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold bg-amber-100 text-amber-800">
                             EXPIRADO
                         </span>
                     @else
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-100 text-emerald-800">
                             VIGENTE
                         </span>
                     @endif
@@ -129,8 +129,8 @@
                     <div>
                         <span class="text-slate-400 block font-semibold">Vigencia / Expiración</span>
                         @if($certificate->isPermanent())
-                            <span class="text-sm font-bold text-purple-700 block mt-0.5"><x-icon name="infinity" class="size-4 align-middle" /> VIGENCIA PERMANENTE</span>
-                            <span class="text-[10px] text-purple-600 font-medium">Documento vitalicio (sin caducidad)</span>
+                            <span class="text-sm font-bold text-slate-700 block mt-0.5"><x-icon name="infinity" class="size-4 align-middle" /> VIGENCIA PERMANENTE</span>
+                            <span class="text-[10px] text-slate-700 font-medium">Documento vitalicio (sin caducidad)</span>
                         @else
                             <span class="text-sm font-semibold text-slate-800 block mt-0.5">{{ $certificate->expiration_date?->format('d/m/Y') ?? 'No definida' }}</span>
                             <span class="text-[10px] text-emerald-600 font-medium">Vigencia temporal</span>
@@ -170,7 +170,7 @@
                         <span class="text-base"><x-icon name="snowflake" class="size-4 align-middle" /></span>
                         <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Estado Documental Congelado (Inmutabilidad)</h4>
                     </div>
-                    <span class="bg-emerald-50 text-emerald-800 text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-emerald-200">
+                    <span class="bg-emerald-50 text-emerald-800 text-[10px] font-bold px-2.5 py-1 rounded-md border border-emerald-200">
                         <x-icon name="check" class="size-4 align-middle" /> Inalterable
                     </span>
                 </div>

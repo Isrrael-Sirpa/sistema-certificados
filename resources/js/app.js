@@ -273,6 +273,36 @@ window.lucideIconSvg = (name, className = 'size-4') => {
     }).outerHTML;
 };
 
+window.tableOverflowHint = () => ({
+    hasOverflow: false,
+    hasPendingScroll: false,
+    resizeObserver: null,
+    measure() {
+        const container = this.$el;
+        this.hasOverflow = container.scrollWidth > container.clientWidth;
+        this.hasPendingScroll = this.hasOverflow
+            && container.scrollLeft + container.clientWidth < container.scrollWidth - 1;
+    },
+    init() {
+        this.onResize = () => this.measure();
+        this.$nextTick(() => this.measure());
+        this.$el.addEventListener('scroll', this.onResize, { passive: true });
+        window.addEventListener('resize', this.onResize, { passive: true });
+
+        if (typeof ResizeObserver !== 'undefined') {
+            this.resizeObserver = new ResizeObserver(this.onResize);
+            this.resizeObserver.observe(this.$el);
+            const table = this.$el.querySelector('table');
+            if (table) { this.resizeObserver.observe(table); }
+        }
+    },
+    destroy() {
+        this.resizeObserver?.disconnect();
+        this.$el.removeEventListener('scroll', this.onResize);
+        window.removeEventListener('resize', this.onResize);
+    },
+});
+
 let iconsRenderedForCurrentPage = false;
 
 const renderIcons = () => {

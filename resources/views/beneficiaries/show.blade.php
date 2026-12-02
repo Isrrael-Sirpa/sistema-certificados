@@ -39,9 +39,14 @@
             <div class="min-w-0 break-words">
                 <div class="flex flex-wrap items-center gap-2 mb-1">
                     <h3 class="text-xl font-bold text-brand">{{ $beneficiary->full_title_name }}</h3>
-                    @if($beneficiary->primaryOrganizationalUnit)
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-brand/10 text-brand border border-brand/20">
-                            <x-icon name="graduation-cap" class="size-4 align-middle" /> Carrera: {{ $beneficiary->primaryOrganizationalUnit->name }}
+                    @if($organizationalUnit)
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-bold bg-brand/10 text-brand border border-brand/20">
+                            <x-icon name="graduation-cap" class="size-4 align-middle" />
+                            @if(auth()->user()->isUnitScoped())
+                                Unidad: [{{ $organizationalUnit->code }}] {{ $organizationalUnit->name }}
+                            @else
+                                Carrera: {{ $organizationalUnit->name }}
+                            @endif
                         </span>
                     @endif
                 </div>
@@ -50,16 +55,18 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+            @if(auth()->user()->isSuperAdmin())
             <a href="{{ route('beneficiaries.edit', $beneficiary) }}"
                class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all flex items-center gap-1.5">
                 <span><x-icon name="pencil" class="size-4 align-middle" /></span>
                 <span>Editar Beneficiario</span>
             </a>
+            @endif
         </div>
     </div>
 
     <!-- Details and Certificate History -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
         <!-- Beneficiary Info -->
         <div class="ft-panel bg-white rounded-2xl p-6 shadow-xs border border-slate-200/80 space-y-4">
@@ -91,8 +98,20 @@
             </div>
         </div>
 
+        <div class="ft-panel bg-white rounded-2xl p-6 shadow-xs border border-slate-200/80 space-y-4">
+            <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 pb-2">Registros Universitarios</h4>
+            @forelse($beneficiary->registrationNumbers as $registrationNumber)
+                <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
+                    <span class="font-mono text-sm font-semibold text-slate-800">{{ $registrationNumber->registration_number }}</span>
+                    <span class="text-xs text-slate-600">[{{ $registrationNumber->organizationalUnit->code }}] {{ $registrationNumber->organizationalUnit->name }}</span>
+                </div>
+            @empty
+                <p class="text-xs text-amber-700">No hay RU registrados.</p>
+            @endforelse
+        </div>
+        </div>
         <!-- Certificate History -->
-        <div class="lg:col-span-2 ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
+        <div class="ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden w-full">
             <div class="p-5 border-b border-slate-100 flex items-center justify-between">
                 <div>
                     <h4 class="text-xs font-bold text-brand uppercase tracking-wider">Portafolio Académico 360° (Historial Unificado)</h4>
@@ -134,11 +153,11 @@
                                             <x-icon name="check-circle-2" class="size-4 align-middle" /> Propia Carrera ({{ $cert->organizationalUnit->code ?? 'CARRERA' }})
                                         </span>
                                     @elseif($isFacultyWide)
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700">
                                             <x-icon name="globe-2" class="size-4 align-middle" /> Facultad de Tecnología
                                         </span>
                                     @else
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200" title="{{ $cert->activity?->resolution_number }}">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700" title="{{ $cert->activity?->resolution_number }}">
                                             <x-icon name="scroll-text" class="size-4 align-middle" /> {{ $cert->activity?->resolution_number ?? 'Resolución' }} / {{ $cert->organizationalUnit->code ?? 'Ext.' }}
                                         </span>
                                     @endif
@@ -187,8 +206,6 @@
                 </table>
             </div>
         </div>
-
-    </div>
 
 </div>
 @endsection

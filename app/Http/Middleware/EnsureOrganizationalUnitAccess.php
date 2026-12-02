@@ -47,13 +47,21 @@ class EnsureOrganizationalUnitAccess
 
         $beneficiary = $request->route('beneficiary');
         if ($beneficiary instanceof Beneficiary && ! $activity instanceof Activity) {
-            $ownsBeneficiary = $user->canAccessOrganizationalUnit($beneficiary->primary_organizational_unit_id);
-            $canView = $request->isMethod('GET') && $request->routeIs('beneficiaries.show')
-                && $beneficiary->certificates()->where('organizational_unit_id', $user->organizational_unit_id)->exists();
+            abort_if($request->routeIs('beneficiaries.edit', 'beneficiaries.update'), 403, 'Solo el Super Admin puede editar beneficiarios.');
 
-            abort_unless($ownsBeneficiary || $canView, 403, 'No puede modificar estudiantes de otra carrera o unidad.');
-            if (! $request->isMethod('GET') && $request->filled('primary_organizational_unit_id')) {
-                abort_unless($user->canAccessOrganizationalUnit((int) $request->input('primary_organizational_unit_id')), 403, 'Solo el administrador puede trasladar un estudiante a otra unidad.');
+            if ($request->isMethod('GET') && $request->routeIs('beneficiaries.show')) {
+                abort_unless(
+                    $beneficiary->registrationNumbers()->where('organizational_unit_id', $user->organizational_unit_id)->exists(),
+                    403,
+                    'Solo puede consultar beneficiarios vinculados a su unidad mediante RU.'
+                );
+            } else {
+                $ownsBeneficiary = $user->canAccessOrganizationalUnit($beneficiary->primary_organizational_unit_id);
+
+                abort_unless($ownsBeneficiary, 403, 'No puede modificar estudiantes de otra carrera o unidad.');
+                if (! $request->isMethod('GET') && $request->filled('primary_organizational_unit_id')) {
+                    abort_unless($user->canAccessOrganizationalUnit((int) $request->input('primary_organizational_unit_id')), 403, 'Solo el administrador puede trasladar un estudiante a otra unidad.');
+                }
             }
         }
 

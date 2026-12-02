@@ -113,24 +113,28 @@ class FormExperienceTest extends TestCase
 
         $page = $this->get(route('activities.create'))->assertOk()
             ->assertSee('data-organizer-picker', false)->assertSee('Carreras')->assertSee('Departamentos')
-            ->assertSee('Departamento de Computación')->assertDontSee('[computo_sistemas]')->assertDontSee('Unidad de archivo');
+            ->assertSee('Departamento de Computación')->assertDontSee('[computo_sistemas]')->assertDontSee('Unidad de archivo')
+            ->assertDontSee('name="organizer"', false);
         $state = $this->checkClientExpressions($page->getContent(), 'activities.create');
         $this->assertSame(['Química Industrial'], $state['organizerMatches']);
         $this->assertSame(['Departamento de Computación'], $state['organizerCodeMatches']);
 
         $this->post(route('activities.store'), [...$this->activityFormData(), 'organizational_unit_id' => $inactive->id])->assertSessionHasErrors('organizational_unit_id');
-        $this->post(route('activities.store'), [...$this->activityFormData(), 'organizational_unit_id' => $department->id])->assertSessionHas('success');
+        $this->post(route('activities.store'), [...$this->activityFormData(), 'organizational_unit_id' => $department->id, 'organizer' => 'Valor manual'])->assertSessionHas('success');
         $activity = Activity::where('name', 'Actividad del formulario')->firstOrFail();
         $this->assertSame($department->id, $activity->organizational_unit_id);
+        $this->assertSame('Departamento de Computación', $activity->organizer);
 
         $department->update(['is_active' => false]);
-        $page = $this->get(route('activities.edit', $activity))->assertOk()->assertSee('Inactiva · asignación actual');
+        $page = $this->get(route('activities.edit', $activity))->assertOk()->assertSee('Inactiva · asignación actual')
+            ->assertDontSee('name="organizer"', false);
         $state = $this->checkClientExpressions($page->getContent(), 'activities.edit');
         $this->assertSame((string) $department->id, $state['organizerUnitId']);
         $this->put(route('activities.update', $activity), [...$this->activityFormData(), 'organizational_unit_id' => $department->id])->assertSessionHas('success');
         $this->put(route('activities.update', $activity), [...$this->activityFormData(), 'organizational_unit_id' => $inactive->id])->assertSessionHasErrors('organizational_unit_id');
-        $this->put(route('activities.update', $activity), [...$this->activityFormData(), 'organizational_unit_id' => $this->otherUnit->id])->assertSessionHas('success');
+        $this->put(route('activities.update', $activity), [...$this->activityFormData(), 'organizational_unit_id' => $this->otherUnit->id, 'organizer' => 'Otro valor manual'])->assertSessionHas('success');
         $this->assertSame($this->otherUnit->id, $activity->fresh()->organizational_unit_id);
+        $this->assertSame('Mecánica Industrial', $activity->fresh()->organizer);
     }
 
     public function test_unit_roles_see_their_organizer_and_cannot_reassign_it(): void
@@ -164,9 +168,25 @@ class FormExperienceTest extends TestCase
 
         $activity = Activity::where('name', 'Actividad del formulario')->firstOrFail();
         $this->assertNull($activity->organizational_unit_id);
+        $this->assertNull($activity->organizer);
         $this->assertTrue($activity->isCareerAllowed($this->unit->id));
         $this->assertFalse($activity->isCareerAllowed($this->otherUnit->id));
         $this->assertFalse($activity->isCareerAllowed(null));
+    }
+
+    public function test_activity_show_prefers_assigned_unit_name_over_legacy_organizer(): void
+    {
+        $activity = Activity::create([
+            ...$this->activityFormData(),
+            'organizational_unit_id' => $this->unit->id,
+            'organizer' => 'Unidad heredada obsoleta',
+        ]);
+
+        $this->actingAs($this->makeUser(Role::ADMIN))
+            ->get(route('activities.show', $activity))
+            ->assertOk()
+            ->assertSee('Química Industrial')
+            ->assertDontSee('Unidad heredada obsoleta');
     }
 
     public function test_settings_validate_values_and_do_not_persist_form_controls(): void

@@ -30,8 +30,8 @@ class InstitutionalAssetPermissionsTest extends TestCase
         $this->seed();
 
         $this->adminUser = User::whereHas('role', fn ($query) => $query->where('name', Role::ADMIN))->firstOrFail();
-        $this->aeronautica = OrganizationalUnit::where('code', 'aeronautica')->firstOrFail();
-        $this->mecanica = OrganizationalUnit::where('code', 'electromecanica')->firstOrFail();
+        $this->aeronautica = OrganizationalUnit::where('code', 'AER')->firstOrFail();
+        $this->mecanica = OrganizationalUnit::where('code', 'ETM')->firstOrFail();
     }
 
     public function test_uploads_are_shared_with_the_same_unit_across_roles_and_hidden_from_other_units(): void

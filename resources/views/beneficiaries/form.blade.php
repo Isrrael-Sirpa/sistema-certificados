@@ -8,6 +8,14 @@
         $unitChoices->put($assignedUnit->id, $assignedUnit->only(['name', 'code']));
     }
     $backUrl = $isEditing ? route('beneficiaries.show', $beneficiary) : route('beneficiaries.index');
+    $unitRegistrationNumbers = $isEditing
+        ? $beneficiary->registrationNumbers->mapWithKeys(fn ($registrationNumber) => [$registrationNumber->organizational_unit_id => $registrationNumber->registration_number])->all()
+        : [];
+    $unitRegistrationNumberIds = $isEditing
+        ? $beneficiary->registrationNumbers->mapWithKeys(fn ($registrationNumber) => [$registrationNumber->organizational_unit_id => $registrationNumber->id])->all()
+        : [];
+    $selectedUnitRegistrationNumber = $unitRegistrationNumbers[(int) $selectedUnitId] ?? '';
+    $selectedUnitRegistrationNumberId = $unitRegistrationNumberIds[(int) $selectedUnitId] ?? '';
 @endphp
 <div class="ft-form-page" x-data="{
     firstName: @js(old('first_name', $beneficiary?->first_name ?? '')),
@@ -16,6 +24,9 @@
     documentNumber: @js(old('document_number', $beneficiary?->document_number ?? '')),
     unitId: @js((string) $selectedUnitId),
     units: @js($unitChoices),
+    unitRegistrationNumbers: @js($unitRegistrationNumbers),
+    registrationNumberId: @js(old('registration_number_id', $selectedUnitRegistrationNumberId)),
+    registrationNumber: @js(old('registration_number', $selectedUnitRegistrationNumber)),
     detailsOpen: @js($isEditing || $errors->hasAny(['academic_title', 'institution_or_department', 'email', 'phone', 'notes'])),
     submitting: false,
     get fullName() { return [this.firstName, this.lastName].filter(Boolean).join(' ').trim(); },
@@ -80,34 +91,48 @@
                 <section class="ft-form-section">
                     <div class="ft-section-heading">
                         <span class="ft-section-number">02</span>
-                        <div><h3>Carrera o departamento de pertenencia</h3><p>La unidad oficial permite verificar si el estudiante está habilitado para una actividad.</p></div>
+                        <div><h3>Registro Universitario y unidad</h3><p>El RU corresponde a la carrera o departamento seleccionado.</p></div>
                     </div>
 
-                    <label for="primary_organizational_unit_id" class="ft-field-label">Carrera oficial o departamento · Facultad de Tecnología <span class="text-action">*</span></label>
-                    @if($isUnitScoped)
-                        <input type="hidden" name="primary_organizational_unit_id" value="{{ $assignedUnit?->id }}">
-                        <div class="rounded-2xl border border-brand/15 bg-brand-soft/40 p-4">
-                            <div class="flex flex-wrap justify-between items-center gap-3 mb-3">
-                                <span class="text-xs font-semibold text-brand">Tu unidad de trabajo</span>
-                                <span class="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-brand">Asignación automática</span>
-                            </div>
-                            <input type="text" id="primary_organizational_unit_id" value="{{ $assignedUnit?->name ?? 'Unidad sin asignar' }}" readonly aria-readonly="true" aria-describedby="unit-help" class="ft-input font-semibold text-brand">
-                            <p id="unit-help" class="ft-field-help mt-3">El beneficiario se registrará en {{ $assignedUnit?->name ?? 'tu unidad' }}. La carrera o departamento se toma de tu cuenta y no se puede cambiar desde este formulario.</p>
+                    <div class="grid gap-5 sm:grid-cols-2">
+                        <div>
+                            <label for="registration_number" class="ft-field-label">Número de RU </label>
+                            @if($isEditing)
+                                <input type="hidden" name="registration_number_id" x-model="registrationNumberId">
+                            @endif
+                            <input type="text" id="registration_number" name="registration_number" x-model="registrationNumber" value="{{ old('registration_number', $selectedUnitRegistrationNumber) }}" maxlength="50" class="ft-input font-mono" placeholder="Ej. 00123456" aria-invalid="{{ $errors->has('registration_number') ? 'true' : 'false' }}">
+                            @error('registration_number')<p class="ft-field-error">{{ $message }}</p>@enderror
+                            <p class="ft-field-help mt-2">El RU se asociará a la unidad seleccionada.</p>
                         </div>
-                    @else
-                        <select id="primary_organizational_unit_id" name="primary_organizational_unit_id" x-model="unitId" required class="ft-input" aria-describedby="unit-help" aria-invalid="{{ $errors->has('primary_organizational_unit_id') ? 'true' : 'false' }}">
-                            <option value="">Selecciona la carrera o departamento</option>
-                            @foreach($units->groupBy(fn ($unit) => $unit->type_label) as $group => $groupUnits)
-                                <optgroup label="{{ $group }}">
-                                    @foreach($groupUnits as $unit)
-                                        <option value="{{ $unit->id }}" @selected((string) $selectedUnitId === (string) $unit->id)>[{{ $unit->code }}] {{ $unit->name }}{{ $unit->is_active ? '' : ' · Inactiva' }}</option>
+
+                        <div>
+                            <label for="primary_organizational_unit_id" class="ft-field-label">Carrera oficial o departamento · Facultad de Tecnología <span class="text-action">*</span></label>
+                            @if($isUnitScoped)
+                                <input type="hidden" name="primary_organizational_unit_id" value="{{ $assignedUnit?->id }}">
+                                <div class="rounded-2xl border border-brand/15 bg-brand-soft/40 p-4">
+                                    <div class="flex flex-wrap justify-between items-center gap-3 mb-3">
+                                        <span class="text-xs font-semibold text-brand">Tu unidad de trabajo</span>
+                                        <span class="rounded-md bg-white px-2.5 py-1 text-[11px] font-semibold text-brand">Asignación automática</span>
+                                    </div>
+                                    <input type="text" id="primary_organizational_unit_id" value="{{ $assignedUnit?->name ?? 'Unidad sin asignar' }}" readonly aria-readonly="true" aria-describedby="unit-help" class="ft-input font-semibold text-brand">
+                                    <p id="unit-help" class="ft-field-help mt-3">El beneficiario se registrará en {{ $assignedUnit?->name ?? 'tu unidad' }}. La carrera o departamento se toma de tu cuenta y no se puede cambiar desde este formulario.</p>
+                                </div>
+                            @else
+                                <select id="primary_organizational_unit_id" name="primary_organizational_unit_id" x-model="unitId" required class="ft-input" aria-describedby="unit-help" aria-invalid="{{ $errors->has('primary_organizational_unit_id') ? 'true' : 'false' }}">
+                                    <option value="">Selecciona la carrera o departamento</option>
+                                    @foreach($units->groupBy(fn ($unit) => $unit->type_label) as $group => $groupUnits)
+                                        <optgroup label="{{ $group }}">
+                                            @foreach($groupUnits as $unit)
+                                                <option value="{{ $unit->id }}" @selected((string) $selectedUnitId === (string) $unit->id)>[{{ $unit->code }}] {{ $unit->name }}{{ $unit->is_active ? '' : ' · Inactiva' }}</option>
+                                            @endforeach
+                                        </optgroup>
                                     @endforeach
-                                </optgroup>
-                            @endforeach
-                        </select>
-                        <p id="unit-help" class="ft-field-help">Selecciona la pertenencia oficial del beneficiario. La administración central puede registrar estudiantes de distintas carreras y departamentos.</p>
-                    @endif
-                    @error('primary_organizational_unit_id')<p class="ft-field-error">{{ $message }}</p>@enderror
+                                </select>
+                                <p id="unit-help" class="ft-field-help">Selecciona la pertenencia oficial del beneficiario. La administración central puede registrar estudiantes de distintas carreras y departamentos.</p>
+                            @endif
+                            @error('primary_organizational_unit_id')<p class="ft-field-error">{{ $message }}</p>@enderror
+                        </div>
+                    </div>
 
                     <div class="ft-form-note mt-5">
                         <strong class="block text-brand mb-1">¿La actividad admite varias carreras?</strong>
@@ -115,7 +140,6 @@
                         <a href="{{ route('activities.index') }}" class="inline-flex min-h-11 items-center mt-2 text-brand font-semibold underline underline-offset-4">Ir a actividades →</a>
                     </div>
                 </section>
-
                 <section class="ft-form-section">
                     <button type="button" @click="detailsOpen = !detailsOpen" :aria-expanded="detailsOpen" aria-controls="beneficiary-extra-fields" class="flex w-full items-center justify-between gap-4 text-left">
                         <span class="flex gap-3 items-start"><span class="ft-section-number">03</span><span><strong class="block text-base text-brand">Datos complementarios</strong><span class="block ft-field-help">Título académico, contacto y observaciones. Opcionales.</span></span></span>

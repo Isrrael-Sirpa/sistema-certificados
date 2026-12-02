@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\ActivityParticipant;
 use App\Models\AuditLog;
 use App\Models\Beneficiary;
+use App\Models\BeneficiaryRegistrationNumber;
 use App\Models\Certificate;
 use App\Models\CertificateType;
 use App\Models\OrganizationalUnit;
@@ -13,10 +14,13 @@ use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use ZipArchive;
 
 class BeneficiaryImportService
 {
+    public const MAX_IMPORT_DATA_ROWS = 1500;
+
     public const AUDIT_SOURCE_ROSTER_IMPORT = 'roster_import';
 
     public const AUDIT_SOURCE_ROSTER_IMPORT_ISSUANCE = 'roster_import_issuance';
@@ -76,12 +80,13 @@ class BeneficiaryImportService
     /**
      * Analiza el archivo subido (.csv o .xlsx) y genera el diagnóstico previo de importación.
      */
-    public function parseAndPreview(UploadedFile $file, ?User $user = null): array
+    public function parseAndPreview(UploadedFile $file, ?User $user = null, ?int $registrationUnitId = null): array
     {
         $extension = strtolower($file->getClientOriginalExtension());
         $rawRows = match ($extension) {
             'csv', 'txt' => $this->parseCsv($file->getRealPath()),
             'xlsx' => $this->parseXlsx($file->getRealPath()),
+            'xls' => $this->parseXls($file->getRealPath()),
             default => throw new \InvalidArgumentException("Formato no soportado (.{$extension}). Utilice archivos .xlsx o .csv."),
         };
 
@@ -95,6 +100,12 @@ class BeneficiaryImportService
                     'ready' => 0,
                     'duplicate_skip' => 0,
                     'error' => 0,
+                    'new_count' => 0,
+                    'complemented_count' => 0,
+                    'already_registered_count' => 0,
+                    'observed_count' => 0,
+                    'duplicate_document_rows' => 0,
+                    'duplicate_ru_rows' => 0,
                 ],
                 'error_message' => 'El archivo no contiene registros o está vacío.',
             ];
@@ -102,29 +113,118 @@ class BeneficiaryImportService
 
         // 1. La primera fila se asume como encabezados
         $rawHeaders = array_shift($rawRows);
-        $mappedColumns = $this->mapHeadersToFields($rawHeaders);
+        $mappedColumns = $this->mapBeneficiaryHeadersToFields($rawHeaders);
 
         // 2. Extraer CIs existentes en el padrón para detección rápida en memoria
-        $existingCis = Beneficiary::pluck('document_number')
-            ->map(fn ($doc) => $this->normalizeDocumentNumber($doc))
-            ->flip()
-            ->toArray();
+        $candidateDocuments = [];
+        $candidateRegistrationNumbers = [];
+        $fileRows = [];
+        $documentRows = [];
+        $registrationNumberRows = [];
+        foreach ($rawRows as $index => $row) {
+            if ($this->isRowEmpty($row)) {
+                continue;
+            }
+
+            $rowData = $this->extractRowData($row, $mappedColumns);
+            $documentNumber = $this->normalizeDocumentNumber($rowData['document_number'] ?? '');
+            $registrationNumber = $this->extractRegistrationNumber($row, $mappedColumns);
+            $rowNumber = $index + 2;
+            if ($documentNumber !== '') {
+                $candidateDocuments[] = $documentNumber;
+                $documentRows[$documentNumber][] = [
+                    'row_number' => $rowNumber,
+                    'first_name' => $rowData['first_name'] ?? '',
+                    'last_name' => $rowData['last_name'] ?? '',
+                ];
+            }
+
+            if ($registrationNumber !== null) {
+                $candidateRegistrationNumbers[] = $registrationNumber;
+                $registrationNumberRows[mb_strtoupper($registrationNumber)][] = $rowNumber;
+            }
+
+            $fileRows[] = [
+                'row' => $row,
+                'row_number' => $rowNumber,
+                'document_number' => $documentNumber,
+                'registration_number' => $registrationNumber,
+                'data' => $rowData,
+            ];
+        }
+
+        $duplicateMessagesByRow = [];
+        $duplicateTypesByRow = [];
+        $duplicateDocumentRowCount = 0;
+        foreach ($documentRows as $documentNumber => $matchingRows) {
+            if (count($matchingRows) < 2) {
+                continue;
+            }
+
+            $rowNumbers = array_column($matchingRows, 'row_number');
+            $duplicateMessage = 'Documento '.$documentNumber.' repetido en filas '.implode(', ', $rowNumbers).'.';
+            $hasIdentityContradiction = false;
+            for ($leftIndex = 0; $leftIndex < count($matchingRows); $leftIndex++) {
+                for ($rightIndex = $leftIndex + 1; $rightIndex < count($matchingRows); $rightIndex++) {
+                    foreach (['first_name', 'last_name'] as $identityField) {
+                        $leftValue = $this->sanitizeString(trim($matchingRows[$leftIndex][$identityField]));
+                        $rightValue = $this->sanitizeString(trim($matchingRows[$rightIndex][$identityField]));
+                        if ($leftValue !== '' && $rightValue !== '' && $leftValue !== $rightValue) {
+                            $hasIdentityContradiction = true;
+                            break 3;
+                        }
+                    }
+                }
+            }
+
+            if ($hasIdentityContradiction) {
+                $duplicateMessage .= ' Contradicción de identidad: nombres o apellidos diferentes en filas '.implode(', ', $rowNumbers).'.';
+            }
+
+            foreach ($rowNumbers as $rowNumber) {
+                $duplicateMessagesByRow[$rowNumber][] = $duplicateMessage;
+                $duplicateTypesByRow[$rowNumber]['ci'] = true;
+                $duplicateDocumentRowCount++;
+            }
+        }
+
+        $duplicateRegistrationNumberRowCount = 0;
+        foreach ($registrationNumberRows as $registrationNumber => $rowNumbers) {
+            if (count($rowNumbers) < 2) {
+                continue;
+            }
+
+            $duplicateMessage = 'RU '.$registrationNumber.' repetido en filas '.implode(', ', $rowNumbers).'.';
+            foreach ($rowNumbers as $rowNumber) {
+                $duplicateMessagesByRow[$rowNumber][] = $duplicateMessage;
+                $duplicateTypesByRow[$rowNumber]['ru'] = true;
+                $duplicateRegistrationNumberRowCount++;
+            }
+        }
+
+        $existingBeneficiariesByCi = Beneficiary::withTrashed()
+            ->where('document_type', 'CI')
+            ->whereIn(DB::raw('UPPER(document_number)'), array_unique($candidateDocuments))
+            ->get()
+            ->keyBy(fn (Beneficiary $beneficiary) => $this->normalizeDocumentNumber($beneficiary->document_number));
+        $existingRegistrationNumbers = BeneficiaryRegistrationNumber::query()
+            ->whereIn('registration_number', array_unique($candidateRegistrationNumbers))
+            ->get()
+            ->keyBy('registration_number');
 
         $processedRows = [];
         $readyCount = 0;
         $duplicateCount = 0;
         $errorCount = 0;
 
-        $seenInFile = [];
-
-        foreach ($rawRows as $index => $row) {
-            // Omitir filas completamente vacías
-            if ($this->isRowEmpty($row)) {
-                continue;
-            }
-
-            $extracted = $this->extractRowData($row, $mappedColumns);
-            $docNumber = $this->normalizeDocumentNumber($extracted['document_number'] ?? '');
+        foreach ($fileRows as $fileRow) {
+            $row = $fileRow['row'];
+            $rowNumber = $fileRow['row_number'];
+            $extracted = $fileRow['data'];
+            $docNumber = $fileRow['document_number'];
+            $extracted['registration_number'] = $fileRow['registration_number'];
+            $existingBeneficiary = $existingBeneficiariesByCi->get($docNumber);
+            $providedFields = $this->providedBeneficiaryFields($row, $mappedColumns, $extracted);
 
             $rowStatus = 'ready';
             $errorMsg = null;
@@ -136,23 +236,24 @@ class BeneficiaryImportService
             if (empty($docNumber)) {
                 $rowStatus = 'error';
                 $errorMsg = 'Falta el número de documento / CI.';
-            } elseif (empty($extracted['first_name'])) {
+            } elseif (mb_strlen($docNumber) > 50) {
+                $rowStatus = 'error';
+                $errorMsg = 'El CI no debe superar los 50 caracteres.';
+            } elseif (! $existingBeneficiary && empty($extracted['first_name'])) {
                 $rowStatus = 'error';
                 $errorMsg = 'Falta el nombre del estudiante.';
-            } elseif (empty($extracted['last_name'])) {
+            } elseif (! $existingBeneficiary && empty($extracted['last_name'])) {
                 $rowStatus = 'error';
                 $errorMsg = 'Falta el apellido del estudiante.';
-            } elseif (isset($existingCis[$docNumber])) {
-                // Ya existe en la base de datos -> Omitir por defecto
-                $rowStatus = 'duplicate_skip';
-                $errorMsg = 'Ya registrado previamente en el padrón (se omitirá).';
-            } elseif (isset($seenInFile[$docNumber])) {
-                // Duplicado dentro del mismo archivo Excel
-                $rowStatus = 'duplicate_skip';
-                $errorMsg = 'CI repetido dentro del mismo archivo (se omitirá la repetición).';
             }
 
-            if ($rowStatus === 'ready' && $user?->isUnitScoped() && ! $user->canAccessOrganizationalUnit($unit?->id)) {
+            $duplicateMessages = $duplicateMessagesByRow[$rowNumber] ?? [];
+            if ($duplicateMessages !== [] && $rowStatus === 'ready') {
+                $rowStatus = 'observed';
+                $errorMsg = implode(' ', $duplicateMessages);
+            }
+
+            if ($rowStatus === 'ready' && ! $existingBeneficiary && $user?->isUnitScoped() && ! $user->canAccessOrganizationalUnit($unit?->id)) {
                 $rowStatus = 'error';
                 $errorMsg = $unit
                     ? 'La carrera pertenece a otra unidad. Para un evento conjunto, utilice la importación de su nómina.'
@@ -161,32 +262,106 @@ class BeneficiaryImportService
                 $errorMsg = 'Carrera pendiente de identificación; podrá completarla en el padrón.';
             }
 
+            if ($rowStatus === 'ready' && $extracted['registration_number'] !== null) {
+                $registrationNumber = $extracted['registration_number'];
+                $storedRegistrationNumber = $existingRegistrationNumbers->get($registrationNumber);
+                $rowRegistrationUnitId = $registrationUnitId
+                    ?? ($user?->isUnitScoped() ? $user->organizational_unit_id : $unit?->id);
+
+                if (mb_strlen($registrationNumber) > 50) {
+                    $rowStatus = 'error';
+                    $errorMsg = 'El RU no debe superar los 50 caracteres.';
+                } elseif (! $rowRegistrationUnitId
+                    || ! OrganizationalUnit::active()->whereKey($rowRegistrationUnitId)->exists()) {
+                    $rowStatus = 'error';
+                    $errorMsg = 'No se pudo determinar una unidad activa para el RU. Incluya una carrera o unidad reconocible en el archivo.';
+                } elseif ($user?->isUnitScoped() && ! $user->canAccessOrganizationalUnit($rowRegistrationUnitId)) {
+                    $rowStatus = 'error';
+                    $errorMsg = 'No puede asociar RU a otra unidad organizacional.';
+                } elseif ($storedRegistrationNumber && ($storedRegistrationNumber->beneficiary_id !== $existingBeneficiary?->id
+                    || $storedRegistrationNumber->organizational_unit_id !== $rowRegistrationUnitId)) {
+                    $rowStatus = 'error';
+                    $errorMsg = 'Este RU ya pertenece a otro beneficiario o está asociado a otra unidad y no puede reasignarse.';
+                } elseif ($existingBeneficiary && $existingBeneficiary->registrationNumbers()
+                    ->where('organizational_unit_id', $rowRegistrationUnitId)
+                    ->where('registration_number', '!=', $registrationNumber)
+                    ->exists()) {
+                    $rowStatus = 'error';
+                    $errorMsg = 'El beneficiario ya tiene un RU registrado en la unidad seleccionada.';
+                }
+            }
+
+            $category = 'observed';
+            $observationTypes = $duplicateTypesByRow[$rowNumber] ?? [];
             if ($rowStatus === 'ready') {
-                $seenInFile[$docNumber] = true;
+                $category = $existingBeneficiary
+                    ? ($this->hasImportedBeneficiaryCompletion($existingBeneficiary, $extracted, $providedFields, $user, $unit)
+                        || ($extracted['registration_number'] !== null && ! $existingRegistrationNumbers->has($extracted['registration_number']))
+                        ? 'complemented'
+                        : 'already_registered')
+                    : 'new';
+                if ($category === 'complemented') {
+                    $errorMsg = 'Se completarán únicamente los campos vacíos y/o se asociará el RU disponible.';
+                } elseif ($category === 'already_registered') {
+                    $errorMsg = 'Beneficiario ya registrado, sin cambios';
+                }
                 $readyCount++;
-            } elseif ($rowStatus === 'duplicate_skip') {
-                $duplicateCount++;
             } else {
+                if ($duplicateMessages === []) {
+                    $lowerErrorMessage = mb_strtolower((string) $errorMsg);
+                    if (preg_match('/\bru\b/', $lowerErrorMessage) === 1) {
+                        $observationTypes['ru'] = true;
+                    }
+                    if (preg_match('/\bci\b|\bdocumento\b/', $lowerErrorMessage) === 1) {
+                        $observationTypes['ci'] = true;
+                    }
+                }
                 $errorCount++;
             }
 
+            $observationLabel = match (true) {
+                isset($observationTypes['ru'], $observationTypes['ci']) => 'RU y CI observados',
+                isset($observationTypes['ru']) => 'RU observado',
+                isset($observationTypes['ci']) => 'CI observado',
+                default => null,
+            };
+
             $processedRows[] = [
-                'row_number' => $index + 2, // Fila humana en Excel (1=cabecera, 2=primer dato)
+                'row_number' => $rowNumber,
                 'data' => $extracted,
+                'registration_unit_id' => $registrationUnitId
+                    ?? ($user?->isUnitScoped() ? $user->organizational_unit_id : $unit?->id),
+                'provided_fields' => $providedFields,
                 'status' => $rowStatus,
+                'category' => $category,
+                'observation_label' => $observationLabel,
                 'message' => $errorMsg,
             ];
+
+            if ($duplicateMessages !== []) {
+                $duplicateCount++;
+            }
         }
+
+        $categoryCounts = collect($processedRows)->countBy('category');
 
         return [
             'headers' => $rawHeaders,
             'mapped_columns' => $mappedColumns,
+            'registration_unit_id' => $registrationUnitId,
+            'registration_unit_name' => $registrationUnitId ? OrganizationalUnit::find($registrationUnitId)?->name : null,
             'rows' => $processedRows,
             'summary' => [
                 'total' => count($processedRows),
                 'ready' => $readyCount,
                 'duplicate_skip' => $duplicateCount,
                 'error' => $errorCount,
+                'new_count' => $categoryCounts->get('new', 0),
+                'complemented_count' => $categoryCounts->get('complemented', 0),
+                'already_registered_count' => $categoryCounts->get('already_registered', 0),
+                'observed_count' => $categoryCounts->get('observed', 0),
+                'duplicate_document_rows' => $duplicateDocumentRowCount,
+                'duplicate_ru_rows' => $duplicateRegistrationNumberRowCount,
             ],
             'can_import' => $readyCount > 0,
         ];
@@ -195,19 +370,47 @@ class BeneficiaryImportService
     /**
      * Ejecuta la inserción definitiva de los beneficiarios validados en base de datos bajo transacción.
      */
-    public function executeImport(array $rows, User $user): array
+    /**
+     * Imports new beneficiary records or reuses existing records while safely assigning optional RUs.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<string, int>
+     */
+    public function executeImport(array $rows, User $user, ?int $registrationUnitId = null): array
     {
-        return DB::transaction(function () use ($rows, $user) {
+        return DB::transaction(function () use ($rows, $user, $registrationUnitId): array {
             $createdCount = 0;
+            $reusedCount = 0;
+            $complementedCount = 0;
+            $alreadyRegisteredCount = 0;
+            $registrationNumbersCreatedCount = 0;
             $skippedCount = 0;
+            $errorCount = 0;
+            $observedCount = collect($rows)->where('status', '!=', 'ready')->count();
             $pendingCareerCount = 0;
-            $createdBeneficiaries = [];
+            $processedDocuments = [];
+            $processedRegistrationNumbers = [];
+            $candidateDocuments = collect($rows)
+                ->filter(fn (array $item) => ($item['status'] ?? '') === 'ready')
+                ->map(fn (array $item) => $this->normalizeDocumentNumber($item['data']['document_number'] ?? ''))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+            $existingBeneficiaries = Beneficiary::withTrashed()
+                ->where('document_type', 'CI')
+                ->whereIn(DB::raw('UPPER(document_number)'), $candidateDocuments)
+                ->get(['id', 'document_type', 'document_number'])
+                ->keyBy(fn (Beneficiary $beneficiary) => $this->normalizeDocumentNumber($beneficiary->document_number));
 
-            // Obtener CIs actuales para garantizar idempotencia durante la transacción
-            $existingCis = Beneficiary::pluck('document_number')
-                ->map(fn ($doc) => $this->normalizeDocumentNumber($doc))
-                ->flip()
-                ->toArray();
+            if ($registrationUnitId !== null && ! OrganizationalUnit::active()->whereKey($registrationUnitId)->lockForUpdate()->exists()) {
+                throw new AuthorizationException('La unidad seleccionada para asociar RU ya no está disponible.');
+            }
+
+            if ($user->isUnitScoped() && $registrationUnitId !== null
+                && ! $user->canAccessOrganizationalUnit($registrationUnitId)) {
+                throw new AuthorizationException('No puede importar RU para otra unidad organizacional.');
+            }
 
             foreach ($rows as $item) {
                 if (($item['status'] ?? '') !== 'ready') {
@@ -218,64 +421,174 @@ class BeneficiaryImportService
 
                 $data = $item['data'] ?? [];
                 $docNumber = $this->normalizeDocumentNumber($data['document_number'] ?? '');
+                $registrationNumber = trim((string) ($data['registration_number'] ?? ''));
 
-                if (empty($docNumber) || empty($data['first_name']) || empty($data['last_name'])) {
+                if ($docNumber === '' || isset($processedDocuments[$docNumber])) {
                     $skippedCount++;
+                    $errorCount++;
+                    $observedCount++;
 
                     continue;
                 }
 
-                if (isset($existingCis[$docNumber])) {
-                    $skippedCount++;
-
-                    continue;
+                $processedDocuments[$docNumber] = true;
+                $beneficiary = $existingBeneficiaries->get($docNumber);
+                if ($beneficiary) {
+                    $beneficiary = Beneficiary::withTrashed()->lockForUpdate()->find($beneficiary->id);
                 }
 
                 $unit = $this->resolveOrganizationalUnit($data['institution_or_department'] ?? null);
-                if ($user->isUnitScoped() && ! $user->canAccessOrganizationalUnit($unit?->id)) {
+                if (! $beneficiary && $user->isUnitScoped() && ! $user->canAccessOrganizationalUnit($unit?->id)) {
                     $skippedCount++;
                     $pendingCareerCount++;
+                    $errorCount++;
+                    $observedCount++;
 
                     continue;
                 }
 
-                $beneficiary = Beneficiary::create([
-                    'document_type' => $data['document_type'] ?? 'CI',
-                    'document_number' => $docNumber,
-                    'first_name' => trim($data['first_name']),
-                    'last_name' => trim($data['last_name']),
-                    'academic_title' => ! empty($data['academic_title']) ? trim($data['academic_title']) : 'Univ.',
-                    'institution_or_department' => ! empty($data['institution_or_department']) ? trim($data['institution_or_department']) : 'Facultad de Tecnología - UMSA',
-                    'primary_organizational_unit_id' => $unit?->id,
-                    'email' => ! empty($data['email']) ? strtolower(trim($data['email'])) : null,
-                    'phone' => ! empty($data['phone']) ? trim($data['phone']) : null,
-                    'notes' => 'Registrado mediante importación masiva el '.now()->format('d/m/Y H:i'),
-                ]);
+                if (! $beneficiary && (empty($data['first_name']) || empty($data['last_name']))) {
+                    $skippedCount++;
+                    $errorCount++;
+                    $observedCount++;
 
-                $existingCis[$docNumber] = true;
-                $createdBeneficiaries[] = $beneficiary;
-                $createdCount++;
-                if (! $unit) {
-                    $pendingCareerCount++;
+                    continue;
+                }
+
+                $existingRegistrationNumber = null;
+                $rowRegistrationUnitId = isset($item['registration_unit_id'])
+                    ? (int) $item['registration_unit_id']
+                    : ($registrationUnitId ?? ($user->isUnitScoped() ? $user->organizational_unit_id : $unit?->id));
+
+                if ($registrationNumber !== '') {
+                    if (! $rowRegistrationUnitId
+                        || ! OrganizationalUnit::active()->whereKey($rowRegistrationUnitId)->lockForUpdate()->exists()
+                        || ($user->isUnitScoped() && ! $user->canAccessOrganizationalUnit($rowRegistrationUnitId))) {
+                        $skippedCount++;
+                        $errorCount++;
+                        $observedCount++;
+
+                        continue;
+                    }
+
+                    if (isset($processedRegistrationNumbers[$registrationNumber])) {
+                        $skippedCount++;
+                        $errorCount++;
+                        $observedCount++;
+
+                        continue;
+                    }
+
+                    $existingRegistrationNumber = BeneficiaryRegistrationNumber::query()
+                        ->where('registration_number', $registrationNumber)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($existingRegistrationNumber
+                        && ($existingRegistrationNumber->beneficiary_id !== $beneficiary?->id
+                            || $existingRegistrationNumber->organizational_unit_id !== $rowRegistrationUnitId)) {
+                        $skippedCount++;
+                        $errorCount++;
+                        $observedCount++;
+
+                        continue;
+                    }
+
+                    if (! $existingRegistrationNumber && $beneficiary?->registrationNumbers()
+                        ->where('organizational_unit_id', $rowRegistrationUnitId)->lockForUpdate()->exists()) {
+                        $skippedCount++;
+                        $errorCount++;
+                        $observedCount++;
+
+                        continue;
+                    }
+                }
+
+                $registrationNumberWillBeAdded = $registrationNumber !== '' && ! $existingRegistrationNumber;
+                $personalDataWillBeCompleted = $beneficiary && ! $user->isUnitScoped()
+                    ? $this->hasImportedBeneficiaryCompletion($beneficiary, $data, $item['provided_fields'] ?? [], $user, $unit)
+                    : false;
+
+                if ($beneficiary) {
+                    $wasTrashed = $beneficiary->trashed();
+                    if ($beneficiary->trashed()) {
+                        $beneficiary->restore();
+                    }
+
+                    if (! $user->isUnitScoped()) {
+                        $this->fillMissingImportedBeneficiaryFields($beneficiary, $data, $item['provided_fields'] ?? []);
+                        if ($beneficiary->primary_organizational_unit_id === null && $unit
+                            && in_array('institution_or_department', $item['provided_fields'] ?? [], true)) {
+                            $beneficiary->update(['primary_organizational_unit_id' => $unit->id]);
+                        }
+                    }
+                    $reusedCount++;
+                    if ($wasTrashed || $personalDataWillBeCompleted || $registrationNumberWillBeAdded) {
+                        $complementedCount++;
+                    } else {
+                        $alreadyRegisteredCount++;
+                    }
+                } else {
+                    $beneficiary = Beneficiary::create([
+                        'document_type' => $data['document_type'] ?? 'CI',
+                        'document_number' => $docNumber,
+                        'first_name' => trim($data['first_name']),
+                        'last_name' => trim($data['last_name']),
+                        'academic_title' => ! empty($data['academic_title']) ? trim($data['academic_title']) : 'Univ.',
+                        'institution_or_department' => ! empty($data['institution_or_department']) ? trim($data['institution_or_department']) : 'Facultad de Tecnología - UMSA',
+                        'primary_organizational_unit_id' => $unit?->id,
+                        'email' => ! empty($data['email']) ? strtolower(trim($data['email'])) : null,
+                        'phone' => ! empty($data['phone']) ? trim($data['phone']) : null,
+                        'notes' => 'Registrado mediante importación masiva el '.now()->format('d/m/Y H:i'),
+                    ]);
+
+                    $existingBeneficiaries[$docNumber] = $beneficiary;
+                    $createdCount++;
+                    if (! $unit) {
+                        $pendingCareerCount++;
+                    }
+                }
+
+                if ($registrationNumber !== '' && ! $existingRegistrationNumber) {
+                    $beneficiary->registrationNumbers()->create([
+                        'organizational_unit_id' => $rowRegistrationUnitId,
+                        'registration_number' => $registrationNumber,
+                    ]);
+                    $registrationNumbersCreatedCount++;
+                }
+
+                if ($registrationNumber !== '') {
+                    $processedRegistrationNumbers[$registrationNumber] = true;
                 }
             }
 
-            // Registrar en la bitácora oficial de auditoría institucional
             AuditLog::log(
                 'beneficiaries_bulk_imported',
-                "Importación masiva: {$createdCount} nuevos beneficiarios registrados en el padrón, {$skippedCount} omitidos.",
+                "Importación masiva: {$createdCount} nuevos, {$complementedCount} complementados, {$alreadyRegisteredCount} ya registrados y {$observedCount} observados.",
                 null,
                 null,
                 [
                     'created_count' => $createdCount,
+                    'reused_count' => $reusedCount,
+                    'complemented_count' => $complementedCount,
+                    'already_registered_count' => $alreadyRegisteredCount,
+                    'registration_numbers_created_count' => $registrationNumbersCreatedCount,
                     'skipped_count' => $skippedCount,
+                    'error_count' => $errorCount,
+                    'observed_count' => $observedCount,
                     'imported_by_user_id' => $user->id,
                 ]
             );
 
             return [
                 'created_count' => $createdCount,
+                'reused_count' => $reusedCount,
+                'complemented_count' => $complementedCount,
+                'already_registered_count' => $alreadyRegisteredCount,
+                'registration_numbers_created_count' => $registrationNumbersCreatedCount,
                 'skipped_count' => $skippedCount,
+                'error_count' => $errorCount,
+                'observed_count' => $observedCount,
                 'pending_career_count' => $pendingCareerCount,
                 'total_processed' => count($rows),
             ];
@@ -283,9 +596,73 @@ class BeneficiaryImportService
     }
 
     /**
+     * Completes only empty beneficiary attributes whose columns contained values in the import.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  list<string>  $providedFields
+     */
+    private function fillMissingImportedBeneficiaryFields(Beneficiary $beneficiary, array $data, array $providedFields): void
+    {
+        $allowedFields = ['first_name', 'last_name', 'academic_title', 'institution_or_department', 'email', 'phone'];
+        $updates = [];
+
+        foreach (array_intersect($providedFields, $allowedFields) as $field) {
+            $currentValue = $beneficiary->getAttribute($field);
+            $newValue = $data[$field] ?? null;
+            if ($field === 'email' && is_string($newValue)) {
+                $newValue = strtolower(trim($newValue));
+            } elseif (is_string($newValue)) {
+                $newValue = trim($newValue);
+            }
+
+            if (($currentValue === null || (is_string($currentValue) && trim($currentValue) === ''))
+                && $newValue !== null && $newValue !== '') {
+                $updates[$field] = $newValue;
+            }
+        }
+
+        if ($updates !== []) {
+            $beneficiary->update($updates);
+        }
+    }
+
+    /**
+     * Determines whether an existing beneficiary has any permitted personal field or primary unit to complete.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  list<string>  $providedFields
+     */
+    private function hasImportedBeneficiaryCompletion(
+        Beneficiary $beneficiary,
+        array $data,
+        array $providedFields,
+        ?User $user,
+        ?OrganizationalUnit $unit
+    ): bool {
+        if ($user?->isUnitScoped()) {
+            return false;
+        }
+
+        foreach (['first_name', 'last_name', 'academic_title', 'institution_or_department', 'email', 'phone'] as $field) {
+            $currentValue = $beneficiary->getAttribute($field);
+            $newValue = $data[$field] ?? null;
+
+            if (($currentValue === null || (is_string($currentValue) && trim($currentValue) === ''))
+                && in_array($field, $providedFields, true)
+                && $newValue !== null && trim((string) $newValue) !== '') {
+                return true;
+            }
+        }
+
+        return $beneficiary->primary_organizational_unit_id === null
+            && $unit !== null
+            && in_array('institution_or_department', $providedFields, true);
+    }
+
+    /**
      * Analiza una nómina (.xlsx o .csv) en el contexto de una Actividad Académica específica.
      * Clasifica a cada estudiante en:
-     * - new_student: No existe en la base de datos (se creará en el padrón y se emitirá su certificado).
+     * - not_registered: No existe en el padrón y no se importará a la actividad.
      * - existing_student: Ya registrado en el padrón (se asociará a la actividad y se emitirá su certificado).
      * - already_certified: Ya cuenta con un certificado activo en esta actividad (se omitirá para evitar duplicados).
      * - error: Registro incompleto o inválido (falta CI o nombre).
@@ -296,6 +673,7 @@ class BeneficiaryImportService
         $rawRows = match ($extension) {
             'csv', 'txt' => $this->parseCsv($file->getRealPath()),
             'xlsx' => $this->parseXlsx($file->getRealPath()),
+            'xls' => $this->parseXls($file->getRealPath()),
             default => throw new \InvalidArgumentException("Formato no soportado (.{$extension}). Utilice archivos .xlsx o .csv."),
         };
 
@@ -308,6 +686,7 @@ class BeneficiaryImportService
                     'total' => 0,
                     'new_students' => 0,
                     'existing_students' => 0,
+                    'not_registered' => 0,
                     'already_certified' => 0,
                     'errors' => 0,
                     'ready_to_certify' => 0,
@@ -318,7 +697,7 @@ class BeneficiaryImportService
 
         // 1. Cabeceras
         $rawHeaders = array_shift($rawRows);
-        $mappedColumns = $this->mapHeadersToFields($rawHeaders);
+        $mappedColumns = $this->mapBeneficiaryHeadersToFields($rawHeaders);
 
         // 2. Beneficiarios existentes indexados por CI normalizado -> objeto beneficiario
         $existingBeneficiariesByCi = Beneficiary::all()->mapWithKeys(function ($ben) {
@@ -351,6 +730,7 @@ class BeneficiaryImportService
         $processedRows = [];
         $newStudentsCount = 0;
         $existingStudentsCount = 0;
+        $notRegisteredCount = 0;
         $alreadyCertifiedCount = 0;
         $failingStudentsCount = 0;
         $unscoredStudentsCount = 0;
@@ -365,15 +745,23 @@ class BeneficiaryImportService
 
             $extracted = $this->extractRowData($row, $mappedColumns);
             $docNumber = $this->normalizeDocumentNumber($extracted['document_number'] ?? '');
+            $extracted['registration_number'] = $this->extractRegistrationNumber($row, $mappedColumns);
 
-            $rowStatus = 'new_student';
+            $rowStatus = null;
             $errorMsg = null;
             $existingBenId = null;
             $studentUnitId = null;
+            $registrationNumberId = null;
 
-            if (empty($docNumber)) {
+            if (! empty($extracted['score_error'])) {
+                $rowStatus = 'error';
+                $errorMsg = $extracted['score_error'];
+            } elseif (empty($docNumber)) {
                 $rowStatus = 'error';
                 $errorMsg = 'Falta el número de documento / CI.';
+            } elseif (! isset($existingBeneficiariesByCi[$docNumber])) {
+                $rowStatus = 'not_registered';
+                $errorMsg = 'No registrado';
             } elseif (empty($extracted['first_name'])) {
                 $rowStatus = 'error';
                 $errorMsg = 'Falta el nombre del estudiante.';
@@ -384,11 +772,25 @@ class BeneficiaryImportService
                 // Repetido en el mismo archivo
                 $rowStatus = 'already_certified';
                 $errorMsg = 'CI repetido dentro del mismo archivo (se omitirá la repetición).';
-            } elseif (isset($existingBeneficiariesByCi[$docNumber])) {
+            } else {
                 // El estudiante YA existe en el padrón
                 $existingBen = $existingBeneficiariesByCi[$docNumber];
                 $existingBenId = $existingBen->id;
                 $studentUnitId = $existingBen->primary_organizational_unit_id;
+
+                if ($extracted['registration_number'] !== null) {
+                    $registrationNumber = $existingBen->registrationNumbers()
+                        ->where('registration_number', $extracted['registration_number'])
+                        ->first();
+
+                    if (! $registrationNumber) {
+                        $rowStatus = 'error';
+                        $errorMsg = 'El RU no corresponde al beneficiario identificado por el CI.';
+                    } else {
+                        $registrationNumberId = $registrationNumber->id;
+                        $studentUnitId = $registrationNumber->organizational_unit_id;
+                    }
+                }
 
                 if ($lockedGrades->has($existingBenId)) {
                     $grade = $storedGrades->get($existingBenId) ?? $lockedGrades->get($existingBenId);
@@ -396,7 +798,14 @@ class BeneficiaryImportService
                     $extracted['score_label'] = $grade->score_label;
                 }
 
-                if (isset($alreadyCertifiedBeneficiaryIds[$existingBenId])) {
+                if (! $certType?->supportsScore()) {
+                    $extracted['score'] = null;
+                    $extracted['score_label'] = null;
+                }
+
+                if ($rowStatus === 'error') {
+                    // RU inválido para este beneficiario: no se considera para la actividad.
+                } elseif (isset($alreadyCertifiedBeneficiaryIds[$existingBenId])) {
                     // Ya tiene certificado en este evento
                     $rowStatus = 'already_certified';
                     $errorMsg = 'Ya posee certificado emitido en esta actividad (se omitirá automáticamente).';
@@ -405,27 +814,23 @@ class BeneficiaryImportService
                     $rowStatus = 'existing_student';
                     $errorMsg = 'Registrado en padrón. Se asociará a la actividad y se emitirá su certificado.';
                 }
-            } else {
-                // Nuevo estudiante completo
-                $rowStatus = 'new_student';
-                $errorMsg = 'Nuevo estudiante. Se registrará en el padrón y se emitirá su certificado.';
             }
 
             // Resolver carrera si aún no está asignada
-            if (! $studentUnitId && ! empty($extracted['institution_or_department'])) {
+            if ($extracted['registration_number'] === null && ! $studentUnitId && ! empty($extracted['institution_or_department'])) {
                 $matchedUnit = $this->resolveOrganizationalUnit($extracted['institution_or_department']);
                 $studentUnitId = $matchedUnit?->id;
             }
 
             // Validación de carrera autorizada según resolución
-            if (($rowStatus === 'new_student' || $rowStatus === 'existing_student') && ! $activity->isCareerAllowed($studentUnitId)) {
+            if ($rowStatus === 'existing_student' && ! $activity->isCareerAllowed($studentUnitId)) {
                 $rowStatus = 'ineligible_career';
                 $resText = $activity->resolution_number ? "según Resolución {$activity->resolution_number}" : 'por restricciones del evento';
                 $errorMsg = "Carrera no autorizada ({$resText}). Se agregará a la nómina como observado sin emitir certificado.";
             }
 
             // Validación de aprobación si el tipo de certificado evalúa notas
-            if ($minScore !== null && ($rowStatus === 'new_student' || $rowStatus === 'existing_student')) {
+            if ($minScore !== null && $rowStatus === 'existing_student') {
                 $rawScore = $extracted['score'] ?? null;
                 $scoreNum = ($rawScore !== null && $rawScore !== '') ? (float) $rawScore : null;
 
@@ -438,10 +843,7 @@ class BeneficiaryImportService
                 }
             }
 
-            if ($rowStatus === 'new_student') {
-                $seenInFile[$docNumber] = true;
-                $newStudentsCount++;
-            } elseif ($rowStatus === 'existing_student') {
+            if ($rowStatus === 'existing_student') {
                 $seenInFile[$docNumber] = true;
                 $existingStudentsCount++;
             } elseif ($rowStatus === 'ineligible_career') {
@@ -455,12 +857,14 @@ class BeneficiaryImportService
                 $unscoredStudentsCount++;
             } elseif ($rowStatus === 'already_certified') {
                 $alreadyCertifiedCount++;
+            } elseif ($rowStatus === 'not_registered') {
+                $notRegisteredCount++;
             } else {
                 $errorCount++;
             }
 
             $paymentConfirmed = ! $activity->requires_payment || ($existingBenId !== null && $confirmedParticipantIds->has($existingBenId));
-            if ($activity->requires_payment && ! $paymentConfirmed && in_array($rowStatus, ['new_student', 'existing_student'], true)) {
+            if ($activity->requires_payment && ! $paymentConfirmed && $rowStatus === 'existing_student') {
                 $paymentPendingCount++;
                 $errorMsg = 'Se registrará en la nómina con confirmación de pago pendiente.';
             }
@@ -468,8 +872,10 @@ class BeneficiaryImportService
             $processedRows[] = [
                 'row_number' => $index + 2,
                 'data' => $extracted,
+                'original_row' => $row,
                 'status' => $rowStatus,
                 'beneficiary_id' => $existingBenId,
+                'registration_number_id' => $registrationNumberId,
                 'payment_confirmed' => $paymentConfirmed,
                 'message' => $errorMsg,
             ];
@@ -485,6 +891,7 @@ class BeneficiaryImportService
                 'total' => count($processedRows),
                 'new_students' => $newStudentsCount,
                 'existing_students' => $existingStudentsCount,
+                'not_registered' => $notRegisteredCount,
                 'already_certified' => $alreadyCertifiedCount,
                 'ineligible_career' => $ineligibleCareerCount,
                 'failing_students' => $failingStudentsCount,
@@ -493,15 +900,15 @@ class BeneficiaryImportService
                 'ready_to_certify' => $readyToCertify,
                 'payment_pending' => $paymentPendingCount,
             ],
-            'can_import' => $newStudentsCount + $existingStudentsCount > 0,
+            'can_import' => $existingStudentsCount > 0,
             'payment_confirmation_required' => $activity->requires_payment,
         ];
     }
 
     /**
      * Ejecuta la emisión masiva bajo transacción:
-     * - Crea a los nuevos beneficiarios en el padrón general
-     * - Emite certificados tanto a los nuevos como a los existentes
+     * - Procesa unicamente beneficiarios registrados previamente en el padron general.
+     * - Emite certificados solo a participantes ya registrados.
      * - Omite a los ya certificados y filas con error
      */
     public function executeActivityBulkIssuance(
@@ -585,7 +992,7 @@ class BeneficiaryImportService
                     continue;
                 }
 
-                // 1. Obtener o crear el Beneficiario
+                // 1. Localizar exclusivamente beneficiarios ya registrados por CI.
                 if (isset($processedDocuments[$docNumber])) {
                     $skippedCount++;
                     $duplicateCount++;
@@ -594,45 +1001,37 @@ class BeneficiaryImportService
                 }
                 $processedDocuments[$docNumber] = true;
 
-                $beneficiary = null;
-                $resolvedUnit = ! empty($data['institution_or_department']) ? $this->resolveOrganizationalUnit($data['institution_or_department']) : null;
-                $defaultUnitId = $resolvedUnit?->id;
-
-                if ($status === 'existing_student' && isset($existingBeneficiariesByCi[$docNumber])) {
-                    $beneficiary = $existingBeneficiariesByCi[$docNumber];
-                    if (! $beneficiary->primary_organizational_unit_id && $defaultUnitId) {
-                        $beneficiary->update(['primary_organizational_unit_id' => $defaultUnitId]);
-                        $beneficiariesUpdatedCount++;
-                    }
-                } elseif (isset($existingBeneficiariesByCi[$docNumber])) {
-                    // Por si acaso ya existía en BD aunque haya llegado como new_student
-                    $beneficiary = $existingBeneficiariesByCi[$docNumber];
-                    if (! $beneficiary->primary_organizational_unit_id && $defaultUnitId) {
-                        $beneficiary->update(['primary_organizational_unit_id' => $defaultUnitId]);
-                        $beneficiariesUpdatedCount++;
-                    }
-                } else {
-                    $beneficiary = Beneficiary::create([
-                        'document_type' => $data['document_type'] ?? 'CI',
-                        'document_number' => $docNumber,
-                        'first_name' => trim($data['first_name']),
-                        'last_name' => trim($data['last_name']),
-                        'academic_title' => ! empty($data['academic_title']) ? trim($data['academic_title']) : 'Univ.',
-                        'institution_or_department' => ! empty($data['institution_or_department']) ? trim($data['institution_or_department']) : ($resolvedUnit?->name ?? 'Facultad de Tecnología - UMSA'),
-                        'primary_organizational_unit_id' => $defaultUnitId,
-                        'email' => ! empty($data['email']) ? strtolower(trim($data['email'])) : null,
-                        'phone' => ! empty($data['phone']) ? trim($data['phone']) : null,
-                        'notes' => 'Registrado vía nómina masiva de actividad: '.$activity->name.' ('.now()->format('d/m/Y H:i').')',
-                    ]);
-
-                    $existingBeneficiariesByCi[$docNumber] = $beneficiary;
-                    $newStudentsCount++;
-                }
-
+                $beneficiary = $existingBeneficiariesByCi[$docNumber] ?? null;
                 if (! $beneficiary) {
                     $skippedCount++;
+                    $invalidCount++;
 
                     continue;
+                }
+
+                $registrationNumber = trim((string) ($data['registration_number'] ?? ''));
+                $registrationNumberRecord = null;
+                if ($registrationNumber !== '') {
+                    $registrationNumberRecord = $beneficiary->registrationNumbers()
+                        ->where('registration_number', $registrationNumber)
+                        ->first();
+
+                    if (! $registrationNumberRecord) {
+                        $skippedCount++;
+                        $invalidCount++;
+
+                        continue;
+                    }
+                }
+
+                $resolvedUnit = ! empty($data['institution_or_department']) ? $this->resolveOrganizationalUnit($data['institution_or_department']) : null;
+                $studentUnitId = $registrationNumberRecord?->organizational_unit_id
+                    ?? $beneficiary->primary_organizational_unit_id
+                    ?? $resolvedUnit?->id;
+
+                if ($registrationNumberRecord === null && ! $beneficiary->primary_organizational_unit_id && $resolvedUnit) {
+                    $beneficiary->update(['primary_organizational_unit_id' => $resolvedUnit->id]);
+                    $beneficiariesUpdatedCount++;
                 }
 
                 if ($status === 'existing_student') {
@@ -646,7 +1045,7 @@ class BeneficiaryImportService
                 }
 
                 // 2. Verificar que la carrera esté autorizada en este evento según resolución
-                $isAllowedCareer = $activity->isCareerAllowed($beneficiary->primary_organizational_unit_id);
+                $isAllowedCareer = $activity->isCareerAllowed($studentUnitId);
                 if (! $isAllowedCareer) {
                     $skippedCount++;
                     $ineligibleCount++;
@@ -655,6 +1054,7 @@ class BeneficiaryImportService
                         $beneficiary->id => [
                             'role' => 'Participante',
                             'status' => 'observado',
+                            'registration_number_id' => $registrationNumberRecord?->id,
                             'career_eligible' => false,
                             'ineligibility_reason' => "Carrera no autorizada ({$resText})",
                             'score' => isset($data['score']) && $data['score'] !== '' ? (float) $data['score'] : null,
@@ -685,6 +1085,7 @@ class BeneficiaryImportService
                             $beneficiary->id => [
                                 'role' => 'Participante',
                                 'status' => 'observado',
+                                'registration_number_id' => $registrationNumberRecord?->id,
                                 'career_eligible' => true,
                                 'ineligibility_reason' => null,
                                 'score' => null,
@@ -701,6 +1102,7 @@ class BeneficiaryImportService
                             $beneficiary->id => [
                                 'role' => 'Participante',
                                 'status' => 'reprobado',
+                                'registration_number_id' => $registrationNumberRecord?->id,
                                 'career_eligible' => true,
                                 'ineligibility_reason' => null,
                                 'score' => $scoreNum,
@@ -741,6 +1143,18 @@ class BeneficiaryImportService
                 }
 
                 // 5. Emitir el certificado institucional con snapshot inmutable y token QR
+                $activity->participants()->syncWithoutDetaching([
+                    $beneficiary->id => [
+                        'role' => 'Participante',
+                        'status' => 'inscrito',
+                        'registration_number_id' => $registrationNumberRecord?->id,
+                        'career_eligible' => true,
+                        'ineligibility_reason' => null,
+                        'score' => $scoreNum,
+                        'score_label' => $data['score_label'] ?? null,
+                    ],
+                ]);
+
                 $certificateService->issueCertificate([
                     'beneficiary_id' => $beneficiary->id,
                     'activity_id' => $activity->id,
@@ -755,6 +1169,7 @@ class BeneficiaryImportService
                     $beneficiary->id => [
                         'role' => 'Participante',
                         'status' => 'certificado',
+                        'registration_number_id' => $registrationNumberRecord?->id,
                         'career_eligible' => true,
                         'ineligibility_reason' => null,
                         'score' => $scoreNum,
@@ -776,7 +1191,7 @@ class BeneficiaryImportService
 
             AuditLog::log(
                 'activity_bulk_certified',
-                "Emisión masiva en actividad '{$activity->name}': {$issuedCount} certificados emitidos ({$newStudentsCount} nuevos beneficiarios creados en el padrón, {$existingStudentsCount} beneficiarios existentes asociados, {$failingCount} reprobados omitidos, {$skippedCount} omitidos).",
+                "Emision masiva de actividad '{$activity->name}': {$issuedCount} certificados emitidos ({$existingStudentsCount} beneficiarios existentes asociados, {$failingCount} reprobados omitidos, {$skippedCount} omitidos).",
                 $activity,
                 null,
                 [
@@ -848,6 +1263,7 @@ class BeneficiaryImportService
 
             $certType = $activity->certificateType;
             $minScore = $certType?->supportsScore() ? $activity->min_passing_score : null;
+            $supportsScore = $certType?->supportsScore() ?? false;
 
             $existingBeneficiariesByCi = Beneficiary::all()->mapWithKeys(function ($ben) {
                 return [$this->normalizeDocumentNumber($ben->document_number) => $ben];
@@ -860,6 +1276,18 @@ class BeneficiaryImportService
             $issuedCertificates = $activity->certificates()->notRevoked()->pluck('beneficiary_id')->flip();
 
             foreach ($rows as $item) {
+                $rowStatus = $item['status'] ?? null;
+                if ($rowStatus !== null && ! in_array($rowStatus, [
+                    'existing_student',
+                    'ineligible_career',
+                    'failing_student',
+                    'unscored_student',
+                ], true)) {
+                    $errorCount++;
+
+                    continue;
+                }
+
                 $data = $item['data'] ?? [];
                 $docNumber = $this->normalizeDocumentNumber($data['document_number'] ?? '');
 
@@ -869,56 +1297,67 @@ class BeneficiaryImportService
                     continue;
                 }
 
-                $beneficiary = null;
-                $resolvedUnit = ! empty($data['institution_or_department']) ? $this->resolveOrganizationalUnit($data['institution_or_department']) : null;
-                $defaultUnitId = $resolvedUnit?->id;
+                $beneficiary = $existingBeneficiariesByCi[$docNumber] ?? null;
+                if (! $beneficiary) {
+                    $errorCount++;
 
-                if (isset($existingBeneficiariesByCi[$docNumber])) {
-                    $beneficiary = $existingBeneficiariesByCi[$docNumber];
-                    if (isset($issuedCertificates[$beneficiary->id])) {
-                        $alreadyEnrolledCount++;
-                        $lockedCount++;
+                    continue;
+                }
+
+                $registrationNumber = trim((string) ($data['registration_number'] ?? ''));
+                $registrationNumberRecord = null;
+                if ($registrationNumber !== '') {
+                    $registrationNumberRecord = $beneficiary->registrationNumbers()
+                        ->where('registration_number', $registrationNumber)
+                        ->first();
+
+                    if (! $registrationNumberRecord) {
+                        $errorCount++;
 
                         continue;
                     }
-                    if (! $beneficiary->primary_organizational_unit_id && $defaultUnitId) {
-                        $beneficiary->update(['primary_organizational_unit_id' => $defaultUnitId]);
-                        $beneficiariesUpdatedCount++;
-                    }
-                } else {
-                    $beneficiary = Beneficiary::create([
-                        'document_type' => $data['document_type'] ?? 'CI',
-                        'document_number' => $docNumber,
-                        'first_name' => trim($data['first_name']),
-                        'last_name' => trim($data['last_name']),
-                        'academic_title' => ! empty($data['academic_title']) ? trim($data['academic_title']) : 'Univ.',
-                        'institution_or_department' => ! empty($data['institution_or_department']) ? trim($data['institution_or_department']) : ($resolvedUnit?->name ?? 'Facultad de Tecnología - UMSA'),
-                        'primary_organizational_unit_id' => $defaultUnitId,
-                        'email' => ! empty($data['email']) ? strtolower(trim($data['email'])) : null,
-                        'phone' => ! empty($data['phone']) ? trim($data['phone']) : null,
-                        'notes' => 'Registrado vía nómina de actividad: '.$activity->name.' ('.now()->format('d/m/Y H:i').')',
-                    ]);
+                }
 
-                    $existingBeneficiariesByCi[$docNumber] = $beneficiary;
-                    $newStudentsCount++;
+                $resolvedUnit = ! empty($data['institution_or_department']) ? $this->resolveOrganizationalUnit($data['institution_or_department']) : null;
+                if (isset($issuedCertificates[$beneficiary->id])) {
+                    $alreadyEnrolledCount++;
+                    $lockedCount++;
+
+                    continue;
+                }
+
+                $studentUnitId = $registrationNumberRecord?->organizational_unit_id
+                    ?? $beneficiary->primary_organizational_unit_id
+                    ?? $resolvedUnit?->id;
+
+                if ($registrationNumberRecord === null && ! $beneficiary->primary_organizational_unit_id && $resolvedUnit) {
+                    $beneficiary->update(['primary_organizational_unit_id' => $resolvedUnit->id]);
+                    $beneficiariesUpdatedCount++;
                 }
 
                 $rawScore = $data['score'] ?? null;
-                $scoreNum = ($rawScore !== null && $rawScore !== '') ? (float) $rawScore : null;
+                $scoreNum = $supportsScore && $rawScore !== null && $rawScore !== '' ? (float) $rawScore : null;
+                $scoreLabel = $supportsScore && ! empty($data['score_label']) ? trim((string) $data['score_label']) : null;
                 $isFailing = $minScore !== null && $scoreNum !== null && $scoreNum < $minScore;
 
-                $isAllowedCareer = $activity->isCareerAllowed($beneficiary->primary_organizational_unit_id);
+                $isAllowedCareer = $activity->isCareerAllowed($studentUnitId);
                 $resText = $activity->resolution_number ? "según Resolución {$activity->resolution_number}" : 'por restricción de unidad';
                 $ineligibilityReason = $isAllowedCareer ? null : "Carrera no autorizada ({$resText})";
 
                 if ($currentlyEnrolledParticipants->has($beneficiary->id)) {
-                    if (isset($data['score']) || isset($data['score_label']) || ! $isAllowedCareer) {
+                    if (isset($data['score']) || isset($data['score_label']) || ! $isAllowedCareer || $registrationNumberRecord !== null) {
                         $updateData = array_filter([
                             'score' => $scoreNum,
-                            'score_label' => ! empty($data['score_label']) ? trim((string) $data['score_label']) : null,
+                            'score_label' => $scoreLabel,
                             'career_eligible' => $isAllowedCareer,
                             'ineligibility_reason' => $ineligibilityReason,
+                            'registration_number_id' => $registrationNumberRecord?->id,
                         ], fn ($v) => $v !== null);
+
+                        if (! $supportsScore) {
+                            $updateData['score'] = null;
+                            $updateData['score_label'] = null;
+                        }
 
                         if (! $isAllowedCareer) {
                             $updateData['status'] = 'observado';
@@ -954,10 +1393,11 @@ class BeneficiaryImportService
                 $activity->participants()->attach($beneficiary->id, [
                     'role' => 'Participante',
                     'status' => $participantStatus,
+                    'registration_number_id' => $registrationNumberRecord?->id,
                     'career_eligible' => $isAllowedCareer,
                     'ineligibility_reason' => $ineligibilityReason,
                     'score' => $scoreNum,
-                    'score_label' => ! empty($data['score_label']) ? trim((string) $data['score_label']) : null,
+                    'score_label' => $scoreLabel,
                 ]);
 
                 $currentlyEnrolledParticipants->put($beneficiary->id, new ActivityParticipant([
@@ -965,6 +1405,7 @@ class BeneficiaryImportService
                     'beneficiary_id' => $beneficiary->id,
                     'role' => 'Participante',
                     'status' => $participantStatus,
+                    'registration_number_id' => $registrationNumberRecord?->id,
                     'career_eligible' => $isAllowedCareer,
                     'ineligibility_reason' => $ineligibilityReason,
                     'score' => $scoreNum,
@@ -991,7 +1432,7 @@ class BeneficiaryImportService
             if ($recordAuditSummary && $this->hasParticipantEnrollmentChanges($summary)) {
                 AuditLog::log(
                     'activity_participants_enrolled',
-                    "Nómina de participantes actualizada en '{$activity->name}': {$enrolledCount} participantes agregados ({$newStudentsCount} nuevos en padrón, {$alreadyEnrolledCount} ya estaban en la lista).",
+                    "Nomina actualizada en '{$activity->name}': {$enrolledCount} participantes agregados ({$alreadyEnrolledCount} ya estaban en la lista).",
                     $activity,
                     null,
                     $summary
@@ -1066,7 +1507,7 @@ class BeneficiaryImportService
                 }
 
                 // Validación de carrera autorizada según resolución
-                $isAllowedCareer = $activity->isCareerAllowed($participant->primary_organizational_unit_id);
+                $isAllowedCareer = $activity->isParticipantCareerAllowed($participant, $participant->registration_number_id);
                 if (! $isAllowedCareer) {
                     $ineligibleCount++;
                     $resText = $activity->resolution_number ? "según Resolución {$activity->resolution_number}" : 'por restricción de unidad';
@@ -1213,6 +1654,67 @@ class BeneficiaryImportService
     }
 
     /**
+     * Maps beneficiary import headers, including RU aliases without changing activity roster mapping.
+     *
+     * @param  array<int, string>  $headers
+     * @return array<string, int>
+     */
+    private function mapBeneficiaryHeadersToFields(array $headers): array
+    {
+        $mapped = $this->mapHeadersToFields($headers);
+        $registrationNumberHeaders = ['ru', 'reguniv', 'registrouniversitario', 'registrouniv', 'numeroru', 'nroru'];
+
+        foreach ($headers as $index => $header) {
+            if (in_array($this->sanitizeString((string) $header), $registrationNumberHeaders, true)) {
+                $mapped['registration_number'] ??= $index;
+            }
+        }
+
+        return $mapped;
+    }
+
+    /**
+     * @param  array<int, mixed>  $row
+     * @param  array<string, int>  $mappedColumns
+     */
+    private function extractRegistrationNumber(array $row, array $mappedColumns): ?string
+    {
+        $columnIndex = $mappedColumns['registration_number'] ?? null;
+        $value = $columnIndex !== null && isset($row[$columnIndex])
+            ? trim((string) $row[$columnIndex])
+            : '';
+
+        return $value === '' ? null : $value;
+    }
+
+    /**
+     * @param  array<int, mixed>  $row
+     * @param  array<string, int>  $mappedColumns
+     * @param  array<string, mixed>  $data
+     * @return list<string>
+     */
+    private function providedBeneficiaryFields(array $row, array $mappedColumns, array $data): array
+    {
+        $providedFields = [];
+
+        foreach ($mappedColumns as $field => $columnIndex) {
+            if ($field === 'registration_number') {
+                continue;
+            }
+
+            if (isset($row[$columnIndex]) && trim((string) $row[$columnIndex]) !== '') {
+                $providedFields[] = $field;
+            }
+        }
+
+        if (! isset($mappedColumns['last_name']) && ! empty($data['last_name'])) {
+            $providedFields[] = 'last_name';
+        }
+
+        return array_values(array_unique($providedFields));
+    }
+
+    /**
      * Extrae los datos de una fila utilizando las columnas mapeadas.
      */
     protected function extractRowData(array $row, array $mappedColumns): array
@@ -1228,6 +1730,7 @@ class BeneficiaryImportService
             'phone' => null,
             'score' => null,
             'score_label' => null,
+            'score_error' => null,
         ];
 
         foreach ($mappedColumns as $field => $colIndex) {
@@ -1262,9 +1765,12 @@ class BeneficiaryImportService
             $rawScore = trim((string) $data['score']);
             if ($rawScore !== '') {
                 // Verificar si contiene número (ej. "85", "92.5", "85/100")
-                if (preg_match('/^([0-9]+(?:[\.,][0-9]+)?)/', $rawScore, $matches)) {
+                if (preg_match('/^(-?[0-9]+(?:[\.,][0-9]+)?)/', $rawScore, $matches)) {
                     $numericVal = (float) str_replace(',', '.', $matches[1]);
                     $data['score'] = $numericVal;
+                    if ($numericVal < 0 || $numericVal > 100) {
+                        $data['score_error'] = 'La nota debe estar entre 0 y 100.';
+                    }
                     // Si no había score_label explícito, usar el texto raw si aporta contexto (ej. "85/100")
                     if (empty($data['score_label']) && str_contains($rawScore, '/')) {
                         $data['score_label'] = $rawScore;
@@ -1373,6 +1879,12 @@ class BeneficiaryImportService
 
         $rows = [];
         while (($row = fgetcsv($stream, 0, $delimiter)) !== false) {
+            if (count($rows) >= self::MAX_IMPORT_DATA_ROWS + 1) {
+                throw ValidationException::withMessages([
+                    'file' => 'El archivo no puede superar las 1.500 filas de datos.',
+                ]);
+            }
+
             $cleaned = array_map(fn ($item) => is_string($item) ? trim($item) : '', $row);
             $rows[] = $cleaned;
         }
@@ -1383,22 +1895,100 @@ class BeneficiaryImportService
     }
 
     /**
-     * Parser nativo para archivos Excel (.xlsx) usando ZipArchive y SimpleXML de PHP 8.3.
+     * Reads delimited or SpreadsheetML files presented with the legacy .xls extension.
+     *
+     * @return array<int, array<int, string>>
+     */
+    public function parseXls(string $filePath): array
+    {
+        $contents = file_get_contents($filePath);
+        if ($contents === false) {
+            throw new \InvalidArgumentException('No se pudo leer el archivo .xls adjunto.');
+        }
+
+        if (str_starts_with($contents, "PK\x03\x04")) {
+            return $this->parseXlsx($filePath);
+        }
+
+        if (str_starts_with($contents, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")) {
+            throw new \InvalidArgumentException('El archivo usa el formato binario Excel 97–2003 (.xls), que este sistema no puede leer sin añadir un lector XLS. Guárdelo como .xlsx o .csv.');
+        }
+
+        if (str_contains($contents, '<Workbook') || str_contains($contents, ':Workbook')) {
+            return $this->parseSpreadsheetXml($contents);
+        }
+
+        return $this->parseCsv($filePath);
+    }
+
+    /**
+     * Converts the Excel 2003 XML Spreadsheet format into row values.
+     *
+     * @return array<int, array<int, string>>
+     */
+    private function parseSpreadsheetXml(string $contents): array
+    {
+        $xml = @simplexml_load_string($contents);
+        if ($xml === false) {
+            throw new \InvalidArgumentException('El archivo .xls XML tiene un formato inválido.');
+        }
+
+        $namespaces = $xml->getNamespaces(true);
+        $spreadsheetNamespace = $namespaces['ss'] ?? 'urn:schemas-microsoft-com:office:spreadsheet';
+        $workbook = $xml->children($spreadsheetNamespace);
+        $worksheet = $workbook->Worksheet[0] ?? null;
+        $table = $worksheet?->children($spreadsheetNamespace)->Table[0] ?? null;
+        if ($table === null) {
+            throw new \InvalidArgumentException('El archivo .xls XML no contiene una hoja de cálculo.');
+        }
+
+        $rows = [];
+        foreach ($table->children($spreadsheetNamespace)->Row as $row) {
+            $values = [];
+            foreach ($row->children($spreadsheetNamespace)->Cell as $cell) {
+                $values[] = trim((string) $cell->children($spreadsheetNamespace)->Data);
+            }
+            $rows[] = $values;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Parses the first worksheet from an XLSX workbook.
      */
     public function parseXlsx(string $filePath): array
     {
-        if (! class_exists(ZipArchive::class)) {
-            throw new \RuntimeException('La extensión PHP ZipArchive no está disponible.');
+        $zip = null;
+        $archive = null;
+
+        if (class_exists(ZipArchive::class)) {
+            $zip = new ZipArchive;
+            if ($zip->open($filePath) !== true) {
+                throw new \InvalidArgumentException('El archivo .xlsx está dañado o no es un libro Excel válido.');
+            }
+        } else {
+            try {
+                $archive = new \PharData($filePath, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS, null, \Phar::ZIP);
+            } catch (\Throwable $exception) {
+                throw new \InvalidArgumentException('No se pudo abrir el archivo .xlsx. El archivo debe ser un libro Excel válido.', previous: $exception);
+            }
         }
 
-        $zip = new ZipArchive;
-        if ($zip->open($filePath) !== true) {
-            throw new \RuntimeException('No se pudo abrir el archivo Excel (.xlsx). Compruebe que no esté dañado.');
-        }
+        $getEntry = static function (string $entry) use ($zip, $archive): string|false {
+            if ($zip instanceof ZipArchive) {
+                return $zip->getFromName($entry);
+            }
 
+            if ($archive instanceof \PharData && $archive->offsetExists($entry)) {
+                return $archive[$entry]->getContent();
+            }
+
+            return false;
+        };
         // 1. Leer tabla de cadenas compartidas (sharedStrings.xml) si existe
         $sharedStrings = [];
-        $sharedStringsXml = $zip->getFromName('xl/sharedStrings.xml');
+        $sharedStringsXml = $getEntry('xl/sharedStrings.xml');
         if ($sharedStringsXml !== false) {
             $xml = @simplexml_load_string($sharedStringsXml);
             if ($xml !== false) {
@@ -1419,27 +2009,36 @@ class BeneficiaryImportService
         }
 
         // 2. Leer la primera hoja de cálculo (sheet1.xml)
-        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $sheetXml = $getEntry('xl/worksheets/sheet1.xml');
         if ($sheetXml === false) {
-            // Intentar buscar la primera hoja disponible
-            for ($i = 0; $i < $zip->numFiles; $i++) {
-                $stat = $zip->statIndex($i);
-                if (preg_match('#xl/worksheets/sheet\d+\.xml#', $stat['name'])) {
-                    $sheetXml = $zip->getFromIndex($i);
-                    break;
+            if ($zip instanceof ZipArchive) {
+                for ($i = 0; $i < $zip->numFiles; $i++) {
+                    $stat = $zip->statIndex($i);
+                    if (preg_match('#xl/worksheets/sheet\d+\.xml#', $stat['name'])) {
+                        $sheetXml = $zip->getFromIndex($i);
+                        break;
+                    }
+                }
+            } elseif ($archive instanceof \PharData) {
+                foreach (new \RecursiveIteratorIterator($archive) as $entry) {
+                    $entryName = str_replace('\\', '/', $entry->getPathName());
+                    if (preg_match('#xl/worksheets/sheet\d+\.xml$#', $entryName)) {
+                        $sheetXml = $entry->getContent();
+                        break;
+                    }
                 }
             }
         }
 
-        $zip->close();
+        $zip?->close();
 
         if ($sheetXml === false) {
-            return [];
+            throw new \InvalidArgumentException('El archivo .xlsx no contiene una hoja de cálculo legible.');
         }
 
         $xml = @simplexml_load_string($sheetXml);
         if ($xml === false || ! isset($xml->sheetData->row)) {
-            return [];
+            throw new \InvalidArgumentException('La hoja del archivo .xlsx está vacía o tiene un formato XML inválido.');
         }
 
         $rows = [];
@@ -1472,6 +2071,12 @@ class BeneficiaryImportService
                 $currentCol++;
             }
 
+            if (count($rows) >= self::MAX_IMPORT_DATA_ROWS + 1) {
+                throw ValidationException::withMessages([
+                    'file' => 'El archivo no puede superar las 1.500 filas de datos.',
+                ]);
+            }
+
             $rows[] = $rowData;
         }
 
@@ -1498,12 +2103,12 @@ class BeneficiaryImportService
      */
     public function generateTemplateCsv(): string
     {
-        $headers = ['CI', 'NOMBRES', 'APELLIDOS', 'TITULO_GRADO', 'CARRERA_UNIDAD', 'CORREO_ELECTRONICO', 'TELEFONO', 'NOTA', 'MENCION'];
+        $headers = ['CI', 'NOMBRES', 'APELLIDOS', 'TITULO_GRADO', 'CARRERA_UNIDAD', 'CORREO_ELECTRONICO', 'TELEFONO', 'NOTA', 'MENCION', 'RU'];
         $sampleRows = [
-            ['8492019', 'Juan Carlos', 'Mamani Quispe', 'Univ.', 'Licenciatura en Informática', 'juan.mamani@umsa.bo', '71234567', '92.5', 'Aprobado con Excelencia'],
-            ['6948201', 'Carla Patricia', 'Flores Choque', 'Univ.', 'Ingeniería Electrónica', 'carla.flores@umsa.bo', '76543210', '85.0', 'Aprobado'],
-            ['5123940', 'Rodrigo Fernando', 'Gutiérrez Condori', 'Lic.', 'Química Industrial', 'rodrigo.gutierrez@umsa.bo', '70112233', '98.0', 'Mención de Honor'],
-            ['7234912', 'Elena Beatriz', 'Ramos Fernández', 'Univ.', 'Mecánica Automotriz', 'elena.ramos@umsa.bo', '72098765', '75.0', 'Aprobado'],
+            ['8492019', 'Juan Carlos', 'Mamani Quispe', 'Univ.', 'Licenciatura en Informática', 'juan.mamani@umsa.bo', '71234567', '92.5', 'Aprobado con Excelencia', ''],
+            ['6948201', 'Carla Patricia', 'Flores Choque', 'Univ.', 'Ingeniería Electrónica', 'carla.flores@umsa.bo', '76543210', '85.0', 'Aprobado', ''],
+            ['5123940', 'Rodrigo Fernando', 'Gutiérrez Condori', 'Lic.', 'Química Industrial', 'rodrigo.gutierrez@umsa.bo', '70112233', '98.0', 'Mención de Honor', ''],
+            ['7234912', 'Elena Beatriz', 'Ramos Fernández', 'Univ.', 'Mecánica Automotriz', 'elena.ramos@umsa.bo', '72098765', '75.0', 'Aprobado', ''],
         ];
 
         $output = "\xEF\xBB\xBF"; // UTF-8 BOM para que Microsoft Excel lo abra con tildes y caracteres en español
@@ -1606,7 +2211,7 @@ class BeneficiaryImportService
     {
         AuditLog::log(
             'activity_participants_enrolled',
-            "NÃ³mina de '{$activity->name}': {$summary['enrolled_count']} agregados, {$summary['updated_count']} actualizados, {$summary['new_students_count']} nuevos en padrÃ³n, {$summary['already_enrolled_count']} ya inscritos, {$summary['locked_count']} protegidos y {$summary['error_count']} con errores.",
+            "Nomina procesada: {$summary['enrolled_count']} agregados, {$summary['updated_count']} actualizados, {$summary['already_enrolled_count']} ya inscritos, {$summary['locked_count']} protegidos y {$summary['error_count']} con errores.",
             $activity,
             null,
             [

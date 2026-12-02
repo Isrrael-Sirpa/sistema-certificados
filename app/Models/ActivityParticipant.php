@@ -15,6 +15,7 @@ class ActivityParticipant extends Model
     protected $fillable = [
         'activity_id',
         'beneficiary_id',
+        'registration_number_id',
         'role',
         'status',
         'career_eligible',
@@ -41,6 +42,11 @@ class ActivityParticipant extends Model
     public function beneficiary(): BelongsTo
     {
         return $this->belongsTo(Beneficiary::class)->withTrashed();
+    }
+
+    public function registrationNumber(): BelongsTo
+    {
+        return $this->belongsTo(BeneficiaryRegistrationNumber::class);
     }
 
     public function hasScore(): bool

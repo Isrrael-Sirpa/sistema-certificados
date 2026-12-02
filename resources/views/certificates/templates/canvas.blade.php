@@ -77,7 +77,7 @@
         .element { position: absolute; margin: 0; padding: 0; }
         .text { overflow: hidden; overflow-wrap: break-word; }
         .asset { text-align: center; overflow: hidden; }
-        .asset img { max-width: 100%; max-height: 100%; width: auto; height: auto; }
+        .asset img { display: block; width: 100%; height: 100%; max-width: none; max-height: none; }
         .signature { text-align: center; overflow: hidden; }
         .signature .signature-image { height: 36%; text-align: center; overflow: hidden; }
         .signature img { max-width: 80%; max-height: 100%; width: auto; height: auto; }
@@ -113,6 +113,10 @@
             $y = (float) ($element['y'] ?? 0) / 100 * $paperHeight;
             $width = (float) ($element['width'] ?? 80) / 100 * $paperWidth;
             $height = (float) ($element['height'] ?? 8) / 100 * $paperHeight;
+            $objectFit = $styles['object_fit'] ?? 'contain';
+            if (! in_array($objectFit, ['contain', 'cover', 'fill', 'none', 'scale-down'], true)) {
+                $objectFit = 'contain';
+            }
             $position = 'left:'.$x.'mm;top:'.$y.'mm;width:'.$width.'mm;height:'.$height.'mm;z-index:'.(int) ($element['z_index'] ?? 10).';opacity:'.max(0, min(1, (float) ($element['opacity'] ?? 1))).';transform:rotate('.(float) ($element['rotation'] ?? 0).'deg);';
             $asset = $element['asset_base64'] ?? ($type === 'watermark' ? ($watermark_image_base64 ?? '') : '');
             $borderStyle = $styles['border_style'] ?? 'solid';
@@ -143,7 +147,7 @@
             @endif
         @elseif(in_array($type, ['logo', 'image', 'background', 'stamp', 'watermark'], true))
             <div class="element asset" style="{{ $position }}">
-                @if($asset)<img src="{{ $asset }}" alt="{{ $element['name'] ?? '' }}">@elseif($type === 'watermark')<span style="font-size:48pt;color:{{ $primary }};">{{ $element['watermark_text'] ?? 'UMSA' }}</span>@endif
+                @if($asset)<img src="{{ $asset }}" style="object-fit:{{ $objectFit }};" alt="{{ $element['name'] ?? '' }}">@elseif($type === 'watermark')<span style="font-size:48pt;color:{{ $primary }};">{{ $element['watermark_text'] ?? 'UMSA' }}</span>@endif
             </div>
         @elseif(in_array($type, ['signature', 'signature_block'], true))
             @php
@@ -162,7 +166,7 @@
                 <div class="name" style="font-size:{{ $nameSize }}pt;">{{ $name }}</div>
                 <div class="position" style="font-size:{{ (float) ($manualSignature ? ($styles['signature_title_size'] ?? 9.5) : 9.5) * $unit }}pt;">{{ $element['subtitle'] ?? $element['authority_title'] ?? $element['position'] ?? '' }}</div>
                 @unless($manualSignature)
-                    <div class="institution">{{ $element['institution'] ?? 'Facultad de Tecnología · UMSA' }}</div>
+                    <div class="institution">{{ $element['institution'] ?? 'Facultad de Tecnología - UMSA' }}</div>
                 @endunless
             </div>
         @elseif(in_array($type, ['qr', 'qr_code'], true))

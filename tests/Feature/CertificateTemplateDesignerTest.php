@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Activity;
 use App\Models\ActivityCertificateConfig;
+use App\Models\AuditLog;
 use App\Models\Beneficiary;
 use App\Models\Certificate;
 use App\Models\CertificateTemplate;
@@ -50,6 +51,8 @@ class CertificateTemplateDesignerTest extends TestCase
         $response->assertSee('Catálogo de Plantillas Institucionales');
         $response->assertSee('Última edición');
         $response->assertDontSee('Aplicar filtros');
+        $response->assertSee('target="_blank" rel="noopener noreferrer"', false)
+            ->assertSee('target="_blank" rel="noopener noreferrer" :action="\'/plantillas/\' + targetTemplateId + \'/duplicar\'', false);
         $response->assertDontSee('Tamaño de papel');
         $response->assertDontSee('Orientación');
     }
@@ -393,6 +396,12 @@ class CertificateTemplateDesignerTest extends TestCase
         $this->assertEquals(2, $template->current_version);
         $this->assertCount(2, $template->versions);
         $this->assertEquals('#123456', $template->configuration['primary_color']);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'template_updated',
+            'entity_type' => CertificateTemplate::class,
+            'entity_id' => $template->id,
+            'user_id' => $this->adminUser->id,
+        ]);
     }
 
     public function test_admin_can_duplicate_template(): void
@@ -629,6 +638,20 @@ class CertificateTemplateDesignerTest extends TestCase
         $response->assertSee('Capas');
         $response->assertSee('Colores del documento');
         $response->assertSee('Datos de muestra del certificado');
+        $response->assertSee('Registro U. (R.U.)');
+        $response->assertSee('Documento R.U.');
+        $response->assertSee('Texto Libre');
+        $response->assertSee('Texto estático o personalizado');
+        $response->assertSee('data-lucide="award"', false);
+        $response->assertSee('data-lucide="layout-dashboard"', false);
+        $response->assertSee('Incluir grado académico / prefijo');
+        $response->assertSee('include_academic_title !== false', false);
+        $response->assertSee('@dblclick.stop="focusTextContent(el.id)"', false);
+        $response->assertSee('focusTextContent(id)');
+        $response->assertSee('editor.focus({ preventScroll: true })', false);
+        $response->assertSee("editor.scrollIntoView({ behavior: 'smooth', block: 'center' })", false);
+        $response->assertSee('sampleData.beneficiaryRegistrationNumber');
+        $response->assertSee('beneficiario.ru');
         $response->assertSee('@pointerdown.self="startMarquee($event)"', false);
         $response->assertSee('Duplicar selección');
         $response->assertSee('Ajustar bloque de firmas');
@@ -865,7 +888,41 @@ class CertificateTemplateDesignerTest extends TestCase
         $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $response->json('revision'));
         $this->assertSame($initialVersion, $template->fresh()->current_version);
         $this->assertSame($versionCount, $template->versions()->count());
+        $this->assertSame(0, AuditLog::query()->where('action', 'template_updated')->where('entity_type', CertificateTemplate::class)->where('entity_id', $template->id)->count());
         $this->assertSame('Autoguardado del diseñador', $template->fresh()->configuration['elements'][0]['content']);
+    }
+
+    public function test_repeated_revision_saves_without_autosave_flag_share_one_audit_entry_for_five_minutes(): void
+    {
+        $template = CertificateTemplate::firstOrFail();
+        $revision = $this->actingAs($this->adminUser)
+            ->get(route('templates.designer', $template))
+            ->assertOk()
+            ->viewData('designerRevision');
+
+        foreach (['Primer cambio', 'Segundo cambio'] as $content) {
+            $schema = $template->fresh()->configuration;
+            $schema['elements'][0]['content'] = $content;
+            $this->putJson(route('templates.designer.update', $template), [
+                'name' => $template->name,
+                'category' => $template->category,
+                'orientation' => $template->orientation,
+                'paper_format' => $schema['page']['paper_format'],
+                'schema_json' => json_encode($schema),
+                'expected_revision' => $revision,
+            ])->assertRedirect();
+
+            $revision = $this->get(route('templates.designer', $template))
+                ->assertOk()
+                ->viewData('designerRevision');
+        }
+
+        $this->assertSame(1, AuditLog::query()
+            ->where('action', 'template_updated')
+            ->where('user_id', $this->adminUser->id)
+            ->where('entity_type', CertificateTemplate::class)
+            ->where('entity_id', $template->id)
+            ->count());
     }
 
     public function test_designer_autosave_persists_consecutive_changes_using_the_latest_server_revision(): void
@@ -948,6 +1005,9 @@ class CertificateTemplateDesignerTest extends TestCase
         $response->assertDontSee('Guardar cambios')
             ->assertSee('Crear nueva versión')
             ->assertSee('scheduleAutoSave(1500)', false)
+            ->assertSee('startResize($event, el.id)', false)
+            ->assertSee("updateElementDimensionCm(selectedElement, 'width'", false)
+            ->assertSee("updateElementDimensionCm(selectedElement, 'height'", false)
             ->assertSee('Respaldo local · sincronización pendiente')
             ->assertSee('shapePresets');
     }

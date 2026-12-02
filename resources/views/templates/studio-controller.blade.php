@@ -40,6 +40,9 @@ function certificateStudio(config) {
         dynamicVariables: [
             { label: 'Beneficiario · nombre', token: '@{{beneficiario.nombre}}', group: 'Beneficiario' },
             { label: 'Beneficiario · documento', token: '@{{beneficiario.documento}}', group: 'Beneficiario' },
+            { label: 'Nombre completo', token: '@{{beneficiario.nombre_completo}}', group: 'Beneficiario' },
+            { label: 'Grado académico', token: '@{{beneficiario.grado}}', group: 'Beneficiario' },
+            { label: 'Registro U. (R.U.)', token: '@{{beneficiario.ru}}', group: 'Beneficiario' },
             { label: 'Actividad · nombre', token: '@{{actividad.nombre}}', group: 'Actividad' },
             { label: 'Actividad · horas', token: '@{{actividad.horas}}', group: 'Actividad' },
             { label: 'Actividad · fechas', token: '@{{actividad.fechas}}', group: 'Actividad' },
@@ -149,7 +152,9 @@ function certificateStudio(config) {
         sampleProfile: 'participant',
         sampleData: {
             beneficiaryName: 'Univ. Rodrigo Quispe Mamani',
+            beneficiaryAcademicTitle: 'Univ.',
             beneficiaryDoc: 'CI: 8493021 LP',
+            beneficiaryRegistrationNumber: '2026-08493021',
             beneficiaryEmail: 'rodrigo.quispe@example.edu.bo',
             activityName: 'Seminario Internacional de Inteligencia Artificial y Ciencia de Datos',
             activityHours: '40',
@@ -218,6 +223,7 @@ function certificateStudio(config) {
             };
             listen('pointermove', event => this.handlePointerMove(event));
             listen('pointerup', event => this.handlePointerUp(event));
+            listen('mouseup', event => this.handlePointerUp(event));
             listen('pointercancel', event => this.handlePointerCancel(event));
             listen('keydown', event => this.handleKeyDown(event));
             listen('offline', () => {
@@ -740,6 +746,11 @@ function certificateStudio(config) {
         },
 
         isTextType(type) { return ['header_title', 'header_subtitle', 'certificate_type', 'beneficiary_name', 'beneficiary_document', 'body_text', 'activity_dates', 'metadata_code', 'text'].includes(type); },
+        isBeneficiaryNameElement(element) {
+            if (!element) { return false; }
+            return element.type === 'beneficiary_name' || element.data_field === 'beneficiary_name'
+                || /^@?\{\{\s*beneficiario\.nombre\s*\}\}$/u.test(String(element.content || '').trim());
+        },
         containsAcademicHours(element) { return this.isTextType(element?.type) && String(element?.content || '').includes('@{{actividad.horas}}'); },
         isImageType(type) { return ['logo', 'watermark', 'stamp', 'image', 'background'].includes(type); },
         isQrType(type) { return ['qr', 'qr_code'].includes(type); },
@@ -1103,14 +1114,23 @@ function certificateStudio(config) {
             }
         },
 
-        interpolateText(text) {
+        sampleBeneficiaryNameParts() {
+            const title = String(this.sampleData.beneficiaryAcademicTitle || '');
+            const displayName = String(this.sampleData.beneficiaryName || '');
+            const prefix = title && displayName.toLocaleLowerCase().startsWith(`${title.toLocaleLowerCase()} `) ? title : '';
+            return { fullName: prefix ? displayName.slice(prefix.length).trim() : displayName, title };
+        },
+        interpolateText(text, element = null) {
             if (!text) { return ''; }
             const sample = this.sampleData;
+            const beneficiaryName = this.sampleBeneficiaryNameParts();
             const modality = sample.certificateType.replace(/^Certificado de\s+/i, '');
             const participantRole = ({ asistencia: 'Asistente', 'aprobación': 'Aprobante', aprobacion: 'Aprobante', 'disertante / ponente': 'Disertante / Ponente', organizador: 'Organizador' })[modality.toLowerCase()] || modality;
             const permanent = sample.validityType === 'permanent';
             const values = {
-                'beneficiario.nombre': sample.beneficiaryName, 'beneficiario.documento': sample.beneficiaryDoc, 'beneficiario.email': sample.beneficiaryEmail,
+                'beneficiario.nombre': this.isBeneficiaryNameElement(element) && element.include_academic_title === false ? beneficiaryName.fullName : sample.beneficiaryName,
+                'beneficiario.nombre_completo': beneficiaryName.fullName, 'beneficiario.grado': beneficiaryName.title,
+                'beneficiario.documento': sample.beneficiaryDoc, 'beneficiario.ru': sample.beneficiaryRegistrationNumber, 'beneficiario.email': sample.beneficiaryEmail,
                 'actividad.nombre': sample.activityName, 'actividad.horas': sample.activityHours, 'actividad.fechas': sample.activityDates,
                 'actividad.tipo': sample.activityType, 'actividad.lugar': sample.location, 'actividad.organizador': sample.organizer,
                 'actividad.autoridad': sample.authorityName, 'actividad.resolucion': sample.resolution,
@@ -1138,6 +1158,7 @@ function certificateStudio(config) {
             };
             const profile = profiles[this.sampleProfile] || profiles.participant;
             [this.sampleData.beneficiaryName, this.sampleData.beneficiaryDoc, this.sampleData.certificateType, this.sampleData.validityType, this.sampleData.score, this.sampleData.scoreLabel] = profile;
+            this.sampleData.beneficiaryAcademicTitle = profile[0].match(/^(Univ\.|Dr\.|Dra\.|Lic\.|Ing\.)\s+/u)?.[1] || '';
             if (this.certificateTypes.length) {
                 const code = { participant: 'aprobacion', speaker: 'disertante', organizer: 'organizador', honor: 'reconocimiento' }[this.sampleProfile];
                 const type = this.certificateTypes.find(item => item.code === code);
@@ -1177,6 +1198,22 @@ function certificateStudio(config) {
         },
         closePanels() { this.activePanel = 'canvas'; },
         openInspector() { if (window.innerWidth < 1024) { this.activePanel = 'inspector'; } else { this.rightPanelOpen = true; } },
+        focusTextContent(id) {
+            const element = this.elements.find(item => item.id === id);
+            this.selectElement(id);
+            this.openInspector();
+            if (!element || element.is_locked || !this.isTextType(element.type)) { return; }
+
+            this.nextRender(() => {
+                const editor = this.$refs?.tokenEditor;
+                if (!editor || this.selectedId !== id) { return; }
+                editor.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                editor.focus({ preventScroll: true });
+                const highlightClasses = ['ring-2', 'ring-brand', 'ring-offset-2', 'border-brand'];
+                editor.classList.add(...highlightClasses);
+                window.setTimeout(() => editor.classList.remove(...highlightClasses), 1100);
+            });
+        },
         fitCanvas() {
             const viewport = this.$refs?.canvasViewport;
             if (!viewport) { return; }
@@ -2247,6 +2284,7 @@ function certificateStudio(config) {
                 certificate_type_id: this.selectedSampleType ? this.sampleTypeId : '',
                 score: this.sampleSupportsScore ? (this.sampleData.score ?? '') : '',
                 score_label: this.sampleSupportsScore ? this.sampleData.scoreLabel : '',
+                beneficiary_registration_number: this.sampleData.beneficiaryRegistrationNumber,
                 validity_type: this.sampleData.validityType,
                 issue_date: this.sampleIssueDate,
                 expiration_date: this.sampleData.validityType === 'permanent' ? '' : this.sampleExpirationDate,

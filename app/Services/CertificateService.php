@@ -51,14 +51,14 @@ class CertificateService
             throw new \InvalidArgumentException("La unidad '{$activity->organizationalUnit->name}' se encuentra temporalmente inactiva. No se pueden emitir nuevos certificados.");
         }
 
+        $participant = ActivityParticipant::where('activity_id', $activity->id)
+            ->where('beneficiary_id', $beneficiary->id)->lockForUpdate()->first();
+
         // Validación de resolución y carrera autorizada
-        if (! $activity->isCareerAllowed($beneficiary->primary_organizational_unit_id)) {
+        if (! $activity->isParticipantCareerAllowed($beneficiary, $participant?->registration_number_id)) {
             $resMsg = $activity->resolution_number ? "según Resolución {$activity->resolution_number}" : 'por restricciones de la actividad';
             throw new \InvalidArgumentException("El estudiante {$beneficiary->full_name} no pertenece a una carrera autorizada ({$resMsg}).");
         }
-
-        $participant = ActivityParticipant::where('activity_id', $activity->id)
-            ->where('beneficiary_id', $beneficiary->id)->lockForUpdate()->first();
 
         if ($activity->requires_payment) {
             if (! $participant?->payment_confirmed) {

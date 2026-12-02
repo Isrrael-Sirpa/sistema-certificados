@@ -58,6 +58,11 @@ class CertificateSnapshotService
 
         $context = [
             'beneficiary' => $beneficiary,
+            'registration_number' => $activity->organizational_unit_id
+                ? $beneficiary->registrationNumbers()
+                    ->where('organizational_unit_id', $activity->organizational_unit_id)
+                    ->value('registration_number')
+                : '',
             'activity' => $activity,
             'certificate' => [
                 'code' => $code,

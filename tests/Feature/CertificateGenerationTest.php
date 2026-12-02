@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Activity;
 use App\Models\Beneficiary;
+use App\Models\BeneficiaryRegistrationNumber;
 use App\Models\Certificate;
 use App\Models\CertificateTemplate;
 use App\Models\CertificateType;
@@ -72,6 +73,81 @@ class CertificateGenerationTest extends TestCase
         $pdf = $pdfService->render($certificate);
 
         $this->assertNotEmpty($pdf->output());
+    }
+
+    public function test_certificate_snapshot_resolves_registration_number_for_activity_unit_and_leaves_it_blank_when_missing(): void
+    {
+        $user = User::firstOrFail();
+        $activity = Activity::firstOrFail();
+        $type = CertificateType::where('code', 'asistencia')->firstOrFail();
+        $template = CertificateTemplate::firstOrFail();
+        $configuration = $template->configuration ?? [];
+        $configuration['elements'] = [[
+            'id' => 'beneficiary-registration-number',
+            'type' => 'text',
+            'content' => 'R.U. {{beneficiario.ru}}',
+        ]];
+        $template->update(['configuration' => $configuration]);
+
+        $registeredBeneficiary = Beneficiary::firstOrFail();
+        BeneficiaryRegistrationNumber::create([
+            'beneficiary_id' => $registeredBeneficiary->id,
+            'organizational_unit_id' => $activity->organizational_unit_id,
+            'registration_number' => 'RU-2026-001',
+        ]);
+        $registeredCertificate = app(CertificateService::class)->issueCertificate([
+            'beneficiary_id' => $registeredBeneficiary->id,
+            'activity_id' => $activity->id,
+            'certificate_type_id' => $type->id,
+            'certificate_template_id' => $template->id,
+        ], $user);
+
+        $unregisteredBeneficiary = Beneficiary::create([
+            'document_type' => 'CI',
+            'document_number' => 'TEST-RU-EMPTY',
+            'first_name' => 'Sin',
+            'last_name' => 'Registro',
+            'primary_organizational_unit_id' => $activity->organizational_unit_id,
+        ]);
+        $unregisteredCertificate = app(CertificateService::class)->issueCertificate([
+            'beneficiary_id' => $unregisteredBeneficiary->id,
+            'activity_id' => $activity->id,
+            'certificate_type_id' => $type->id,
+            'certificate_template_id' => $template->id,
+        ], $user);
+
+        $this->assertSame('R.U. RU-2026-001', $registeredCertificate->snapshot_data['design_schema']['elements'][0]['resolved_content']);
+        $this->assertSame('R.U. ', $unregisteredCertificate->snapshot_data['design_schema']['elements'][0]['resolved_content']);
+    }
+
+    public function test_beneficiary_name_elements_can_hide_academic_title_and_expose_separate_name_variables(): void
+    {
+        $user = User::firstOrFail();
+        $beneficiary = Beneficiary::firstOrFail();
+        $beneficiary->update(['academic_title' => 'Univ.']);
+        $activity = Activity::firstOrFail();
+        $type = CertificateType::where('code', 'asistencia')->firstOrFail();
+        $template = CertificateTemplate::firstOrFail();
+        $configuration = $template->configuration ?? [];
+        $configuration['elements'] = [
+            ['id' => 'beneficiary-title-default', 'type' => 'text', 'content' => '{{beneficiario.nombre}}'],
+            ['id' => 'beneficiary-title-hidden', 'type' => 'text', 'content' => '{{beneficiario.nombre}}', 'include_academic_title' => false],
+            ['id' => 'beneficiary-name-parts', 'type' => 'text', 'content' => '{{beneficiario.nombre_completo}} | {{beneficiario.grado}}'],
+        ];
+        $template->update(['configuration' => $configuration]);
+
+        $certificate = app(CertificateService::class)->issueCertificate([
+            'beneficiary_id' => $beneficiary->id,
+            'activity_id' => $activity->id,
+            'certificate_type_id' => $type->id,
+            'certificate_template_id' => $template->id,
+        ], $user);
+        $elements = collect($certificate->snapshot_data['design_schema']['elements'])->keyBy('id');
+
+        $this->assertSame(true, $elements['beneficiary-title-default']['include_academic_title']);
+        $this->assertSame('Univ. '.$beneficiary->full_name, $elements['beneficiary-title-default']['resolved_content']);
+        $this->assertSame($beneficiary->full_name, $elements['beneficiary-title-hidden']['resolved_content']);
+        $this->assertSame($beneficiary->full_name.' | Univ.', $elements['beneficiary-name-parts']['resolved_content']);
     }
 
     public function test_activity_certificate_preview_uses_the_pdf_renderer_without_creating_a_certificate(): void

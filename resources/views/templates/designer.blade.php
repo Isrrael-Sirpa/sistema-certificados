@@ -82,7 +82,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                       'is-pending': ['loading', 'pending', 'saving', 'syncing'].includes(saveStatus),
                       'is-error': ['error', 'storage-error', 'conflict'].includes(saveStatus)
                   }">
-                <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
+                <span class="h-1.5 w-1.5 rounded-md bg-current"></span>
                 <span x-text="saveStatusText"></span>
             </span>
             <button type="button" @click="previewPdf()" :disabled="isGeneratingPdf || isRestoringDraft" class="ft-studio-button ft-studio-preview" title="Generar PDF con el diseño actual, incluidos los cambios sin guardar">
@@ -224,6 +224,18 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                 <p class="text-[9px] text-slate-400">Identificación</p>
                             </button>
 
+                            <button type="button" @click="addTextElement('text', 'R.U. @{{beneficiario.ru}}', 11, false)"
+                                    class="p-2 border border-slate-200 hover:border-brand hover:bg-slate-50 rounded-xl text-left transition-all cursor-pointer group">
+                                <p class="font-bold text-slate-800 group-hover:text-brand text-[11px]">Registro U. (R.U.)</p>
+                                <p class="text-[9px] text-slate-400">Documento R.U.</p>
+                            </button>
+
+                            <button type="button" @click="addTextElement('text', 'Escriba su texto', 12, false)"
+                                    class="p-2 border border-slate-200 hover:border-brand hover:bg-slate-50 rounded-xl text-left transition-all cursor-pointer group">
+                                <p class="font-bold text-slate-800 group-hover:text-brand text-[11px]">Texto Libre</p>
+                                <p class="text-[9px] text-slate-400">Texto estático o personalizado</p>
+                            </button>
+
                             <button type="button" @click="addTextElement('text', 'La Paz, @{{actividad.fechas}}', 10, false)"
                                     class="p-2 border border-slate-200 hover:border-brand hover:bg-slate-50 rounded-xl text-left transition-all cursor-pointer group">
                                 <p class="font-bold text-slate-800 group-hover:text-brand text-[11px]">Fechas / Lugar</p>
@@ -293,7 +305,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
 
 <section class="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label="Calificación y vigencia">
                         <button type="button" @click="resourceSections.academic = !resourceSections.academic" :aria-expanded="resourceSections.academic" aria-controls="studio-resource-academic" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left text-[11px] font-bold text-brand hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-brand">
-                            <span>Calificación y vigencia</span>
+                            <span class="flex items-center gap-2"><x-icon name="award" class="size-4" />Calificación y vigencia</span>
                             <x-icon name="chevron-down" class="size-4 transition-transform" ::class="resourceSections.academic && 'rotate-180'" />
                         </button>
                         <div id="studio-resource-academic" x-show="resourceSections.academic" x-cloak class="space-y-2 border-t border-slate-100 p-2">
@@ -312,7 +324,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
 
 <section class="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label="Franjas y formas">
                         <button type="button" @click="resourceSections.shapes = !resourceSections.shapes" :aria-expanded="resourceSections.shapes" aria-controls="studio-resource-shapes" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left text-[11px] font-bold text-brand hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-brand">
-                            <span>Franjas y formas</span><x-icon name="chevron-down" class="size-4 transition-transform" ::class="resourceSections.shapes && 'rotate-180'" />
+                            <span class="flex items-center gap-2"><x-icon name="layout-dashboard" class="size-4" />Franjas y formas</span><x-icon name="chevron-down" class="size-4 transition-transform" ::class="resourceSections.shapes && 'rotate-180'" />
                         </button>
                         <div id="studio-resource-shapes" x-show="resourceSections.shapes" x-cloak class="border-t border-slate-100 p-2">
                         <div class="grid grid-cols-3 gap-2">
@@ -472,8 +484,8 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
         <section class="ft-studio-canvas" aria-label="Lienzo del certificado">
 
             <div class="ft-studio-canvas-heading">
-                <span class="font-semibold text-brand">Lienzo <span x-text="paperFormatName">{{ $paperFormats[$normalizedSchema['page']['paper_format'] ?? 'a4']['name'] ?? 'A4' }}</span> <span class="ml-1 font-normal text-slate-500" x-text="pageWidthMm + ' × ' + pageHeightMm + ' mm · ' + (orientation === 'landscape' ? 'Horizontal' : 'Vertical')"></span></span>
-                <span class="ft-studio-canvas-hint">Arrastra para mover · Doble clic en el texto para editar</span>
+                <span class="!text-xs font-semibold text-brand">Lienzo <span x-text="paperFormatName">{{ $paperFormats[$normalizedSchema['page']['paper_format'] ?? 'a4']['name'] ?? 'A4' }}</span> <span class="ml-1 font-normal text-slate-600" x-text="pageWidthMm + ' × ' + pageHeightMm + ' mm · ' + (orientation === 'landscape' ? 'Horizontal' : 'Vertical')"></span></span>
+                <span class="ft-studio-canvas-hint !text-xs font-medium text-slate-600">Arrastra para mover · Doble clic en el texto para editar</span>
             </div>
             <div x-ref="canvasViewport" class="ft-studio-viewport" @click.self="handleCanvasClick($event)">
                 <div class="ft-studio-canvas-center" @click.self="handleCanvasClick($event)">
@@ -536,7 +548,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                              @pointerdown="startDrag($event, el.id)"
                              tabindex="0" role="button" :aria-label="el.name || el.type"
                              @keydown.enter.stop="selectElement(el.id)"
-                             @dblclick.stop="selectElement(el.id); openInspector()"
+                             @dblclick.stop="focusTextContent(el.id)"
                              @click.stop="selectElement(el.id, $event)"
                              class="absolute transition-shadow group select-none cursor-move touch-none"
                              :class="{
@@ -591,7 +603,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                          letterSpacing: (el.styles?.letter_spacing || el.letter_spacing || 0) + 'px',
                                          borderBottom: (el.border_bottom || el.styles?.border_bottom) ? '2px solid ' + (el.border_bottom_color || el.styles?.border_bottom_color || schema.secondary_color || '#d4af37') : 'none'
                                      }"
-                                     x-text="interpolateText(el.content || '')">
+                                     x-text="interpolateText(el.content || '', el)">
                                 </div>
                             </template>
 
@@ -652,7 +664,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                 <div class="my-0.5 shrink-0 border-t border-slate-700" :style="{width: (el.styles?.signature_line_width || 88) + '%'}"></div>
                                     <p class="break-words whitespace-normal font-bold text-slate-900 leading-tight w-full" :style="{fontSize: (el.styles?.font_size || 11.5) + 'px'}" x-text="el.authority_name || el.content || el.name || 'Autoridad firmante'"></p>
                                     <p class="break-words whitespace-normal text-[9.5px] text-slate-600 leading-tight w-full" x-text="el.authority_title || el.subtitle || el.position || ''"></p>
-                                    <p class="text-[8px] text-slate-500 leading-tight w-full" x-text="el.institution || 'Facultad de Tecnología · UMSA'"></p>
+                                    <p class="text-[8px] text-slate-500 leading-tight w-full" x-text="el.institution || 'Facultad de Tecnología - UMSA'"></p>
                                 </div>
                             </template>
 
@@ -697,7 +709,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
             </div>
 
             <!-- Inspector Scrollable Body -->
-            <div class="p-3.5 space-y-4 overflow-y-auto flex-1 text-xs">
+            <div x-ref="inspectorBody" class="p-3.5 space-y-4 overflow-y-auto flex-1 text-xs">
 
                 <!-- ================================================== -->
                 <!-- SCENARIO A: AN ELEMENT IS SELECTED                 -->
@@ -823,6 +835,12 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                     <label class="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] font-medium text-amber-950">
                                         <input type="checkbox" :checked="selectedElement.include_academic_hours !== false" @change="selectedElement.include_academic_hours = $event.target.checked; markDirty()" class="rounded border-amber-400 text-brand focus:ring-brand">
                                         <span>Incluir carga horaria en el certificado</span>
+                                    </label>
+                                </template>
+                                <template x-if="isBeneficiaryNameElement(selectedElement)">
+                                    <label class="flex items-center gap-2 rounded-lg border border-brand/15 bg-white px-2.5 py-2 text-[11px] font-medium text-slate-700">
+                                        <input type="checkbox" :checked="selectedElement.include_academic_title !== false" @change="selectedElement.include_academic_title = $event.target.checked; markDirty()" class="rounded border-slate-300 text-brand focus:ring-brand">
+                                        <span>Incluir grado académico / prefijo</span>
                                     </label>
                                 </template>
 
@@ -1166,7 +1184,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
 
     <footer class="ft-studio-statusbar">
         <span><span class="ft-studio-status-dot"></span><span x-text="elements.length + ' elementos'"></span><span class="ft-studio-status-selection" x-show="selectedIds.length" x-text="selectedIds.length > 1 ? ' · ' + selectedIds.length + ' seleccionados' : ' · ' + (selectedElement?.name || selectedElement?.type || '')"></span></span>
-        <span class="ft-studio-shortcuts">Flechas: mover · Mayús: mover 4× · Supr: eliminar · Ctrl+S: guardar</span>
+        <span class="ft-studio-shortcuts !text-xs font-medium text-slate-600">Flechas: mover · Supr: eliminar · Ctrl+S: guardar</span>
         <span>Vista de diseño · Datos de ejemplo</span>
     </footer>
     <div x-cloak x-show="showPdfPreview" class="ft-studio-modal-backdrop ft-studio-pdf-backdrop" @click.self="closePdfPreview()" @keydown.escape.stop="closePdfPreview()">

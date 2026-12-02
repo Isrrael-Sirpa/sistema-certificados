@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Activity;
 use App\Models\Beneficiary;
-use App\Models\Certificate;
+use App\Models\BeneficiaryRegistrationNumber;
 use App\Models\CertificateType;
+use App\Models\OrganizationalUnit;
 use App\Models\User;
+use App\Services\BeneficiaryImportService;
 use App\Services\CertificateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -40,7 +42,7 @@ class ActivityRosterBulkIssuanceTest extends TestCase
         $this->certType = CertificateType::where('code', 'asistencia')->firstOrFail();
     }
 
-    public function test_activity_roster_preview_identifies_new_existing_and_already_certified_participants(): void
+    public function test_activity_roster_preview_blocks_unregistered_and_identifies_existing_and_certified_participants(): void
     {
         // 1. Beneficiario que YA tiene certificado en esta actividad
         $existingCertified = Beneficiary::first();
@@ -76,13 +78,17 @@ class ActivityRosterBulkIssuanceTest extends TestCase
         $data = $response->json();
 
         $this->assertEquals(3, $data['summary']['total']);
-        $this->assertEquals(1, $data['summary']['new_students'], 'Debe detectar exactamente 1 estudiante nuevo');
+        $this->assertEquals(0, $data['summary']['new_students']);
+        $this->assertEquals(1, $data['summary']['not_registered']);
+        $this->assertEquals('not_registered', $data['rows'][2]['status']);
+        $this->assertEquals('No registrado', $data['rows'][2]['message']);
+        $this->assertSame('gabriel.mendoza@umsa.bo', $data['rows'][2]['original_row'][3]);
         $this->assertEquals(1, $data['summary']['existing_students'], 'Debe detectar exactamente 1 estudiante existente');
         $this->assertEquals(1, $data['summary']['already_certified'], 'Debe detectar exactamente 1 estudiante ya certificado');
-        $this->assertEquals(2, $data['summary']['ready_to_certify'], 'Deben haber 2 listos para certificar');
+        $this->assertEquals(1, $data['summary']['ready_to_certify'], 'Solo el beneficiario existente queda listo para certificar');
     }
 
-    public function test_activity_roster_confirm_creates_new_beneficiary_and_issues_all_certificates(): void
+    public function test_activity_roster_confirm_skips_unregistered_beneficiary_and_issues_existing_certificate(): void
     {
         $existingNotCertified = Beneficiary::first();
         $newStudentCi = '8765432 LP';
@@ -118,26 +124,129 @@ class ActivityRosterBulkIssuanceTest extends TestCase
         $confirmRes->assertOk();
         $confirmRes->assertJsonFragment(['success' => true]);
 
-        // Verificar que el nuevo estudiante se creó en el padrón
-        $newBen = Beneficiary::where('document_number', $newStudentCi)->first();
-        $this->assertNotNull($newBen, 'El nuevo estudiante debió registrarse en beneficiaries');
-        $this->assertEquals('Carla Sofia', $newBen->first_name);
-        $this->assertEquals('Mamani Condori', $newBen->last_name);
+        $this->assertDatabaseMissing('beneficiaries', ['document_number' => $newStudentCi]);
 
-        // Verificar que se emitieron 2 nuevos certificados
-        $this->assertEquals($initialCertCount + 2, $this->activity->certificates()->count());
-
-        // Verificar certificado del nuevo beneficiario
-        $newCert = Certificate::where('beneficiary_id', $newBen->id)
-            ->where('activity_id', $this->activity->id)
-            ->first();
-        $this->assertNotNull($newCert);
-        $this->assertEquals(Certificate::STATUS_VIGENTE, $newCert->status);
+        $this->assertEquals($initialCertCount + 1, $this->activity->certificates()->count());
 
         // Verificar log de auditoría
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'activity_bulk_certified',
         ]);
+    }
+
+    public function test_activity_roster_uses_the_provided_ru_to_validate_unit_and_enroll_participant(): void
+    {
+        $beneficiary = Beneficiary::firstOrFail();
+        $unit = OrganizationalUnit::where('id', '!=', $beneficiary->primary_organizational_unit_id)->firstOrFail();
+        $registrationNumber = BeneficiaryRegistrationNumber::create([
+            'beneficiary_id' => $beneficiary->id,
+            'organizational_unit_id' => $unit->id,
+            'registration_number' => '00909090',
+        ]);
+        $this->activity->update([
+            'organizational_unit_id' => $unit->id,
+            'target_audience_mode' => Activity::AUDIENCE_SPECIFIC_UNITS,
+        ]);
+        $this->activity->allowedUnits()->sync([$unit->id]);
+
+        $file = UploadedFile::fake()->createWithContent('nomina.csv', implode("\n", [
+            'CI,NOMBRES,APELLIDOS,RU',
+            "{$beneficiary->document_number},{$beneficiary->first_name},{$beneficiary->last_name},00909090",
+        ]));
+        $preview = app(BeneficiaryImportService::class)->parseAndPreviewForActivity($file, $this->activity);
+
+        $this->assertSame('existing_student', $preview['rows'][0]['status']);
+        $this->assertSame('00909090', $preview['rows'][0]['data']['registration_number']);
+        $this->assertSame($registrationNumber->id, $preview['rows'][0]['registration_number_id']);
+
+        $result = app(BeneficiaryImportService::class)->enrollParticipantsFromRows($preview['rows'], $this->activity, $this->user);
+
+        $this->assertSame(1, $result['enrolled_count']);
+        $this->assertDatabaseHas('activity_participants', [
+            'activity_id' => $this->activity->id,
+            'beneficiary_id' => $beneficiary->id,
+            'registration_number_id' => $registrationNumber->id,
+            'career_eligible' => true,
+        ]);
+
+        app(CertificateService::class)->issueCertificate([
+            'beneficiary_id' => $beneficiary->id,
+            'activity_id' => $this->activity->id,
+            'certificate_type_id' => $this->certType->id,
+            'issue_date' => now()->toDateString(),
+        ], $this->user);
+
+        $this->assertDatabaseHas('certificates', [
+            'beneficiary_id' => $beneficiary->id,
+            'activity_id' => $this->activity->id,
+        ]);
+    }
+
+    public function test_activity_enrollment_rejects_unregistered_ci_and_shows_only_the_required_notice(): void
+    {
+        $unknownDocument = '9876500 LP';
+        $file = UploadedFile::fake()->createWithContent('nomina.csv', implode("\n", [
+            'CI,NOMBRES,APELLIDOS,OBSERVACION_EXTRA',
+            "{$unknownDocument},Persona,No Registrada,Conservar este dato",
+        ]));
+
+        $response = $this->followingRedirects()->actingAs($this->user)
+            ->post(route('activities.roster.enroll', $this->activity), ['file' => $file]);
+
+        $response->assertOk()
+            ->assertSee('bg-red-50/60')
+            ->assertSee($unknownDocument)
+            ->assertSee('No registrado')
+            ->assertSee('OBSERVACION_EXTRA')
+            ->assertSee('Conservar este dato');
+        $this->assertDatabaseMissing('beneficiaries', ['document_number' => $unknownDocument]);
+        $this->assertDatabaseCount('activity_participants', 0);
+    }
+
+    public function test_activity_roster_rejects_an_ru_owned_by_a_different_beneficiary(): void
+    {
+        $beneficiary = Beneficiary::firstOrFail();
+        $otherBeneficiary = Beneficiary::skip(1)->firstOrFail();
+        $unit = OrganizationalUnit::firstOrFail();
+        $registrationNumber = BeneficiaryRegistrationNumber::create([
+            'beneficiary_id' => $otherBeneficiary->id,
+            'organizational_unit_id' => $unit->id,
+            'registration_number' => '00808080',
+        ]);
+        $file = UploadedFile::fake()->createWithContent('nomina.csv', implode("\n", [
+            'CI,NOMBRES,APELLIDOS,RU',
+            "{$beneficiary->document_number},{$beneficiary->first_name},{$beneficiary->last_name},00808080",
+        ]));
+
+        $preview = app(BeneficiaryImportService::class)->parseAndPreviewForActivity($file, $this->activity);
+        $this->assertSame('error', $preview['rows'][0]['status']);
+        $this->assertStringContainsString('no corresponde', mb_strtolower($preview['rows'][0]['message']));
+
+        $result = app(BeneficiaryImportService::class)->enrollParticipantsFromRows($preview['rows'], $this->activity, $this->user);
+
+        $this->assertSame(1, $result['error_count']);
+        $this->assertDatabaseMissing('activity_participants', ['beneficiary_id' => $beneficiary->id, 'registration_number_id' => $registrationNumber->id]);
+    }
+
+    public function test_activity_roster_does_not_create_a_new_ru_for_an_existing_beneficiary(): void
+    {
+        $beneficiary = Beneficiary::firstOrFail();
+        $registrationNumber = '00707070';
+        $file = UploadedFile::fake()->createWithContent('nomina.csv', implode("\n", [
+            'CI,NOMBRES,APELLIDOS,RU',
+            "{$beneficiary->document_number},{$beneficiary->first_name},{$beneficiary->last_name},{$registrationNumber}",
+        ]));
+
+        $preview = app(BeneficiaryImportService::class)->parseAndPreviewForActivity($file, $this->activity);
+
+        $this->assertSame('error', $preview['rows'][0]['status']);
+        $this->assertDatabaseMissing('beneficiary_registration_numbers', ['registration_number' => $registrationNumber]);
+
+        $result = app(BeneficiaryImportService::class)->enrollParticipantsFromRows($preview['rows'], $this->activity, $this->user);
+
+        $this->assertSame(1, $result['error_count']);
+        $this->assertDatabaseMissing('beneficiary_registration_numbers', ['registration_number' => $registrationNumber]);
+        $this->assertDatabaseMissing('activity_participants', ['beneficiary_id' => $beneficiary->id]);
     }
 
     public function test_can_download_all_activity_certificates_as_zip(): void

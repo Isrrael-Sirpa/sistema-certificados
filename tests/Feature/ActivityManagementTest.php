@@ -9,6 +9,7 @@ use App\Models\Certificate;
 use App\Models\CertificateTemplate;
 use App\Models\CertificateType;
 use App\Models\InstitutionalAsset;
+use App\Models\OrganizationalUnit;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -45,6 +46,7 @@ class ActivityManagementTest extends TestCase
         $response->assertDontSee('Ver / Ajustar Parámetros');
         $response->assertSee('fileExtension', false);
         $response->assertSee('fileSize', false);
+        $response->assertSee('accept=".xlsx,.xls,.csv"', false);
         $response->assertSee('clearFile(); enrollExcelModal = false', false);
         $response->assertSee('Certificados Emitidos en este Evento');
         $response->assertSee('Nómina de Participantes de esta Actividad');
@@ -128,6 +130,8 @@ class ActivityManagementTest extends TestCase
     public function test_activity_creation_saves_modality_and_optional_custom_title(): void
     {
         $type = CertificateType::where('code', 'asistencia')->firstOrFail();
+        $units = OrganizationalUnit::where('type', 'carrera')->orderBy('id')->take(2)->get();
+        $this->assertCount(2, $units);
 
         $response = $this->actingAs($this->adminUser)->post(route('activities.store'), [
             'name' => 'Seminario de modalidad virtual',
@@ -141,6 +145,9 @@ class ActivityManagementTest extends TestCase
             'custom_title' => 'CONSTANCIA DE PARTICIPACIÓN',
             'resolution_number' => 'R-15/2026',
             'status' => 'activa',
+            'organizational_unit_id' => $units[0]->id,
+            'target_audience_mode' => Activity::AUDIENCE_SPECIFIC_UNITS,
+            'allowed_unit_ids' => [$units[1]->id],
             'validity_mode' => 'permanent',
             'show_score_on_pdf' => '1',
             'show_score_on_portal' => '1',
@@ -154,11 +161,15 @@ class ActivityManagementTest extends TestCase
         $this->assertSame('CONSTANCIA DE PARTICIPACIÓN', $config->custom_title);
         $this->assertSame('Virtual', $config->custom_fields_schema['modalidad']);
         $this->assertSame('R-15/2026', $activity->resolution_number);
+        $this->assertEqualsCanonicalizing([$units[0]->id, $units[1]->id], $activity->allowedUnits()->pluck('organizational_units.id')->all());
     }
 
     public function test_activity_edit_recovers_and_updates_modality_custom_title_and_resolution(): void
     {
         $activity = Activity::firstOrFail();
+        $units = OrganizationalUnit::where('type', 'carrera')->orderBy('id')->take(2)->get();
+        $this->assertCount(2, $units);
+        $activity->update(['organizational_unit_id' => $units[0]->id]);
         $type = CertificateType::where('code', 'asistencia')->firstOrFail();
         $config = ActivityCertificateConfig::updateOrCreate(
             ['activity_id' => $activity->id],
@@ -184,7 +195,8 @@ class ActivityManagementTest extends TestCase
             'custom_title' => '',
             'resolution_number' => 'R-22/2026',
             'status' => $activity->status,
-            'target_audience_mode' => $activity->target_audience_mode,
+            'target_audience_mode' => Activity::AUDIENCE_SPECIFIC_UNITS,
+            'allowed_unit_ids' => [$units[1]->id],
             'validity_mode' => 'permanent',
             'show_score_on_pdf' => '1',
             'show_score_on_portal' => '1',
@@ -196,6 +208,7 @@ class ActivityManagementTest extends TestCase
         $this->assertNull($savedConfig->custom_title);
         $this->assertSame('R-22/2026', $activity->fresh()->resolution_number);
         $this->assertSame('R-22/2026', $savedConfig->custom_fields_schema['resolucion']);
+        $this->assertEqualsCanonicalizing([$units[0]->id, $units[1]->id], $activity->fresh()->allowedUnits()->pluck('organizational_units.id')->all());
     }
 
     public function test_batch_issue_generates_certificates_correctly(): void

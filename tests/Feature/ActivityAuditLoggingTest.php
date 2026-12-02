@@ -33,8 +33,8 @@ class ActivityAuditLoggingTest extends TestCase
 
         $this->user = User::whereHas('role', fn ($query) => $query->where('name', Role::ADMIN))->firstOrFail();
         $this->activity = Activity::firstOrFail();
-        $this->activity->update(['target_audience_mode' => Activity::AUDIENCE_ALL_FACULTY]);
         $this->certificateType = CertificateType::where('code', 'asistencia')->firstOrFail();
+        $this->activity->update(['target_audience_mode' => Activity::AUDIENCE_ALL_FACULTY]);
         $this->template = CertificateTemplate::firstOrFail();
     }
 
@@ -62,6 +62,7 @@ class ActivityAuditLoggingTest extends TestCase
     public function test_roster_import_records_one_summary_with_change_and_error_counts(): void
     {
         $this->actingAs($this->user);
+        $this->createBeneficiary('920002');
 
         $result = app(BeneficiaryImportService::class)->enrollParticipantsFromRows([
             ['data' => ['document_number' => '920002', 'first_name' => 'Ana', 'last_name' => 'Prueba']],
@@ -82,6 +83,15 @@ class ActivityAuditLoggingTest extends TestCase
     public function test_updating_an_existing_participant_is_audited_once_when_values_change(): void
     {
         $this->actingAs($this->user);
+        $scoredType = CertificateType::create([
+            'name' => 'Evaluación',
+            'code' => 'EVAL',
+            'has_score' => true,
+            'min_passing_score' => 51,
+            'validity_mode' => 'permanent',
+            'is_active' => true,
+        ]);
+        $this->activity->update(['certificate_type_id' => $scoredType->id, 'min_passing_score' => 51]);
         $beneficiary = $this->createBeneficiary('920004');
         $this->activity->participants()->attach($beneficiary->id, [
             'role' => 'Participante',
@@ -118,9 +128,11 @@ class ActivityAuditLoggingTest extends TestCase
         $this->actingAs($this->user);
         $this->activity->update(['requires_payment' => true]);
         $rows = [
-            ['status' => 'new_student', 'data' => ['document_number' => '920005', 'first_name' => 'Ana', 'last_name' => 'Prueba']],
-            ['status' => 'new_student', 'data' => ['document_number' => '920006', 'first_name' => 'Luis', 'last_name' => 'Prueba']],
+            ['status' => 'existing_student', 'data' => ['document_number' => '920005', 'first_name' => 'Ana', 'last_name' => 'Prueba']],
+            ['status' => 'existing_student', 'data' => ['document_number' => '920006', 'first_name' => 'Luis', 'last_name' => 'Prueba']],
         ];
+        $this->createBeneficiary('920005');
+        $this->createBeneficiary('920006');
 
         $result = app(BeneficiaryImportService::class)->executeActivityBulkIssuance(
             $rows,
@@ -137,7 +149,7 @@ class ActivityAuditLoggingTest extends TestCase
 
         $this->assertSame(0, $result['issued_count']);
         $this->assertSame(2, $enrollmentLog->new_values['enrolled_count']);
-        $this->assertSame(2, $enrollmentLog->new_values['new_students_count']);
+        $this->assertSame(0, $enrollmentLog->new_values['new_students_count']);
         $this->assertSame(BeneficiaryImportService::AUDIT_SOURCE_ROSTER_IMPORT_ISSUANCE, $enrollmentLog->new_values['source']);
         $this->assertSame(BeneficiaryImportService::AUDIT_SOURCE_ROSTER_IMPORT_ISSUANCE, $bulkLog->new_values['source']);
         $this->assertSame(0, $bulkLog->new_values['issued_count']);
@@ -148,9 +160,11 @@ class ActivityAuditLoggingTest extends TestCase
     {
         $this->actingAs($this->user);
         $rows = [
-            ['status' => 'new_student', 'data' => ['document_number' => '920007', 'first_name' => 'Ana', 'last_name' => 'Prueba']],
-            ['status' => 'new_student', 'data' => ['document_number' => '920008', 'first_name' => 'Luis', 'last_name' => 'Prueba']],
+            ['status' => 'existing_student', 'data' => ['document_number' => '920007', 'first_name' => 'Ana', 'last_name' => 'Prueba']],
+            ['status' => 'existing_student', 'data' => ['document_number' => '920008', 'first_name' => 'Luis', 'last_name' => 'Prueba']],
         ];
+        $this->createBeneficiary('920007');
+        $this->createBeneficiary('920008');
 
         app(BeneficiaryImportService::class)->executeActivityBulkIssuance(
             $rows,

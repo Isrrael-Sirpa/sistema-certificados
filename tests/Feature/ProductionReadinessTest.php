@@ -11,6 +11,7 @@ use App\Models\OrganizationalUnit;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\CertificateService;
+use Database\Seeders\OrganizationalUnitSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -32,35 +33,72 @@ class ProductionReadinessTest extends TestCase
             $this->assertDatabaseCount('activities', 0);
             $this->assertDatabaseHas('certificate_types', ['code' => 'aprobacion', 'has_score' => true, 'min_passing_score' => 51]);
             $this->assertDatabaseHas('organizational_units', [
-                'code' => 'computo',
+                'code' => 'DCFT',
                 'name' => 'Departamento de Computación',
                 'responsible_title' => 'Jefe del Departamento de Computación',
             ]);
+            $this->assertDatabaseCount('organizational_units', 12);
+
+            foreach (['AER', 'COC', 'ELE', 'ELT', 'ETM', 'TOP', 'ATM', 'MEI', 'QMC', 'VDECFT', 'DCFT', 'DECFT'] as $officialCode) {
+                $this->assertDatabaseHas('organizational_units', ['code' => $officialCode]);
+            }
 
             $template = CertificateTemplate::firstOrFail();
             $template->update(['name' => 'Plantilla oficial editada', 'current_version' => 2]);
-            OrganizationalUnit::where('code', 'computo')->firstOrFail()->update([
+            OrganizationalUnit::where('code', 'DCFT')->firstOrFail()->update([
                 'name' => 'Departamento de Cómputo y Sistemas',
                 'responsible_title' => 'Jefe de Departamento de Cómputo',
                 'responsible_name' => 'Responsable editado',
                 'description' => 'Descripción personalizada',
                 'is_active' => false,
             ]);
-            OrganizationalUnit::where('code', 'vicedecanato')->firstOrFail()->update(['name' => 'Vicedecanato personalizado']);
+            OrganizationalUnit::where('code', 'VDECFT')->firstOrFail()->update(['name' => 'Vicedecanato personalizado']);
 
             $this->artisan('db:seed', ['--force' => true, '--no-interaction' => true])->assertSuccessful();
             $this->assertDatabaseHas('certificate_templates', ['id' => $template->id, 'name' => 'Plantilla oficial editada', 'current_version' => 2]);
             $this->assertDatabaseHas('organizational_units', [
-                'code' => 'computo',
+                'code' => 'DCFT',
                 'name' => 'Departamento de Computación',
                 'responsible_title' => 'Jefe del Departamento de Computación',
                 'responsible_name' => 'Responsable editado',
                 'description' => 'Descripción personalizada',
                 'is_active' => false,
             ]);
-            $this->assertDatabaseHas('organizational_units', ['code' => 'vicedecanato', 'name' => 'Vicedecanato personalizado']);
+            $this->assertDatabaseHas('organizational_units', ['code' => 'VDECFT', 'name' => 'Vicedecanato personalizado']);
+            $this->assertDatabaseCount('organizational_units', 12);
         } finally {
             app()->instance('env', $environment);
+        }
+    }
+
+    public function test_current_organizational_unit_seeder_preserves_official_codes_without_duplicates(): void
+    {
+        $officialCodes = ['AER', 'COC', 'ELE', 'ELT', 'ETM', 'TOP', 'ATM', 'MEI', 'QMC', 'VDECFT', 'DCFT', 'DECFT'];
+
+        $this->seed(OrganizationalUnitSeeder::class);
+        $unitsByCode = OrganizationalUnit::query()->get()->keyBy('code');
+        $this->assertSame(12, $unitsByCode->count());
+        $this->assertEqualsCanonicalizing($officialCodes, $unitsByCode->keys()->all());
+
+        $role = Role::firstOrCreate(['name' => Role::ADMIN], ['display_name' => Role::ADMIN]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'organizational_unit_id' => $unitsByCode->get('AER')->id,
+        ]);
+        $expectedUnits = $unitsByCode->map(fn (OrganizationalUnit $unit): array => [
+            'id' => $unit->id,
+            'name' => $unit->name,
+        ]);
+
+        $this->seed(OrganizationalUnitSeeder::class);
+
+        $this->assertDatabaseCount('organizational_units', 12);
+        $this->assertSame($expectedUnits->get('AER')['id'], $user->fresh()->organizational_unit_id);
+
+        foreach ($officialCodes as $officialCode) {
+            $unit = OrganizationalUnit::query()->where('code', $officialCode)->sole();
+            $this->assertSame($expectedUnits->get($officialCode)['id'], $unit->id);
+            $this->assertSame($expectedUnits->get($officialCode)['name'], $unit->name);
         }
     }
 

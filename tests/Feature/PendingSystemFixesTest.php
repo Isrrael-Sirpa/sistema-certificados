@@ -53,8 +53,11 @@ class PendingSystemFixesTest extends TestCase
 
     public function test_general_import_assigns_known_career_and_keeps_scoped_records_visible(): void
     {
-        $file = UploadedFile::fake()->createWithContent('padron.csv', "CI,NOMBRES,APELLIDOS,CARRERA\n980001,Ana,Importada,QUI\n980002,Sin,Identificar,Desconocida");
-        $this->actingAs($this->jefe)->post(route('beneficiaries.import.preview'), ['file' => $file])->assertRedirect();
+        $file = UploadedFile::fake()->createWithContent('padron.csv', "CI,NOMBRES,APELLIDOS,CARRERA,RU\n980001,Ana,Importada,QUI,980001\n980002,Sin,Identificar,Desconocida,");
+        $this->actingAs($this->jefe)->post(route('beneficiaries.import.preview'), [
+            'file' => $file,
+            'registration_unit_id' => $this->ownUnit->id,
+        ])->assertRedirect();
         $preview = session('beneficiary_bulk_import_data');
         $this->assertSame(1, $preview['summary']['ready']);
         $this->assertSame('pending', $preview['rows'][1]['data']['career_status']);
@@ -134,7 +137,7 @@ class PendingSystemFixesTest extends TestCase
     #[DataProvider('unitTypes')]
     public function test_existing_units_accept_long_codes_and_supported_types(string $type, string $label): void
     {
-        $this->otherUnit->update(['code' => 'electronica_telecomunicaciones', 'type' => $type]);
+        $this->otherUnit->update(['code' => 'electronica_de_prueba_extenso', 'type' => $type]);
         $this->actingAs($this->admin)->put(route('carreras-departamentos.update', $this->otherUnit), ['name' => $this->otherUnit->name, 'code' => $this->otherUnit->code, 'type' => $type, 'responsible_name' => 'Nueva autoridad'])
             ->assertSessionHasNoErrors()->assertSessionHas('success');
         $this->assertSame('Nueva autoridad', $this->otherUnit->fresh()->responsible_name);

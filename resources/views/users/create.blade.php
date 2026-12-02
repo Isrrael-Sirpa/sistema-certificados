@@ -21,7 +21,7 @@
             <h2>Una cuenta para cada responsabilidad.</h2>
             <p>Registra al personal, define su rol y vincula su cuenta con la carrera o departamento que gestionará.</p>
         </div>
-        <a href="{{ route('users.index') }}" class="ft-form-back">← Volver a usuarios</a>
+        <a href="{{ route('users.index') }}" class="ft-form-back">Volver a usuarios</a>
     </header>
 
     <form method="POST" action="{{ route('users.store') }}" @submit="submitting = true" x-effect="$refs.confirmation?.setCustomValidity(confirmation && confirmation !== password ? 'Las contraseñas deben coincidir.' : '')">
@@ -90,7 +90,7 @@
                     </div>
                     <div class="flex flex-wrap items-center justify-between gap-3 mt-4">
                         <button type="button" @click="showPassword = !showPassword" :aria-pressed="showPassword" class="text-xs font-semibold text-brand underline underline-offset-4" x-text="showPassword ? 'Ocultar contraseñas' : 'Mostrar contraseñas'">Mostrar contraseñas</button>
-                        <p x-show="confirmation.length > 0" x-cloak class="text-xs inline-flex items-center gap-1" :class="password === confirmation ? 'text-emerald-700' : 'text-action'" aria-live="polite"><x-icon name="check" x-show="password === confirmation" class="size-4" /><span x-text="password === confirmation ? 'Las contrase?as coinciden' : 'Las contrase?as todav?a no coinciden'"></span></p>
+                        <p x-show="confirmation.length > 0" x-cloak class="text-xs inline-flex items-center gap-1" :class="password === confirmation ? 'text-emerald-700' : 'text-action'" aria-live="polite"><x-icon name="check" x-show="password === confirmation" class="size-4" /><span x-text="password === confirmation ? 'Las contraseñas coinciden' : 'Las contraseñas no coinciden'"></span></p>
                     </div>
                     <label class="ft-form-note mt-6 flex items-start gap-3 cursor-pointer">
                         <input type="hidden" name="is_active" value="0">

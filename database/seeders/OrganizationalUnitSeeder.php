@@ -16,7 +16,7 @@ class OrganizationalUnitSeeder extends Seeder
             // 9 Carreras Oficiales de la Facultad de Tecnología - UMSA
             [
                 'name' => 'Carrera de Aeronáutica',
-                'code' => 'aeronautica',
+                'code' => 'AER',
                 'type' => OrganizationalUnit::TYPE_CARRERA,
                 'responsible_title' => 'Director de Carrera',
                 'responsible_name' => 'Ing. Docente Titular',
@@ -24,7 +24,7 @@ class OrganizationalUnitSeeder extends Seeder
             ],
             [
                 'name' => 'Carrera de Construcciones Civiles',
-                'code' => 'construcciones_civiles',
+                'code' => 'COC',
                 'type' => OrganizationalUnit::TYPE_CARRERA,
                 'responsible_title' => 'Director de Carrera',
                 'responsible_name' => 'Ing. Docente Titular',
@@ -32,7 +32,7 @@ class OrganizationalUnitSeeder extends Seeder
             ],
             [
                 'name' => 'Carrera de Electricidad Industrial',
-                'code' => 'electricidad_industrial',
+                'code' => 'ELE',
                 'type' => OrganizationalUnit::TYPE_CARRERA,
                 'responsible_title' => 'Director de Carrera',
                 'responsible_name' => 'Ing. Docente Titular',
@@ -40,7 +40,7 @@ class OrganizationalUnitSeeder extends Seeder
             ],
             [
                 'name' => 'Carrera de Electrónica y Telecomunicaciones',
-                'code' => 'electronica_telecomunicaciones',
+                'code' => 'ELT',
                 'type' => OrganizationalUnit::TYPE_CARRERA,
                 'responsible_title' => 'Director de Carrera',
                 'responsible_name' => 'Ing. Docente Titular',
@@ -48,7 +48,7 @@ class OrganizationalUnitSeeder extends Seeder
             ],
             [
                 'name' => 'Carrera de Electromecánica',
-                'code' => 'electromecanica',
+                'code' => 'ETM',
                 'type' => OrganizationalUnit::TYPE_CARRERA,
                 'responsible_title' => 'Director de Carrera',
                 'responsible_name' => 'Ing. Docente Titular',
@@ -56,7 +56,7 @@ class OrganizationalUnitSeeder extends Seeder
             ],
             [
                 'name' => 'Carrera de Geodesia, Topografía y Geomática',
-                'code' => 'topografia_geodesia',
+                'code' => 'TOP',
                 'type' => OrganizationalUnit::TYPE_CARRERA,
                 'responsible_title' => 'Director de Carrera',
                 'responsible_name' => 'Ing. Docente Titular',
@@ -64,7 +64,7 @@ class OrganizationalUnitSeeder extends Seeder
             ],
             [
                 'name' => 'Carrera de Mecánica Automotriz',
-                'code' => 'mecanica_automotriz',
+                'code' => 'ATM',
                 'type' => OrganizationalUnit::TYPE_CARRERA,
                 'responsible_title' => 'Director de Carrera',
                 'responsible_name' => 'Ing. Docente Titular',
@@ -72,7 +72,7 @@ class OrganizationalUnitSeeder extends Seeder
             ],
             [
                 'name' => 'Carrera de Mecánica Industrial',
-                'code' => 'mecanica_industrial',
+                'code' => 'MEI',
                 'type' => OrganizationalUnit::TYPE_CARRERA,
                 'responsible_title' => 'Director de Carrera',
                 'responsible_name' => 'Ing. Docente Titular',
@@ -80,7 +80,7 @@ class OrganizationalUnitSeeder extends Seeder
             ],
             [
                 'name' => 'Carrera de Química Industrial',
-                'code' => 'quimica_industrial',
+                'code' => 'QMC',
                 'type' => OrganizationalUnit::TYPE_CARRERA,
                 'responsible_title' => 'Director de Carrera',
                 'responsible_name' => 'Ing. Docente Titular',
@@ -90,7 +90,7 @@ class OrganizationalUnitSeeder extends Seeder
             // Dependencias y Departamentos Administrativos
             [
                 'name' => 'Vicedecanato',
-                'code' => 'vicedecanato',
+                'code' => 'VDECFT',
                 'type' => OrganizationalUnit::TYPE_ADMINISTRATIVO,
                 'responsible_title' => 'Vicedecano',
                 'responsible_name' => 'Ing. Aniceto Velarde Forest',
@@ -98,7 +98,7 @@ class OrganizationalUnitSeeder extends Seeder
             ],
             [
                 'name' => 'Departamento de Computación',
-                'code' => 'computo',
+                'code' => 'DCFT',
                 'type' => OrganizationalUnit::TYPE_DEPARTAMENTO,
                 'responsible_title' => 'Jefe del Departamento de Computación',
                 'responsible_name' => 'Ing. Administrador de Sistemas',
@@ -106,7 +106,7 @@ class OrganizationalUnitSeeder extends Seeder
             ],
             [
                 'name' => 'Decanato',
-                'code' => 'decanato',
+                'code' => 'DECFT',
                 'type' => OrganizationalUnit::TYPE_ADMINISTRATIVO,
                 'responsible_title' => 'Decano',
                 'responsible_name' => 'Lic. Jorge Velasco Orellanos',
@@ -115,7 +115,7 @@ class OrganizationalUnitSeeder extends Seeder
         ];
 
         foreach ($units as $u) {
-            if ($u['code'] === 'computo') {
+            if ($u['code'] === 'DCFT') {
                 $unit = OrganizationalUnit::firstOrCreate(
                     ['code' => $u['code']],
                     $u

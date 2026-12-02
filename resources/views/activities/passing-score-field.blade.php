@@ -1,5 +1,5 @@
-<div class="rounded-2xl border border-brand/15 bg-brand-soft/45 p-4 sm:p-5">
-    <label for="min_passing_score" class="ft-field-label">Nota mínima de aprobación <span class="text-action" aria-hidden="true">*</span></label>
+<div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+    <label for="min_passing_score" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Nota mínima de aprobación <span class="text-action" aria-hidden="true">*</span></label>
     <div class="relative max-w-xs">
         <input id="min_passing_score" name="min_passing_score" type="number" inputmode="decimal"
                min="0" max="999.99" step="0.01" placeholder="Ej. 70" value="{{ old('min_passing_score', $minimum ?? '') }}"

@@ -243,14 +243,14 @@
                         {{ auth()->user()->isUnitScoped() ? (auth()->user()->organizationalUnit->name ?? 'FACULTAD DE TECNOLOGÍA') : 'ADMINISTRACIÓN CENTRAL / TECNOLOGÍA UMSA' }}
                     </p>
                     <p class="ft-topbar-subtitle text-xs text-slate-500 flex items-center gap-2">
-                        <span class="inline-flex items-center px-2.5 py-1 rounded-md bg-indigo-100 text-indigo-800 font-semibold border border-indigo-200"> {{ auth()->user()->role->display_name ?? 'Usuario' }}</span>
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-md bg-slate-100/80 border border-slate-200 text-slate-700 font-semibold"> {{ auth()->user()->role->display_name ?? 'Usuario' }}</span>
                         <span>- Sistema Oficial de Certificación</span>
                     </p>
                 </div>
             </div>
 
             <div class="flex items-center gap-3 shrink-0">
-                <div class="hidden xl:flex items-center gap-2 text-xs text-brand bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
+                <div class="hidden xl:flex items-center gap-2 text-xs text-brand bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
                     <x-icon name="calendar-days" class="w-3.5 h-3.5 text-brand-hover" />
                     <span class="font-medium">{{ \Carbon\Carbon::now()->locale('es')->translatedFormat('l, d \d\e F \d\e Y') }}</span>
                 </div>

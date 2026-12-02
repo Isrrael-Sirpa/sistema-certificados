@@ -87,7 +87,7 @@
                     @foreach(request()->only(['search', 'status', 'activity_id', 'certificate_type_id', 'unit_id']) as $key => $value)
                         <input type="hidden" name="{{ $key }}" value="{{ $value }}">
                     @endforeach
-                    <button type="button" @click="$dispatch('confirm-visibility', { form: $el.closest('form'), message: '¿Marcar {{ $hiddenCount }} certificado(s) de los resultados filtrados como visibles?' })" class="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold rounded-lg border border-emerald-200">Marcar todos como visibles ({{ $hiddenCount }})</button>
+                    <button type="button" @click="$dispatch('confirm-visibility', { form: $el.closest('form'), message: '¿Marcar {{ $hiddenCount }} certificado(s) de los resultados filtrados como visibles?' })" class="px-3 py-2 bg-slate-100/80 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200">Marcar todos como visibles ({{ $hiddenCount }})</button>
                 </form>
                 <form method="POST" action="{{ route('certificates.portal-visibility.bulk') }}">
                     @csrf
@@ -95,7 +95,7 @@
                     @foreach(request()->only(['search', 'status', 'activity_id', 'certificate_type_id', 'unit_id']) as $key => $value)
                         <input type="hidden" name="{{ $key }}" value="{{ $value }}">
                     @endforeach
-                    <button type="button" @click="$dispatch('confirm-visibility', { form: $el.closest('form'), message: '¿Marcar {{ $visibleCount }} certificado(s) de los resultados filtrados como ocultos?' })" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200">Marcar todos como ocultos ({{ $visibleCount }})</button>
+                    <button type="button" @click="$dispatch('confirm-visibility', { form: $el.closest('form'), message: '¿Marcar {{ $visibleCount }} certificado(s) de los resultados filtrados como ocultos?' })" class="px-3 py-2 bg-slate-100/80 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200">Marcar todos como ocultos ({{ $visibleCount }})</button>
                 </form>
                 <a href="{{ route('reports.index') }}" class="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-brand text-xs font-semibold rounded-xl border border-slate-200/80 transition-all hover:border-slate-300 shadow-2xs">
                     <x-icon name="chart-no-axes-column-increasing" class="w-4 h-4 text-brand-hover" />
@@ -104,7 +104,8 @@
             </div>
         </div>
 
-        <div class="overflow-x-auto">
+        <div x-data="tableOverflowHint()" class="overflow-x-auto" :style="hasPendingScroll ? 'box-shadow: inset -12px 0 12px -10px rgba(15,23,42,.32)' : ''">
+            <p x-cloak x-show="hasOverflow" class="sticky left-0 z-10 mb-1 w-fit rounded-r bg-white/95 px-3 py-1 text-[11px] text-slate-500 shadow-sm">↔ Deslizar tabla</p>
             <table class="w-full text-left text-xs">
                 <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-100">
                     <tr>
@@ -149,7 +150,7 @@
                             </td>
                             <td class="px-5 py-3 text-slate-600">
                                 @if($cert->isPermanent())
-                                    <span class="inline-flex items-center gap-1 font-bold text-purple-700 text-[11px]">
+                                    <span class="inline-flex items-center gap-1 font-bold text-slate-700 text-[11px]">
                                         <span><x-icon name="infinity" class="size-4 align-middle" /></span> Vitalicio
                                     </span>
                                 @else
@@ -158,24 +159,24 @@
                             </td>
                             <td class="px-5 py-3">
                                 @if($cert->isRevoked())
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800 border border-red-200">
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-red-100 text-red-800 border border-red-200">
                                         REVOCADO
                                     </span>
                                 @elseif($cert->isExpired())
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
                                         EXPIRADO
                                     </span>
                                 @else
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                                         VIGENTE
                                     </span>
                                 @endif
                             </td>
                             <td class="px-5 py-3">
                                 @if($cert->is_public)
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">Visible</span>
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">Visible</span>
                                 @else
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300">Oculto</span>
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300">Oculto</span>
                                 @endif
                                 <form method="POST" action="{{ route('certificates.portal-visibility.update', $cert) }}" class="mt-1">
                                     @csrf
