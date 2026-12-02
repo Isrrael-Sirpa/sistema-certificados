@@ -1,6 +1,6 @@
 # Índice de Documentación del Sistema
 
-Bienvenido a la documentación oficial del **Sistema Web de Gestión, Generación, Diseño, Emisión y Verificación de Certificados Académicos con Código QR** (Versión 2.5.0 — Arquitectura Multirrol y Multitenancy Facultativo) desarrollado para la **Facultad de Tecnología — Universidad Mayor de San Andrés (UMSA)**.
+Bienvenido a la documentación oficial del **Sistema Web de Gestión, Generación, Diseño, Emisión y Verificación de Certificados Académicos con Código QR** (Versión 2.6.0 — esquema actualizado hasta diciembre de 2026) desarrollado para la **Facultad de Tecnología — Universidad Mayor de San Andrés (UMSA)**.
 
 ---
 
@@ -37,7 +37,7 @@ Documento dirigido a **Arquitectos de Software, Desarrolladores, Administradores
 - **Motor de Resoluciones y Reglas de Audiencia**:
   - Lógica `Activity::isCareerAllowed()` y sincronización de carreras permitidas en `activity_allowed_units`.
 - **Diagrama Entidad-Relación Completo (Mermaid)**:
-  - Modelado de las 14 tablas del sistema, llaves foráneas, índices de unicidad y cascadas seguras.
+- Modelado de las tablas de dominio y de infraestructura definidas por las migraciones, incluidas las tablas del padrón por unidad, participantes, configuraciones de actividad, secuencias, ajustes y recursos institucionales.
 - **Inmutabilidad y Preservación Documental (Regla 40)**:
   - Congelación de snapshots JSON (`snapshot_data`) y sellado criptográfico mediante hashes SHA-256.
 - **Suite de Pruebas Automatizadas (PHPUnit)**:

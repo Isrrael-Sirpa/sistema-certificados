@@ -1,467 +1,339 @@
-# Documentación y Diagrama de Base de Datos
+# Base de datos: esquema y diccionario
 
-**Sistema:** Plataforma Web de Gestión, Emisión, Diseño y Verificación de Certificados Académicos con Código QR  
-**Institución:** Facultad de Tecnología — Universidad Mayor de San Andrés (UMSA)  
-**Motor de Base de Datos:** MySQL 8.0+ / 8.4+ (Motor de Almacenamiento InnoDB, Codificación `utf8mb4_unicode_ci`)  
-**Versión:** 2.5.0 (Esquema Multitenant de Carreras, Resoluciones y Padrón Único)  
-**Fecha de Actualización:** Noviembre 2026  
+**Sistema:** Plataforma de Gestión, emisión, diseño y verificación de certificados UMSA
+**Versión documentada:** 2.6.0
+**Corte:** diciembre de 2026
+**Fuente:** migraciones de `database/migrations/` disponibles en este repositorio. Los tipos concretos y reglas de nulabilidad corresponden a las definiciones Laravel; el tipo físico puede variar según el motor configurado.
 
----
+Este documento describe el esquema final luego de aplicar todas las migraciones, no el esquema de una base de datos local concreta. Laravel incluye además tablas de infraestructura (`cache`, `jobs`, sesiones, etc.) en el módulo 3.2.
 
-## 📌 Tabla de Contenidos
+## Contenido
 
-1. [Visión General de la Base de Datos](#1-visión-general-de-la-base-de-datos)
-2. [Diagrama Entidad-Relación Completo (Mermaid)](#2-diagrama-entidad-relación-completo-mermaid)
-3. [Diccionario de Datos Detallado](#3-diccionario-de-datos-detallado)
-   - [3.1 Módulo Organizacional y Multitenancy](#31-módulo-organizacional-y-multitenancy)
-   - [3.2 Módulo de Seguridad, Roles y Usuarios](#32-módulo-de-seguridad-roles-y-usuarios)
-   - [3.3 Módulo de Beneficiarios y Portafolio Académico](#33-módulo-de-beneficiarios-y-portafolio-académico)
-   - [3.4 Módulo de Actividades Académicas y Resoluciones](#34-módulo-de-actividades-académicas-y-resoluciones)
-   - [3.5 Módulo de Plantillas, Versiones y Diseñador Visual](#35-módulo-de-plantillas-versiones-y-diseñador-visual)
-   - [3.6 Módulo de Certificados, Tipos y Verificación Pública](#36-módulo-de-certificados-tipos-y-verificación-pública)
-   - [3.7 Módulo de Auditoría y Recursos Institucionales](#37-módulo-de-auditoría-y-recursos-institucionales)
-4. [Estructura de Esquemas JSON Almacenados](#4-estructura-de-esquemas-json-almacenados)
-   - [4.1 `design_schema` (Diseñador Visual de Plantillas)](#41-design_schema-diseñador-visual-de-plantillas)
-   - [4.2 `snapshot_data` (Inmutabilidad Documental y Notas)](#42-snapshot_data-inmutabilidad-documental-y-notas)
-5. [Matriz de Claves Foráneas e Integridad Referencial](#5-matriz-de-claves-foráneas-e-integridad-referencial)
-6. [Instrucciones de Exportación y Respaldo](#6-instrucciones-de-exportación-y-respaldo)
+1. [Visión general](#1-visión-general)
+2. [Diagrama entidad-relación](#2-diagrama-entidad-relación)
+3. [Diccionario de datos](#3-diccionario-de-datos)
+   - [3.1 Organizacional y multitenancy](#31-organizacional-y-multitenancy)
+   - [3.2 Seguridad, roles, usuarios e infraestructura](#32-seguridad-roles-usuarios-e-infraestructura)
+   - [3.3 Beneficiarios y portafolio académico](#33-beneficiarios-y-portafolio-académico)
+   - [3.4 Actividades académicas y resoluciones](#34-actividades-académicas-y-resoluciones)
+   - [3.5 Plantillas, versiones y diseñador visual](#35-plantillas-versiones-y-diseñador-visual)
+   - [3.6 Certificados, tipos, secuencias y verificación pública](#36-certificados-tipos-secuencias-y-verificación-pública)
+   - [3.7 Auditoría, ajustes y recursos institucionales](#37-auditoría-ajustes-y-recursos-institucionales)
+4. [Esquemas JSON](#4-esquemas-json)
+5. [Matriz de claves foráneas](#5-matriz-de-claves-foráneas)
 
----
+## 1. Visión general
 
-## 1. Visión General de la Base de Datos
+El esquema reúne unidades organizacionales, cuentas y roles, un padrón de beneficiarios con números de registro por unidad, actividades con autorización por resolución, plantillas versionadas y certificados con datos de emisión congelados. Las migraciones no implementan una restricción de base de datos multitenant global: el alcance por unidad se expresa mediante las FK nullable descritas abajo y la lógica de aplicación.
 
-La base de datos `sistema_certificados` implementa un modelo de datos robusto enfocado en la integridad académica, el aislamiento por carreras y la preservación jurídica a largo plazo:
+Las tablas de negocio enumeradas en los módulos 3.1–3.7 son las creadas por las migraciones de dominio. Se agregan en 3.2 las tablas estándar de Laravel para autenticación, caché y colas. `migrations` es administrada por Laravel y no está definida por una migración del proyecto.
 
-1. **Aislamiento Multitenant de Carreras (`organizational_units`)**:
-   Las 9 carreras oficiales de la Facultad de Tecnología y sus departamentos administrativos gestionan sus actividades, certificados y plantillas con estricto aislamiento de datos, mientras que el Super Administrador mantiene una vista consolidada mediante llaves foráneas indexadas.
-2. **Padrón Único de Beneficiarios**:
-   Cada estudiante o docente se identifica de forma única mediante su C.I. (`document_number`), permitiendo que su **Portafolio Académico 360°** consolide en una sola vista todos los certificados obtenidos a lo largo de su carrera en la Facultad.
-3. **Control Normativo por Resolución Facultativa**:
-   Las actividades académicas registran su número de resolución (`resolution_number`) y su modo de audiencia (`target_audience_mode`), restringiendo la certificación solo a las carreras autorizadas mediante la tabla intermedia `activity_allowed_units`.
-4. **Regla Ética de Aprobación Reglamentaria**:
-   La tabla `activity_participants` almacena calificaciones y elegibilidad por carrera. La emisión con calificación usa el mínimo registrado en la actividad.
-5. **Inmutabilidad y Sellado Criptográfico (Regla 40)**:
-   Cada certificado emitido congela su representación exacta en un snapshot JSON (`snapshot_data`) y un hash criptográfico SHA-256 (`integrity_hash`), haciéndolo inmune a futuros cambios de autoridades, nombres o plantillas.
-
----
-
-## 2. Diagrama Entidad-Relación Completo (Mermaid)
+## 2. Diagrama entidad-relación
 
 ```mermaid
 erDiagram
-    ORGANIZATIONAL_UNITS ||--o{ USERS : "pertenece a"
-    ORGANIZATIONAL_UNITS ||--o{ ACTIVITIES : "organiza"
-    ORGANIZATIONAL_UNITS ||--o{ CERTIFICATES : "emite"
-    ORGANIZATIONAL_UNITS ||--o{ CERTIFICATE_TEMPLATES : "diseña"
-    ORGANIZATIONAL_UNITS ||--o{ BENEFICIARIES : "carrera principal"
-    ORGANIZATIONAL_UNITS ||--o{ ACTIVITY_ALLOWED_UNITS : "autorizada en"
-
-    ACTIVITIES ||--o{ ACTIVITY_ALLOWED_UNITS : "delimita por resolucion"
-    ACTIVITIES ||--o{ ACTIVITY_PARTICIPANTS : "registra nomina"
-    BENEFICIARIES ||--o{ ACTIVITY_PARTICIPANTS : "participa en"
-
-    ROLES ||--o{ USERS : "asigna perfil"
-    USERS ||--o{ AUDIT_LOGS : "registra accion"
-    USERS ||--o{ INSTITUTIONAL_ASSETS : "sube recurso"
-    USERS ||--o{ CERTIFICATES : "emite documento"
-    USERS ||--o{ CERTIFICATES : "revoca documento"
-    USERS ||--o{ CERTIFICATE_TEMPLATES : "crea plantilla"
-    USERS ||--o{ CERTIFICATE_TEMPLATE_VERSIONS : "guarda version"
-
-    BENEFICIARIES ||--o{ CERTIFICATES : "es otorgado a"
-    ACTIVITIES ||--o{ CERTIFICATES : "acredita merito en"
-    ACTIVITIES ||--o| ACTIVITY_CERTIFICATE_CONFIGS : "posee configuracion"
-
-    CERTIFICATE_TYPES ||--o{ CERTIFICATES : "clasifica modalidad"
-    CERTIFICATE_TYPES ||--o{ ACTIVITIES : "tipo sugerido"
-
-    CERTIFICATE_TEMPLATES ||--o{ CERTIFICATE_TEMPLATE_VERSIONS : "versiona historico"
-    CERTIFICATE_TEMPLATES ||--o{ CERTIFICATES : "utiliza como base"
-    CERTIFICATE_TEMPLATE_VERSIONS ||--o{ CERTIFICATES : "fija version exacta"
-
-    CERTIFICATES ||--o{ CERTIFICATE_VERIFICATIONS : "registra consultas QR"
+    ORGANIZATIONAL_UNITS ||--o{ USERS : unidad
+    ORGANIZATIONAL_UNITS ||--o{ ACTIVITIES : organiza
+    ORGANIZATIONAL_UNITS ||--o{ ACTIVITY_ALLOWED_UNITS : autoriza
+    ACTIVITIES ||--o{ ACTIVITY_ALLOWED_UNITS : delimita
+    ORGANIZATIONAL_UNITS ||--o{ CERTIFICATE_TEMPLATES : propietaria
+    ORGANIZATIONAL_UNITS ||--o{ CERTIFICATES : emite
+    ORGANIZATIONAL_UNITS ||--o{ BENEFICIARIES : principal
+    BENEFICIARIES ||--o{ BENEFICIARY_REGISTRATION_NUMBERS : registros
+    ORGANIZATIONAL_UNITS ||--o{ BENEFICIARY_REGISTRATION_NUMBERS : asigna
+    ACTIVITIES ||--o{ ACTIVITY_PARTICIPANTS : nómina
+    BENEFICIARIES ||--o{ ACTIVITY_PARTICIPANTS : participa
+    BENEFICIARY_REGISTRATION_NUMBERS o|--o{ ACTIVITY_PARTICIPANTS : registro
+    ACTIVITIES ||--o| ACTIVITY_CERTIFICATE_CONFIGS : configuración
+    CERTIFICATE_TYPES o|--o{ ACTIVITIES : tipo_predeterminado
+    CERTIFICATE_TEMPLATES o|--o{ ACTIVITY_CERTIFICATE_CONFIGS : plantilla
+    CERTIFICATE_TEMPLATES ||--o{ CERTIFICATE_TEMPLATE_VERSIONS : versiones
+    CERTIFICATE_TEMPLATE_VERSIONS o|--o{ CERTIFICATES : versión_fijada
+    CERTIFICATE_TYPES ||--o{ CERTIFICATES : clasifica
+    ACTIVITIES ||--o{ CERTIFICATES : acredita
+    BENEFICIARIES ||--o{ CERTIFICATES : titular
+    CERTIFICATE_TEMPLATES ||--o{ CERTIFICATES : plantilla_base
+    USERS ||--o{ CERTIFICATES : genera
+    CERTIFICATES ||--o{ CERTIFICATE_VERIFICATIONS : verificaciones
+    USERS o|--o{ AUDIT_LOGS : actor
+    USERS o|--o{ INSTITUTIONAL_ASSETS : carga
+    ORGANIZATIONAL_UNITS o|--o{ INSTITUTIONAL_ASSETS : alcance
+    USERS o|--o{ CERTIFICATE_TEMPLATES : crea
+    USERS o|--o{ CERTIFICATE_TEMPLATE_VERSIONS : crea
 ```
 
----
+`o|` indica una referencia nullable cuando la FK permite `NULL`. La relación `activity_participants.registration_number_id` también es nullable. Las tablas polimórficas y de infraestructura no se muestran como relaciones Eloquent/FK adicionales.
 
-## 3. Diccionario de Datos Detallado
+## 3. Diccionario de datos
 
-### 3.1 Módulo Organizacional y Multitenancy
+Convenciones: `id` equivale a `BIGINT UNSIGNED AUTO_INCREMENT`; `foreignId` equivale a `BIGINT UNSIGNED`; `timestamps` agrega `created_at` y `updated_at` nullable; `softDeletes` agrega `deleted_at` nullable. `UK` = índice único, `IDX` = índice, `PK` = primaria, `FK` = foránea. Cuando no se indica nulabilidad, la columna es NOT NULL. Los valores por defecto se especifican explícitamente.
 
-#### Tabla: `organizational_units`
-Almacena las carreras universitarias y departamentos administrativos de la Facultad de Tecnología.
+### 3.1 Organizacional y multitenancy
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador único de la unidad |
-| `name` | `VARCHAR(255)` | NO | | | Nombre oficial (Ej.: *Carrera de Química Industrial*) |
-| `code` | `VARCHAR(20)` | NO | UK | | Código o sigla institucional única (Ej.: `QUI`, `MEC`, `CIV`) |
-| `type` | `VARCHAR(50)` | NO | | `'carrera'` | Tipo: `carrera`, `departamento`, `instituto`, `administrativo` |
-| `faculty_name` | `VARCHAR(255)` | NO | | `'Facultad de Tecnología'` | Facultad universitaria a la que pertenece |
-| `responsible_title` | `VARCHAR(100)` | YES | | `NULL` | Título de la autoridad (Ej.: *Director de Carrera*, *Jefe*) |
-| `responsible_name` | `VARCHAR(255)` | YES | | `NULL` | Nombre y apellidos de la autoridad en funciones |
-| `is_active` | `TINYINT(1)` | NO | | `1` | Estado operativo (`1` = Activa, `0` = Suspendida temporalmente) |
-| `description` | `TEXT` | YES | | `NULL` | Notas u observaciones sobre la unidad |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de creación del registro |
-| `updated_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de última modificación |
+#### `organizational_units`
 
----
+| Columna | Tipo | Nulo / default | Clave |
+|---|---|---|---|
+| id | BIGINT UNSIGNED | no, autoincremento | PK |
+| name | VARCHAR(150) | no | |
+| code | VARCHAR(50) | no | UK |
+| type | VARCHAR(30) | no, `carrera` | |
+| faculty_name | VARCHAR(150) | no, `Facultad de Tecnología` | |
+| responsible_title | VARCHAR(100) | sí | |
+| responsible_name | VARCHAR(150) | sí | |
+| is_active | BOOLEAN | no, `true` | |
+| description | TEXT | sí | |
+| created_at, updated_at | TIMESTAMP | sí | |
 
-### 3.2 Módulo de Seguridad, Roles y Usuarios
+Tipos de unidad usados por la aplicación: carrera, departamento, instituto y administrativo; la columna es VARCHAR, no ENUM.
 
-#### Tabla: `roles`
-Catálogo de roles del sistema con su nivel de jerarquía y alcance institucional.
+### 3.2 Seguridad, roles, usuarios e infraestructura
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador del rol |
-| `name` | `VARCHAR(50)` | NO | UK | | Slug canónico: `admin`, `jefe_carrera`, `secretaria`, `operator` |
-| `display_name` | `VARCHAR(100)` | NO | | | Nombre para mostrar en pantalla |
-| `description` | `VARCHAR(255)` | YES | | `NULL` | Descripción de responsabilidades |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de creación |
-| `updated_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de actualización |
+#### `roles`
 
-#### Tabla: `users`
-Cuentas de usuario de funcionarios universitarios vinculadas a su unidad organizacional.
+| Columna | Tipo | Nulo / default | Clave |
+|---|---|---|---|
+| id | BIGINT UNSIGNED | no, autoincremento | PK |
+| name | VARCHAR(255) | no | UK |
+| display_name | VARCHAR(255) | no | |
+| description | VARCHAR(255) | sí | |
+| created_at, updated_at | TIMESTAMP | sí | |
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador del usuario |
-| `role_id` | `BIGINT UNSIGNED` | NO | FK | | Referencia a `roles.id` |
-| `organizational_unit_id`| `BIGINT UNSIGNED` | YES | FK | `NULL` | Referencia a `organizational_units.id` (Carrera a la que pertenece) |
-| `name` | `VARCHAR(255)` | NO | | | Nombre completo del funcionario |
-| `email` | `VARCHAR(255)` | NO | UK | | Correo institucional |
-| `password` | `VARCHAR(255)` | NO | | | Contraseña encriptada con algoritmo Bcrypt |
-| `is_active` | `TINYINT(1)` | NO | | `1` | Estado de la cuenta (`1` = Activa, `0` = Inactiva) |
-| `last_login_at` | `TIMESTAMP` | YES | | `NULL` | Registro de último acceso al sistema |
-| `remember_token` | `VARCHAR(100)` | YES | | `NULL` | Token de sesión persistente |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de registro |
-| `updated_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de actualización |
+#### `users`
 
----
+| Columna | Tipo | Nulo / default | Clave |
+|---|---|---|---|
+| id | BIGINT UNSIGNED | no, autoincremento | PK |
+| role_id | BIGINT UNSIGNED | no | FK → roles.id |
+| organizational_unit_id | BIGINT UNSIGNED | sí | FK → organizational_units.id |
+| name | VARCHAR(255) | no | |
+| email | VARCHAR(255) | no | UK |
+| email_verified_at | TIMESTAMP | sí | |
+| password | VARCHAR(255) | no | |
+| is_active | BOOLEAN | no, `true` | |
+| last_login_at | TIMESTAMP | sí | |
+| remember_token | VARCHAR(100) | sí | |
+| created_at, updated_at | TIMESTAMP | sí | |
 
-### 3.3 Módulo de Beneficiarios y Portafolio Académico
+#### Tablas de infraestructura Laravel
 
-#### Tabla: `beneficiaries`
-Padrón único de estudiantes, docentes y participantes externos identificados por C.I.
+| Tabla | Columnas (tipo; nullable indicado con `?`) | Índices y notas |
+|---|---|---|
+| `password_reset_tokens` | `email` VARCHAR(255) PK; `token` VARCHAR(255); `created_at` TIMESTAMP? | Tabla de recuperación de contraseña. |
+| `sessions` | `id` VARCHAR(255) PK; `user_id` BIGINT UNSIGNED?; `ip_address` VARCHAR(45)?; `user_agent` TEXT?; `payload` LONGTEXT; `last_activity` INT | IDX `user_id`, IDX `last_activity`; user_id no tiene FK declarada. |
+| `cache` | `key` VARCHAR(255) PK; `value` MEDIUMTEXT; `expiration` BIGINT | IDX `expiration`. |
+| `cache_locks` | `key` VARCHAR(255) PK; `owner` VARCHAR(255); `expiration` BIGINT | IDX `expiration`. |
+| `jobs` | `id` BIGINT UNSIGNED PK; `queue` VARCHAR(255); `payload` LONGTEXT; `attempts` SMALLINT UNSIGNED; `reserved_at` INT UNSIGNED?; `available_at` INT UNSIGNED; `created_at` INT UNSIGNED | IDX `queue`. |
+| `job_batches` | `id` VARCHAR(255) PK; `name` VARCHAR(255); `total_jobs`, `pending_jobs`, `failed_jobs` INT; `failed_job_ids` LONGTEXT; `options` MEDIUMTEXT?; `cancelled_at` INT?; `created_at` INT; `finished_at` INT? | Sin FK declaradas. |
+| `failed_jobs` | `id` BIGINT UNSIGNED PK; `uuid` VARCHAR(255) UK; `connection`, `queue` VARCHAR(255); `payload`, `exception` LONGTEXT; `failed_at` TIMESTAMP NOT NULL, default CURRENT | IDX compuesto (`connection`, `queue`, `failed_at`). |
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador del beneficiario |
-| `document_type` | `VARCHAR(30)` | NO | | `'CI'` | Tipo de documento (`CI`, `EXTRANJERIA`) |
-| `document_number` | `VARCHAR(50)` | NO | UK | | Número de documento único (CI normalizado) |
-| `first_name` | `VARCHAR(100)` | NO | | | Nombres del beneficiario |
-| `last_name` | `VARCHAR(100)` | NO | | | Apellidos del beneficiario |
-| `academic_title` | `VARCHAR(50)` | YES | | `NULL` | Título académico de cortesía (Ej.: *Univ.*, *Ing.*, *Lic.*) |
-| `email` | `VARCHAR(255)` | YES | | `NULL` | Correo electrónico de contacto |
-| `phone` | `VARCHAR(50)` | YES | | `NULL` | Teléfono / celular de contacto |
-| `institution_or_department`| `VARCHAR(255)` | YES | | `NULL` | Institución o institución de procedencia |
-| `primary_organizational_unit_id`| `BIGINT UNSIGNED` | YES | FK | `NULL` | Referencia a `organizational_units.id` (Carrera principal del alumno) |
-| `notes` | `TEXT` | YES | | `NULL` | Observaciones administrativas |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de alta en el padrón |
-| `updated_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de modificación |
-| `deleted_at` | `TIMESTAMP` | YES | | `NULL` | Borrado lógico (*SoftDeletes*) |
+### 3.3 Beneficiarios y portafolio académico
 
----
+#### `beneficiaries`
 
-### 3.4 Módulo de Actividades Académicas y Resoluciones
+| Columna | Tipo | Nulo / default | Clave |
+|---|---|---|---|
+| id | BIGINT UNSIGNED | no, autoincremento | PK |
+| document_type | VARCHAR(30) | no, `CI` | |
+| document_number | VARCHAR(50) | no | |
+| first_name | VARCHAR(100) | no | |
+| last_name | VARCHAR(100) | no | |
+| academic_title | VARCHAR(50) | sí | |
+| email | VARCHAR(150) | sí | |
+| phone | VARCHAR(50) | sí | |
+| institution_or_department | VARCHAR(150) | sí | |
+| primary_organizational_unit_id | BIGINT UNSIGNED | sí | FK → organizational_units.id |
+| notes | TEXT | sí | |
+| created_at, updated_at, deleted_at | TIMESTAMP | sí | `deleted_at` soft delete |
 
-#### Tabla: `activities`
-Eventos, talleres, seminarios y cursos organizados por la Facultad o por carreras individuales.
+Índices: UK (`document_type`, `document_number`); IDX (`last_name`, `first_name`). No hay unicidad de `document_number` por sí solo.
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador de la actividad |
-| `organizational_unit_id`| `BIGINT UNSIGNED` | YES | FK | `NULL` | Unidad o carrera organizadora (`organizational_units.id`) |
-| `name` | `VARCHAR(255)` | NO | | | Título oficial de la actividad académica |
-| `description` | `TEXT` | YES | | `NULL` | Descripción y objetivos del evento |
-| `activity_type` | `VARCHAR(80)` | NO | | `'Seminario'` | Categoría: `Curso`, `Seminario`, `Taller`, `Congreso`, etc. |
-| `certificate_type_id` | `BIGINT UNSIGNED` | YES | FK | `NULL` | Tipo de certificado por defecto (`certificate_types.id`) |
-| `min_passing_score` | `DECIMAL(5,2)` | YES | | `NULL` | Nota mínima definida para la actividad |
-| `start_date` | `DATE` | NO | | | Fecha de inicio del evento |
-| `end_date` | `DATE` | NO | | | Fecha de culminación del evento |
-| `academic_hours` | `INT UNSIGNED` | NO | | `0` | Carga horaria académica certificada |
-| `resolution_number` | `VARCHAR(100)` | YES | | `NULL` | Número de Resolución Facultativa oficial (Ej.: *RF-045/2026*) |
-| `target_audience_mode` | `VARCHAR(50)` | NO | | `'own_unit'` | Alcance: `own_unit`, `all_faculty`, `specific_units` |
-| `location` | `VARCHAR(255)` | YES | | `NULL` | Lugar o modalidad (Presencial, Virtual) |
-| `organizer` | `VARCHAR(255)` | YES | | `NULL` | Nombre de la entidad organizadora |
-| `responsible_authority` | `VARCHAR(255)` | YES | | `NULL` | Nombre y cargo de la autoridad responsable |
-| `status` | `VARCHAR(30)` | NO | | `'activa'` | Estado: `activa`, `finalizada`, `cancelada` |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de registro |
-| `updated_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de modificación |
-| `deleted_at` | `TIMESTAMP` | YES | | `NULL` | Borrado lógico (*SoftDeletes*) |
+#### `beneficiary_registration_numbers`
 
-#### Tabla: `activity_allowed_units`
-Tabla intermedia que define qué carreras están autorizadas a participar en un evento inter-carrera por Resolución Facultativa (`target_audience_mode = 'specific_units'`).
+| Columna | Tipo | Nulo / default | Clave |
+|---|---|---|---|
+| id | BIGINT UNSIGNED | no, autoincremento | PK |
+| beneficiary_id | BIGINT UNSIGNED | no | FK → beneficiaries.id, ON DELETE CASCADE |
+| organizational_unit_id | BIGINT UNSIGNED | no | FK → organizational_units.id, ON DELETE RESTRICT |
+| registration_number | VARCHAR(50) | no | UK |
+| created_at, updated_at | TIMESTAMP | sí | |
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador de la relación |
-| `activity_id` | `BIGINT UNSIGNED` | NO | FK | | Referencia a `activities.id` (ON DELETE CASCADE) |
-| `organizational_unit_id`| `BIGINT UNSIGNED` | NO | FK | | Referencia a `organizational_units.id` (ON DELETE CASCADE) |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de asociación |
-| `updated_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de actualización |
+Índice único compuesto (`beneficiary_id`, `organizational_unit_id`), nombre `bnr_beneficiary_unit_unique`.
 
-#### Tabla: `activity_participants`
-Nómina de estudiantes inscritos en una actividad con su registro de calificaciones y elegibilidad de carrera.
+### 3.4 Actividades académicas y resoluciones
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador de inscripción |
-| `activity_id` | `BIGINT UNSIGNED` | NO | FK | | Referencia a `activities.id` |
-| `beneficiary_id` | `BIGINT UNSIGNED` | NO | FK | | Referencia a `beneficiaries.id` |
-| `role` | `VARCHAR(50)` | NO | | `'Participante'` | Rol: `Participante`, `Aprobado`, `Disertante`, etc. |
-| `status` | `VARCHAR(30)` | NO | | `'inscrito'` | Estado: `inscrito`, `certificado`, `reprobado`, `observado` |
-| `career_eligible` | `TINYINT(1)` | NO | | `1` | Flag de cumplimiento de resolución (`1` = Habilitado, `0` = No permitido) |
-| `ineligibility_reason` | `VARCHAR(255)` | YES | | `NULL` | Causa de inhabilitación (Ej.: *Carrera no autorizada según RF-045/2026*) |
-| `score` | `DECIMAL(5,2)` | YES | | `NULL` | Calificación numérica (0 a 100 pts) |
-| `score_label` | `VARCHAR(100)` | YES | | `NULL` | Mención cualitativa (Ej.: *Sobresaliente*, *Aprobado*) |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de inscripción |
-| `updated_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de modificación |
+#### `activities`
 
----
+| Columna | Tipo | Nulo / default | Clave |
+|---|---|---|---|
+| id | BIGINT UNSIGNED | no, autoincremento | PK |
+| name | VARCHAR(255) | no | |
+| description | TEXT | sí | |
+| activity_type | VARCHAR(80) | no | |
+| start_date, end_date | DATE | no | |
+| academic_hours | INT UNSIGNED | no, `0` | |
+| resolution_number | VARCHAR(100) | sí | |
+| resolution_document_path | VARCHAR(255) | sí | |
+| resolution_document_name | VARCHAR(255) | sí | |
+| target_audience_mode | VARCHAR(30) | no, `own_unit` | |
+| location | VARCHAR(255) | sí | |
+| organizer | VARCHAR(255) | sí, `NULL` (migración final) | |
+| responsible_authority | VARCHAR(255) | sí | |
+| organizational_unit_id | BIGINT UNSIGNED | sí | FK → organizational_units.id |
+| certificate_type_id | BIGINT UNSIGNED | sí | FK → certificate_types.id |
+| min_passing_score | DECIMAL(5,2) | sí | |
+| requires_payment | BOOLEAN | no, `false` | |
+| cost_amount | DECIMAL(10,2) | no, `0` | |
+| status | VARCHAR(30) | no, `activa` | |
+| created_at, updated_at, deleted_at | TIMESTAMP | sí | `deleted_at` soft delete |
 
-### 3.5 Módulo de Plantillas, Versiones y Diseñador Visual
+Índices: compuesto (`activity_type`, `status`); `start_date`. No hay índice explícito adicional para las columnas de costo/resolución.
 
-#### Tabla: `certificate_templates`
-Catálogo de plantillas de diseño visual para certificados A4.
+#### `activity_allowed_units`
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador de la plantilla |
-| `organizational_unit_id`| `BIGINT UNSIGNED` | YES | FK | `NULL` | Unidad propietaria (`NULL` = Plantilla global de Facultad) |
-| `name` | `VARCHAR(255)` | NO | | | Nombre descriptivo de la plantilla |
-| `slug` | `VARCHAR(255)` | NO | UK | | Identificador textual único |
-| `category` | `VARCHAR(50)` | NO | | `'institucional'` | Categoría de diseño |
-| `description` | `TEXT` | YES | | `NULL` | Descripción y propósito del diseño |
-| `orientation` | `VARCHAR(20)` | NO | | `'landscape'` | Orientación: `landscape` (horizontal) o `portrait` (vertical) |
-| `background_image` | `VARCHAR(255)` | YES | | `NULL` | Ruta de la imagen ornamental de fondo |
-| `configuration` | `JSON` | NO | | | Esquema de diseño JSON (`design_schema`) |
-| `current_version` | `INT UNSIGNED` | NO | | `1` | Número de versión activa |
-| `is_active` | `TINYINT(1)` | NO | | `1` | Estado de la plantilla |
-| `is_default` | `TINYINT(1)` | NO | | `0` | Bandera de plantilla predeterminada de la unidad |
-| `created_by_user_id` | `BIGINT UNSIGNED` | YES | FK | `NULL` | Usuario que creó la plantilla |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de creación |
-| `updated_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de actualización |
+`id` BIGINT UNSIGNED PK; `activity_id` BIGINT UNSIGNED NOT NULL FK → activities.id ON DELETE CASCADE; `organizational_unit_id` BIGINT UNSIGNED NOT NULL FK → organizational_units.id ON DELETE CASCADE; `created_at`, `updated_at` TIMESTAMP nullable. UK compuesta (`activity_id`, `organizational_unit_id`).
 
-#### Tabla: `certificate_template_versions`
-Histórico de versiones de cada plantilla para garantizar la auditabilidad y duplicación exacta.
+#### `activity_participants`
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador de versión |
-| `certificate_template_id`| `BIGINT UNSIGNED`| NO | FK | | Referencia a `certificate_templates.id` |
-| `version_number` | `INT UNSIGNED` | NO | | | Número correlativo de versión (1, 2, 3...) |
-| `configuration` | `JSON` | NO | | | Copia congelada del esquema JSON de esa versión |
-| `notes` | `TEXT` | YES | | `NULL` | Resumen de cambios efectuados en esta versión |
-| `created_by_user_id` | `BIGINT UNSIGNED` | YES | FK | `NULL` | Usuario autor de la modificación |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de guardado de la versión |
-| `updated_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de actualización |
+`id` BIGINT UNSIGNED PK; `activity_id` BIGINT UNSIGNED NOT NULL FK → activities.id CASCADE; `beneficiary_id` BIGINT UNSIGNED NOT NULL FK → beneficiaries.id CASCADE; `registration_number_id` BIGINT UNSIGNED nullable FK → beneficiary_registration_numbers.id SET NULL; `role` VARCHAR(50) NOT NULL default `Participante`; `status` VARCHAR(30) NOT NULL default `inscrito`; `score` DECIMAL(5,2) nullable; `score_label` VARCHAR(150) nullable; `career_eligible` BOOLEAN NOT NULL default `true`; `ineligibility_reason` VARCHAR(255) nullable; `payment_confirmed` BOOLEAN NOT NULL default `false`; `created_at`, `updated_at` TIMESTAMP nullable.
 
----
+Índices: UK (`activity_id`, `beneficiary_id`); IDX (`activity_id`, `status`). La migración de `registration_number_id` no crea índice compuesto nuevo aparte del índice que aporta la FK.
 
-### 3.6 Módulo de Certificados, Tipos y Verificación Pública
+#### `activity_certificate_configs`
 
-#### Tabla: `certificate_types`
-Catálogo de modalidades de certificación y sus reglas de aprobación y vigencia.
+`id` BIGINT UNSIGNED PK; `activity_id` BIGINT UNSIGNED NOT NULL UK/FK → activities.id ON DELETE CASCADE; `certificate_template_id` BIGINT UNSIGNED nullable FK → certificate_templates.id ON DELETE SET NULL; `validity_mode` VARCHAR(30) nullable; `validity_years` SMALLINT UNSIGNED nullable; `show_score_on_pdf` BOOLEAN NOT NULL default `true`; `show_score_on_portal` BOOLEAN NOT NULL default `true`; `custom_title` VARCHAR(255) nullable; `custom_body_text` TEXT nullable; `primary_color`, `secondary_color` VARCHAR(20) nullable; `selected_asset_ids`, `custom_signatures`, `custom_fields_schema` JSON nullable; `created_at`, `updated_at` TIMESTAMP nullable.
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador del tipo |
-| `code` | `VARCHAR(50)` | NO | UK | | Código canónico (`APROBACION`, `ASISTENCIA`, `PARTICIPACION`) |
-| `name` | `VARCHAR(100)` | NO | | | Nombre formal para mostrar |
-| `slug` | `VARCHAR(100)` | NO | UK | | Slug URL |
-| `description` | `TEXT` | YES | | `NULL` | Descripción y alcance institucional |
-| `has_score` | `TINYINT(1)` | NO | | `0` | ¿Requiere calificación numérica? (`1` = Sí, `0` = No) |
-| `min_passing_score` | `DECIMAL(5,2)` | YES | | `51.00` | Referencia de muestras y verificación de certificados históricos |
-| `validity_mode` | `VARCHAR(20)` | NO | | `'permanent'` | Modo de vigencia: `permanent` o `temporal` |
-| `default_validity_years`| `INT UNSIGNED` | YES | | `3` | Años de validez por defecto si es temporal |
-| `is_active` | `TINYINT(1)` | NO | | `1` | Estado activo |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de creación |
-| `updated_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de actualización |
+### 3.5 Plantillas, versiones y diseñador visual
 
-#### Tabla: `certificates`
-Registro oficial de certificados emitidos, sellados criptográficamente con copia histórica inmutable.
+#### `certificate_templates`
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador del certificado |
-| `certificate_code` | `VARCHAR(50)` | NO | UK | | Código correlativo oficial (Ej.: `CERT-QUI-2026-0001`) |
-| `verification_token` | `CHAR(36)` | NO | UK | | Token UUID v4 para acceso público mediante QR |
-| `beneficiary_id` | `BIGINT UNSIGNED` | NO | FK | | Referencia a `beneficiaries.id` |
-| `activity_id` | `BIGINT UNSIGNED` | NO | FK | | Referencia a `activities.id` |
-| `organizational_unit_id`| `BIGINT UNSIGNED` | YES | FK | `NULL` | Carrera o unidad que emitió el certificado |
-| `certificate_type_id` | `BIGINT UNSIGNED` | YES | FK | `NULL` | Tipo de certificación (`certificate_types.id`) |
-| `certificate_template_id`| `BIGINT UNSIGNED`| YES | FK | `NULL` | Plantilla base utilizada |
-| `template_version_id` | `BIGINT UNSIGNED` | YES | FK | `NULL` | Versión específica congelada |
-| `generated_by_user_id`| `BIGINT UNSIGNED` | NO | FK | | Funcionario que emitió el documento |
-| `issue_date` | `DATE` | NO | | | Fecha formal de emisión |
-| `expiration_date` | `DATE` | YES | | `NULL` | Fecha de vencimiento (`NULL` si es permanente) |
-| `validity_type` | `VARCHAR(20)` | NO | | `'permanent'` | Tipo: `permanent`, `years`, `custom_date` |
-| `status` | `VARCHAR(20)` | NO | | `'VIGENTE'` | Estado: `VIGENTE`, `EXPIRADO`, `REVOCADO` |
-| `score` | `DECIMAL(5,2)` | YES | | `NULL` | Calificación registrada en el certificado |
-| `score_label` | `VARCHAR(100)` | YES | | `NULL` | Mención cualitativa de la calificación |
-| `integrity_hash` | `CHAR(64)` | NO | | | Hash criptográfico SHA-256 de autenticidad |
-| `snapshot_data` | `JSON` | NO | | | Snapshot documental completo 100% inmutable |
-| `revoked_at` | `TIMESTAMP` | YES | | `NULL` | Fecha y hora de revocación (si aplica) |
-| `revocation_reason` | `TEXT` | YES | | `NULL` | Motivo legal de la anulación |
-| `revoked_by_user_id` | `BIGINT UNSIGNED` | YES | FK | `NULL` | Autoridad que firmó la revocación |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de generación |
-| `updated_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de actualización |
+`id` BIGINT UNSIGNED PK; `name` VARCHAR(120) NOT NULL; `slug` VARCHAR(100) NOT NULL UK; `category` VARCHAR(60) NOT NULL default `general`; `organizational_unit_id` BIGINT UNSIGNED nullable FK → organizational_units.id ON DELETE SET NULL; `description` VARCHAR(255) nullable; `view_path` VARCHAR(150) NOT NULL default `certificates.templates.default`; `orientation` VARCHAR(20) NOT NULL default `landscape`; `current_version` INT UNSIGNED NOT NULL default `1`; `background_image` VARCHAR(255) nullable; `configuration` JSON nullable; `is_active` BOOLEAN NOT NULL default `true`; `is_default` BOOLEAN NOT NULL default `false`; `created_by_user_id` BIGINT UNSIGNED nullable FK → users.id ON DELETE SET NULL; `created_at`, `updated_at` TIMESTAMP nullable.
 
-#### Tabla: `certificate_verifications`
-Telemetría y registro forense de cada escaneo QR o verificación web pública.
+#### `certificate_template_versions`
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador de la consulta |
-| `certificate_id` | `BIGINT UNSIGNED` | NO | FK | | Referencia a `certificates.id` |
-| `ip_address` | `VARCHAR(45)` | YES | | `NULL` | Dirección IP del consultante (IPv4 o IPv6) |
-| `user_agent` | `TEXT` | YES | | `NULL` | Navegador o aplicación que realizó el escaneo |
-| `verified_at` | `TIMESTAMP` | NO | | `CURRENT_TIMESTAMP`| Fecha y hora exacta de la verificación |
+`id` BIGINT UNSIGNED PK; `certificate_template_id` BIGINT UNSIGNED NOT NULL FK → certificate_templates.id ON DELETE CASCADE; `version_number` INT UNSIGNED NOT NULL default `1`; `name` VARCHAR(150) NOT NULL; `orientation` VARCHAR(20) NOT NULL default `landscape`; `design_schema` JSON NOT NULL; `change_summary` VARCHAR(255) nullable; `created_by_user_id` BIGINT UNSIGNED nullable FK → users.id ON DELETE SET NULL; `created_at`, `updated_at` TIMESTAMP nullable. UK compuesta (`certificate_template_id`, `version_number`) llamada `tpl_version_unique`.
 
----
+### 3.6 Certificados, tipos, secuencias y verificación pública
 
-### 3.7 Módulo de Auditoría y Recursos Institucionales
+#### `certificate_types`
 
-#### Tabla: `institutional_assets`
-Biblioteca de logotipos, escudos, marcas de agua, sellos secos y firmas digitalizadas.
+`id` BIGINT UNSIGNED PK; `code` VARCHAR(50) NOT NULL UK; `name` VARCHAR(100) NOT NULL; `description` VARCHAR(255) nullable; `validity_mode` VARCHAR(30) NOT NULL default `years`; `default_validity_years` SMALLINT UNSIGNED nullable default `3`; `has_score` BOOLEAN NOT NULL default `false`; `score_scale` VARCHAR(50) nullable default `Sobre 100 puntos`; `min_passing_score` DECIMAL(5,2) nullable default `51.00`; `icon` VARCHAR(50) NOT NULL default `📜`; `badge_color` VARCHAR(30) NOT NULL default `blue`; `is_active` BOOLEAN NOT NULL default `true`; `created_at`, `updated_at` TIMESTAMP nullable.
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador del recurso |
-| `organizational_unit_id`| `BIGINT UNSIGNED`| YES | FK | `NULL` | Unidad propietaria (`NULL` = Recurso central de Facultad) |
-| `name` | `VARCHAR(255)` | NO | | | Nombre institucional (Ej.: *Escudo UMSA*, *Firma Decano*) |
-| `type` | `VARCHAR(50)` | NO | | | Tipo: `logo`, `signature`, `stamp`, `watermark`, `frame` |
-| `path` | `VARCHAR(255)` | NO | | | Ruta física en disco (`assets/logos/...`) |
-| `authority_name` | `VARCHAR(255)` | YES | | `NULL` | Nombre de la autoridad (para firmas y sellos) |
-| `authority_title` | `VARCHAR(255)` | YES | | `NULL` | Cargo oficial de la autoridad |
-| `metadata` | `JSON` | YES | | `NULL` | Metadatos técnicos (dimensiones, formato, transparencia) |
-| `is_active` | `TINYINT(1)` | NO | | `1` | Estado activo |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de subida |
-| `updated_at` | `TIMESTAMP` | YES | | `NULL` | Fecha de modificación |
+#### `certificates`
 
-#### Tabla: `audit_logs`
-Bitácora inmutable de todas las acciones administrativas críticas ejecutadas en el sistema.
+`id` BIGINT UNSIGNED PK; `certificate_code` VARCHAR(50) NOT NULL UK; `verification_token` UUID NOT NULL UK; `beneficiary_id` BIGINT UNSIGNED NOT NULL FK → beneficiaries.id RESTRICT; `activity_id` BIGINT UNSIGNED NOT NULL FK → activities.id RESTRICT; `organizational_unit_id` BIGINT UNSIGNED nullable FK → organizational_units.id SET NULL; `certificate_type_id` BIGINT UNSIGNED NOT NULL FK → certificate_types.id RESTRICT; `certificate_template_id` BIGINT UNSIGNED NOT NULL FK → certificate_templates.id RESTRICT; `template_version_id` BIGINT UNSIGNED nullable FK → certificate_template_versions.id SET NULL; `generated_by_user_id` BIGINT UNSIGNED NOT NULL FK → users.id RESTRICT; `issue_date` DATE NOT NULL; `expiration_date` DATE nullable (cambió a nullable en migración 2026-10-28); `validity_type` VARCHAR(30) NOT NULL default `years`; `status` VARCHAR(20) NOT NULL default `VIGENTE`; `is_public` BOOLEAN NOT NULL default `true`; `revoked_at` TIMESTAMP nullable; `revocation_reason` TEXT nullable; `revoked_by_user_id` BIGINT UNSIGNED nullable FK → users.id SET NULL; `pdf_path`, `qr_path` VARCHAR(255) nullable; `integrity_hash` VARCHAR(64) nullable; `score` DECIMAL(5,2) nullable; `score_label` VARCHAR(150) nullable; `snapshot_data`, `custom_fields_data` JSON nullable; `created_at`, `updated_at` TIMESTAMP nullable.
 
-| Columna | Tipo de Dato | Nulo | Clave | Valor por Defecto | Descripción |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| `id` | `BIGINT UNSIGNED` | NO | PK | Auto-incremental | Identificador del log |
-| `user_id` | `BIGINT UNSIGNED` | YES | FK | `NULL` | Usuario que ejecutó la acción |
-| `action` | `VARCHAR(100)` | NO | | | Acción canónica (Ej.: `certificate_issued`, `unit_toggled`) |
-| `description` | `TEXT` | NO | | | Descripción legible de la operación |
-| `model_type` | `VARCHAR(255)` | YES | | `NULL` | Clase del modelo intervenido (Ej.: `App\Models\Certificate`) |
-| `model_id` | `BIGINT UNSIGNED` | YES | | `NULL` | ID del registro intervenido |
-| `old_values` | `JSON` | YES | | `NULL` | Snapshot de valores anteriores |
-| `new_values` | `JSON` | YES | | `NULL` | Snapshot de valores nuevos |
-| `ip_address` | `VARCHAR(45)` | YES | | `NULL` | Dirección IP del cliente |
-| `user_agent` | `TEXT` | YES | | `NULL` | Dispositivo / Navegador |
-| `created_at` | `TIMESTAMP` | YES | | `NULL` | Timestamp del evento |
+Índices: UK en `certificate_code` y `verification_token`; IDX (`status`, `expiration_date`); IDX `issue_date`; IDX compuesto (`activity_id`, `beneficiary_id`, `certificate_type_id`, `revoked_at`) llamado `certificates_activity_beneficiary_type_revoked_index`.
 
----
+#### `certificate_sequences`
 
-## 4. Estructura de Esquemas JSON Almacenados
+`year` SMALLINT UNSIGNED PK; `last_number` BIGINT UNSIGNED NOT NULL default `0`. Sin timestamps ni FK.
 
-### 4.1 `design_schema` (Diseñador Visual de Plantillas)
-Almacenado en `certificate_templates.configuration` y `certificate_template_versions.configuration`:
+#### `certificate_verifications`
+
+`id` BIGINT UNSIGNED PK; `certificate_id` BIGINT UNSIGNED NOT NULL FK → certificates.id ON DELETE CASCADE; `ip_address` VARCHAR(45) nullable; `user_agent` TEXT nullable; `verification_method` VARCHAR(30) NOT NULL default `qr_scan`; `verified_at` TIMESTAMP NOT NULL default CURRENT. IDX (`certificate_id`, `verified_at`). No tiene `created_at` / `updated_at`.
+
+### 3.7 Auditoría, ajustes y recursos institucionales
+
+#### `audit_logs`
+
+`id` BIGINT UNSIGNED PK; `user_id` BIGINT UNSIGNED nullable FK → users.id ON DELETE SET NULL; `action` VARCHAR(80) NOT NULL; `entity_type` VARCHAR(100) nullable; `entity_id` BIGINT UNSIGNED nullable; `description` VARCHAR(255) nullable; `old_values`, `new_values` JSON nullable; `ip_address` VARCHAR(45) nullable; `user_agent` TEXT nullable; `created_at`, `updated_at` TIMESTAMP nullable. Índices: (`action`, `created_at`) y (`entity_type`, `entity_id`). La pareja de entidad no es una FK polimórfica.
+
+#### `settings`
+
+`id` BIGINT UNSIGNED PK; `key` VARCHAR(100) NOT NULL UK; `value` TEXT nullable; `group` VARCHAR(50) NOT NULL default `general`; `type` VARCHAR(20) NOT NULL default `string`; `display_name` VARCHAR(150) nullable; `description` VARCHAR(255) nullable; `created_at`, `updated_at` TIMESTAMP nullable. IDX `group`.
+
+#### `institutional_assets`
+
+`id` BIGINT UNSIGNED PK; `name` VARCHAR(150) NOT NULL; `type` VARCHAR(30) NOT NULL; `file_path` VARCHAR(255) NOT NULL; `mime_type` VARCHAR(80) nullable; `metadata` JSON nullable; `is_mandatory` BOOLEAN NOT NULL default `false`; `is_active` BOOLEAN NOT NULL default `true`; `organizational_unit_id` BIGINT UNSIGNED nullable FK → organizational_units.id ON DELETE SET NULL; `is_global` BOOLEAN NOT NULL default `true`; `display_order` INT UNSIGNED NOT NULL default `0`; `created_by_user_id` BIGINT UNSIGNED nullable FK → users.id ON DELETE SET NULL; `created_at`, `updated_at` TIMESTAMP nullable. Índices: (`type`, `is_active`) y (`organizational_unit_id`, `is_active`). Tipos de recurso documentados en el modelo: logo, signature, stamp, watermark, background, decorative.
+
+## 4. Esquemas JSON
+
+### 4.1 `design_schema`
+
+La base de datos declara `certificate_template_versions.design_schema` como JSON NOT NULL. `certificate_templates.configuration` es JSON nullable y contiene/configura el diseño actual heredado. Las migraciones no fijan un contrato JSON ni un conjunto rígido de propiedades; los valores aceptados se normalizan en la aplicación. `PaperSizeService` reconoce `a4` (210 × 297 mm), `letter` (215,9 × 279,4 mm), `oficio` (216 × 330 mm) y `legal` (215,9 × 355,6 mm), con orientación `landscape` o `portrait`; si no reconoce el formato usa A4. La propiedad de página normalizada usa `paper_format`, `orientation`, `width_mm` y `height_mm`. `orientation` en las tablas es VARCHAR(20), no ENUM.
+
+Forma orientativa del documento persistido, no una restricción impuesta por MySQL:
 
 ```json
 {
+  "layout_profile": "blank",
+  "primary_color": "#024966",
+  "secondary_color": "#d4af37",
+  "accent_color": "#b45309",
+  "text_color": "#1e293b",
+  "font_family": "Helvetica",
+  "border_style": "ornamental-double",
   "page": {
-    "size": "A4",
+    "paper_format": "a4",
     "orientation": "landscape",
-    "margin": { "top": 10, "right": 10, "bottom": 10, "left": 10 },
-    "background_color": "#ffffff"
-  },
-  "decorations": {
-    "frame": { "enabled": true, "style": "double", "border_width": 2, "border_color": "#0d3b66" },
-    "watermark": { "enabled": false, "opacity": 0.08 }
+    "width_mm": 297,
+    "height_mm": 210,
+    "background_color": "#ffffff",
+    "background_asset_id": null,
+    "border_width_px": 3,
+    "border_inset_mm": 8,
+    "content_margin_mm": 12
   },
   "elements": [
     {
-      "id": "inst_title",
-      "name": "Título Institucional",
+      "id": "element-id",
       "type": "text",
-      "content": "UNIVERSIDAD MAYOR DE SAN ANDRÉS\nFACULTAD DE TECNOLOGÍA",
-      "x": 10.0, "y": 12.0, "width": 80.0, "height": 8.0,
-      "styles": { "font_family": "Instrument Sans", "font_size": 16, "font_weight": "bold", "color": "#0d3b66", "text_align": "center" }
-    },
-    {
-      "id": "student_grade",
-      "name": "Calificación",
-      "type": "text",
-      "content": "Con calificación aprobatoria de {{certificado.puntaje}} ({{certificado.mencion}})",
-      "visibility_rule": "with_score",
-      "x": 15.0, "y": 55.0, "width": 70.0, "height": 6.0,
-      "styles": { "font_size": 13, "color": "#1e293b", "text_align": "center" }
-    },
-    {
-      "id": "qr_block",
-      "name": "Código QR de Validación",
-      "type": "qr",
-      "x": 82.0, "y": 72.0, "width": 12.0, "height": 18.0,
-      "styles": { "border_width": 0 }
+      "name": "Nombre del beneficiario",
+      "content": "{{beneficiario.nombre}}",
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 20,
+      "z_index": 20,
+      "opacity": 1,
+      "is_visible": true,
+      "is_locked": false,
+      "styles": { "font_size": 22, "font_family": "DejaVu Serif" }
     }
   ]
 }
 ```
 
-### 4.2 `snapshot_data` (Inmutabilidad Documental y Notas)
-Almacenado en `certificates.snapshot_data`, preservando el estado exacto del certificado para siempre:
+Tipos y campos opcionales de elemento dependen del normalizador y renderizador; no deben interpretarse como columnas o validación de base de datos. Los ajustes de configuración por actividad se guardan separadamente en `activity_certificate_configs`.
 
-```json
-{
-  "certificate_code": "CERT-QUI-2026-0001",
-  "verification_token": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "issue_date": "2026-11-14",
-  "expiration_date": null,
-  "validity_type": "permanent",
-  "score": 88.5,
-  "score_label": "Aprobado con Distinción",
-  "beneficiary": {
-    "document_type": "CI",
-    "document_number": "8345291",
-    "full_name": "Juan Pérez Gómez",
-    "primary_career": "Carrera de Química Industrial"
-  },
-  "activity": {
-    "name": "Simposio de Termodinámica de Procesos",
-    "activity_type": "Seminario",
-    "academic_hours": 40,
-    "resolution_number": "RF-045/2026",
-    "organizer_career": "Carrera de Química Industrial"
-  },
-  "design_schema": { "... copia exacta del esquema de la plantilla al momento de emitir ..." }
-}
-```
+### 4.2 `snapshot_data` y JSON relacionados
 
----
+`certificates.snapshot_data` congela información usada en el documento al emitirlo; `custom_fields_data` guarda datos de campos personalizados. Ambos son JSON nullable. Las migraciones no especifican las claves internas ni garantizan por sí mismas inmutabilidad criptográfica. Otros JSON de dominio: `certificate_templates.configuration`, `certificate_template_versions.design_schema`, `activity_certificate_configs.selected_asset_ids`, `custom_signatures`, `custom_fields_schema`, `audit_logs.old_values` y `new_values`, `institutional_assets.metadata`.
 
-## 5. Matriz de Claves Foráneas e Integridad Referencial
+## 5. Matriz de claves foráneas
 
-| Tabla Origen | Clave Foránea | Tabla Destino | Clave Primaria | Regla ON DELETE | Justificación Institucional |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| `users` | `role_id` | `roles` | `id` | `RESTRICT` | Ningún rol con usuarios activos puede ser borrado. |
-| `users` | `organizational_unit_id` | `organizational_units` | `id` | `SET NULL` | Si una unidad se elimina lógicamente, los usuarios no se pierden. |
-| `activities` | `organizational_unit_id` | `organizational_units` | `id` | `RESTRICT` | No se puede eliminar una carrera si tiene eventos registrados. |
-| `activity_allowed_units`| `activity_id` | `activities` | `id` | `CASCADE` | Al borrarse el evento, se eliminan sus restricciones de carrera. |
-| `activity_allowed_units`| `organizational_unit_id`| `organizational_units` | `id` | `CASCADE` | Limpieza automática de relaciones secundarias de audiencia. |
-| `certificates`| `beneficiary_id` | `beneficiaries` | `id` | `RESTRICT` | Protección del historial del estudiante: no se puede borrar si tiene certificados. |
-| `certificates`| `activity_id` | `activities` | `id` | `RESTRICT` | Una actividad con certificados emitidos no puede eliminarse de la base de datos. |
-| `certificates`| `organizational_unit_id`| `organizational_units` | `id` | `RESTRICT` | Certificados históricos permanecen protegidos e inmutables. |
-| `certificate_verifications`| `certificate_id`| `certificates` | `id` | `CASCADE` | Si un certificado de prueba se elimina, se purga su telemetría. |
+| Tabla.columna | Referencia | Nulable | Acción al borrar |
+|---|---|---:|---|
+| users.role_id | roles.id | no | RESTRICT |
+| users.organizational_unit_id | organizational_units.id | sí | SET NULL |
+| beneficiaries.primary_organizational_unit_id | organizational_units.id | sí | SET NULL |
+| beneficiary_registration_numbers.beneficiary_id | beneficiaries.id | no | CASCADE |
+| beneficiary_registration_numbers.organizational_unit_id | organizational_units.id | no | RESTRICT |
+| activities.organizational_unit_id | organizational_units.id | sí | SET NULL |
+| activities.certificate_type_id | certificate_types.id | sí | SET NULL |
+| activity_allowed_units.activity_id | activities.id | no | CASCADE |
+| activity_allowed_units.organizational_unit_id | organizational_units.id | no | CASCADE |
+| activity_participants.activity_id | activities.id | no | CASCADE |
+| activity_participants.beneficiary_id | beneficiaries.id | no | CASCADE |
+| activity_participants.registration_number_id | beneficiary_registration_numbers.id | sí | SET NULL |
+| activity_certificate_configs.activity_id | activities.id | no | CASCADE; además UNIQUE |
+| activity_certificate_configs.certificate_template_id | certificate_templates.id | sí | SET NULL |
+| certificate_templates.organizational_unit_id | organizational_units.id | sí | SET NULL |
+| certificate_templates.created_by_user_id | users.id | sí | SET NULL |
+| certificate_template_versions.certificate_template_id | certificate_templates.id | no | CASCADE |
+| certificate_template_versions.created_by_user_id | users.id | sí | SET NULL |
+| certificates.beneficiary_id | beneficiaries.id | no | RESTRICT |
+| certificates.activity_id | activities.id | no | RESTRICT |
+| certificates.organizational_unit_id | organizational_units.id | sí | SET NULL |
+| certificates.certificate_type_id | certificate_types.id | no | RESTRICT |
+| certificates.certificate_template_id | certificate_templates.id | no | RESTRICT |
+| certificates.template_version_id | certificate_template_versions.id | sí | SET NULL |
+| certificates.generated_by_user_id | users.id | no | RESTRICT |
+| certificates.revoked_by_user_id | users.id | sí | SET NULL |
+| certificate_verifications.certificate_id | certificates.id | no | CASCADE |
+| audit_logs.user_id | users.id | sí | SET NULL |
+| institutional_assets.organizational_unit_id | organizational_units.id | sí | SET NULL |
+| institutional_assets.created_by_user_id | users.id | sí | SET NULL |
 
----
-
-## 6. Instrucciones de Exportación y Respaldo
-
-### Respaldo Diario Recomendado (mysqldump en Laragon)
-
-```powershell
-# Exportar esquema completo con datos estructurados y tablas multitenant:
-mysqldump -u root -p --default-character-set=utf8mb4 sistema_certificados > respaldo_sistema_certificados_completo.sql
-
-# Para restaurar en un entorno limpio de Laragon:
-mysql -u root -p -e "DROP DATABASE IF EXISTS sistema_certificados; CREATE DATABASE sistema_certificados CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-mysql -u root -p sistema_certificados < respaldo_sistema_certificados_completo.sql
-```
+Relaciones deliberadamente sin FK: `sessions.user_id`; `audit_logs.entity_type/entity_id` (par polimórfico); tablas de infraestructura y `certificate_sequences`. `activity_certificate_configs.selected_asset_ids` es JSON, sin integridad referencial individual a recursos.
