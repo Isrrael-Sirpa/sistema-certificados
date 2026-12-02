@@ -78,6 +78,23 @@
             text-align: center;
         }
 
+        .element-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: {{ $paperWidth }}mm;
+            height: {{ $paperHeight }}mm;
+            overflow: hidden;
+        }
+
+        .element-canvas .asset img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            max-width: none;
+            max-height: none;
+        }
+
         /* Watermark */
         .watermark {
             position: absolute;
@@ -355,6 +372,11 @@
         @endif
 
         @if(!empty($schema['elements']) && count($schema['elements']) > 0)
+            </div>
+            <div class="element-canvas">
+        @endif
+
+        @if(!empty($schema['elements']) && count($schema['elements']) > 0)
             @php
                 $documentHasScore = ($certificate->score !== null || filled($certificate->score_label))
                     && ($certificate->activity?->certificateConfig?->show_score_on_pdf ?? true);
@@ -371,25 +393,31 @@
                     'temporary' => !$documentIsPermanent,
                     default => true,
                 })
+                @php
+                    $objectFit = $el['styles']['object_fit'] ?? $el['object_fit'] ?? 'contain';
+                    if (! in_array($objectFit, ['contain', 'cover', 'fill', 'none', 'scale-down'], true)) {
+                        $objectFit = 'contain';
+                    }
+                @endphp
 
                 @if($el['type'] === 'watermark')
                     @if(($el['watermark_type'] ?? '') === 'image' && !empty($el['asset_base64']))
                         <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: 1; opacity: {{ $el['opacity'] ?? 0.06 }}; text-align: center; pointer-events: none;">
-                            <img src="{{ $el['asset_base64'] }}" style="max-width: 100%; max-height: 100%; width: auto; height: auto; margin: 0 auto; display: block;">
+                            <img src="{{ $el['asset_base64'] }}" style="display: block; width: 100%; height: 100%; object-fit: {{ $objectFit }};">
                         </div>
                     @elseif(!empty($watermark_image_base64))
                         <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: 1; opacity: {{ $el['opacity'] ?? 0.06 }}; text-align: center; pointer-events: none;">
-                            <img src="{{ $watermark_image_base64 }}" style="max-width: 100%; max-height: 100%; width: auto; height: auto; margin: 0 auto; display: block;">
+                            <img src="{{ $watermark_image_base64 }}" style="display: block; width: 100%; height: 100%; object-fit: {{ $objectFit }};">
                         </div>
                     @else
                         <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: 1; opacity: {{ $el['opacity'] ?? 0.05 }}; text-align: center; transform: rotate({{ $el['rotation'] ?? -25 }}deg); font-size: 45px; font-weight: bold; color: {{ $schema['primary_color'] ?? '#024966' }}; pointer-events: none; font-family: 'DejaVu Serif', serif;">
                             {{ $el['watermark_text'] ?? 'UMSA' }}
                         </div>
                     @endif
-                @elseif($el['type'] === 'logo' || $el['type'] === 'image')
+                @elseif(in_array($el['type'], ['logo', 'image', 'background'], true))
                     <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 1.0 }}; text-align: center;">
                         @if(!empty($el['asset_base64']))
-                            <img src="{{ $el['asset_base64'] }}" style="max-width: 100%; max-height: 100%; width: auto; height: auto; margin: 0 auto; display: block;" alt="{{ $el['name'] ?? '' }}">
+                            <img src="{{ $el['asset_base64'] }}" style="display: block; width: 100%; height: 100%; object-fit: {{ $objectFit }};" alt="{{ $el['name'] ?? '' }}">
                         @endif
                     </div>
                 @elseif(in_array($el['type'] ?? '', ['shape', 'band', 'rectangle', 'ellipse'], true))
@@ -450,7 +478,7 @@
                 @elseif($el['type'] === 'stamp')
                     <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 0.95 }}; text-align: center;">
                         @if(!empty($el['asset_base64']))
-                            <img src="{{ $el['asset_base64'] }}" style="max-width: 100%; max-height: 100%; width: auto; height: auto; margin: 0 auto; display: block;" alt="Sello Oficial">
+                            <img src="{{ $el['asset_base64'] }}" style="display: block; width: 100%; height: 100%; object-fit: {{ $objectFit }};" alt="Sello Oficial">
                         @endif
                     </div>
                 @elseif($el['type'] === 'qr')

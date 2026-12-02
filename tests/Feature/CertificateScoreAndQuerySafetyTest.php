@@ -55,7 +55,7 @@ class CertificateScoreAndQuerySafetyTest extends TestCase
             'cero' => [60.0, 0.0, false],
             'debajo del mínimo' => [70.0, 69.99, false],
             'igual al mínimo' => [80.0, 80.0, true],
-            'mínimo por debajo de 51' => [40.5, 40.5, true],
+            'mínimo permitido 51' => [51.0, 51.0, true],
             'por encima del mínimo' => [90.0, 100.0, true],
             'sin nota' => [70.0, null, false],
         ];
@@ -80,6 +80,9 @@ class CertificateScoreAndQuerySafetyTest extends TestCase
 
     public function test_excel_issues_only_passing_students_and_retains_everyone_in_roster(): void
     {
+        foreach (['100010', '100011', '100012', '100013', '100014'] as $document) {
+            $this->makeStudent($document, $this->unit);
+        }
         $csv = "CI,NOMBRES,APELLIDOS,CARRERA,NOTA\n100010,Uno,Reprobado,QUI,50\n100011,Dos,Aprobado,QUI,51\n100012,Tres,Aprobado,QUI,100\n100013,Cuatro,Sinnota,QUI,\n100014,Cinco,Reprobado,QUI,0";
         $this->actingAs($this->admin)->post(route('activities.roster.enroll', $this->activity), ['file' => UploadedFile::fake()->createWithContent('nomina.csv', $csv)])->assertSessionHas('success');
         $this->actingAs($this->admin)->post(route('activities.participants.issue-certificates', $this->activity), ['issue_date' => now()->toDateString()])->assertSessionHas('success');
@@ -116,6 +119,73 @@ class CertificateScoreAndQuerySafetyTest extends TestCase
         $this->assertDatabaseHas('activities', ['name' => $data['name'], 'min_passing_score' => 70.25]);
     }
 
+    public function test_scored_activity_minimum_must_be_between_51_and_100(): void
+    {
+        $data = [
+            'name' => 'Evento mínimo inválido', 'activity_type' => 'Taller', 'start_date' => now()->toDateString(),
+            'end_date' => now()->toDateString(), 'academic_hours' => 20, 'status' => 'activa', 'requires_payment' => false,
+            'certificate_type_id' => $this->type->id, 'organizational_unit_id' => $this->unit->id,
+        ];
+
+        foreach ([50, 100.01, -1] as $minimum) {
+            $this->actingAs($this->admin)->post(route('activities.store'), $data + ['min_passing_score' => $minimum])
+                ->assertSessionHasErrors('min_passing_score');
+        }
+
+        foreach ([51, 100] as $minimum) {
+            $valid = [...$data, 'name' => 'Evento mínimo '.$minimum, 'min_passing_score' => $minimum];
+            $this->actingAs($this->admin)->post(route('activities.store'), $valid)->assertSessionHas('success');
+        }
+    }
+
+    public function test_certificate_pdf_endpoints_reject_a_different_unit(): void
+    {
+        $certificate = $this->makeCertificate('100099', $this->makeActivity($this->otherUnit));
+        $role = Role::create(['name' => Role::JEFE_CARRERA, 'display_name' => 'Jefe de carrera']);
+        $unitUser = User::factory()->create(['role_id' => $role->id, 'organizational_unit_id' => $this->unit->id, 'is_active' => true]);
+
+        $this->actingAs($unitUser)->get(route('certificates.download', $certificate))->assertForbidden();
+        $this->actingAs($unitUser)->get(route('certificates.preview', $certificate))->assertForbidden();
+        $this->actingAs($unitUser)->get(route('activities.download-zip', $certificate->activity))->assertForbidden();
+    }
+
+    public function test_certificate_store_rejects_scores_above_100(): void
+    {
+        $student = $this->makeStudent('100098', $this->unit);
+
+        $this->actingAs($this->admin)->post(route('certificates.store'), $this->issuanceData($student, 100.01))
+            ->assertSessionHasErrors('score');
+
+        $this->assertDatabaseMissing('certificates', ['beneficiary_id' => $student->id]);
+    }
+
+    public function test_manual_activity_enrollment_rejects_scores_above_100(): void
+    {
+        $student = $this->makeStudent('100097', $this->unit);
+
+        $this->actingAs($this->admin)->post(route('activities.participants.add-manual', $this->activity), [
+            'beneficiary_id' => $student->id,
+            'score' => 101,
+        ])->assertSessionHasErrors('score');
+
+        $this->assertDatabaseMissing('activity_participants', [
+            'activity_id' => $this->activity->id,
+            'beneficiary_id' => $student->id,
+        ]);
+    }
+
+    public function test_activity_import_marks_scores_outside_zero_to_100_as_errors(): void
+    {
+        $file = UploadedFile::fake()->createWithContent('notas.csv', "CI,NOMBRES,APELLIDOS,CARRERA,NOTA\n100096,Uno,Inválido,QUI,101\n100095,Dos,Negativo,QUI,-1");
+
+        $response = $this->actingAs($this->admin)->postJson(route('activities.roster.preview', $this->activity), ['file' => $file])
+            ->assertOk()
+            ->assertJsonPath('rows.0.status', 'error')
+            ->assertJsonPath('rows.1.status', 'error');
+
+        $this->assertStringContainsString('0 y 100', $response->json('rows.0.message'));
+    }
+
     public function test_individual_issuance_uses_the_grade_registered_in_the_roster(): void
     {
         $this->activity->update(['min_passing_score' => 70]);
@@ -130,6 +200,8 @@ class CertificateScoreAndQuerySafetyTest extends TestCase
 
     public function test_import_confirmation_uses_the_current_minimum_and_keeps_it_in_the_issued_certificate(): void
     {
+        $this->makeStudent('100022', $this->unit);
+        $this->makeStudent('100023', $this->unit);
         $this->activity->update(['min_passing_score' => 80]);
         $file = UploadedFile::fake()->createWithContent('nomina.csv', "CI,NOMBRES,APELLIDOS,CARRERA,NOTA\n100022,Uno,Límite,QUI,70\n100023,Dos,Reprobado,QUI,69");
         $this->actingAs($this->admin)->postJson(route('activities.roster.preview', $this->activity), ['file' => $file])

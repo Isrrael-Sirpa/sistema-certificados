@@ -25,7 +25,7 @@
     @if(auth()->user()->isAdmin())
         <div class="w-48">
             <select name="unit_id" onchange="this.form.submit()" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
-                <option value="">Todas las Carreras</option>
+                <option value="">Todas las unidades</option>
                 @foreach($units as $u)
                     <option value="{{ $u->id }}" {{ request('unit_id') == $u->id ? 'selected' : '' }}>
                         [{{ $u->code }}] {{ $u->name }}
@@ -63,7 +63,8 @@
 
     <!-- Beneficiaries Table -->
     <div class="ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-        <div class="overflow-x-auto">
+        <div x-data="tableOverflowHint()" class="overflow-x-auto" :style="hasPendingScroll ? 'box-shadow: inset -12px 0 12px -10px rgba(15,23,42,.32)' : ''">
+            <p x-cloak x-show="hasOverflow" class="sticky left-0 z-10 mb-1 w-fit rounded-r bg-white/95 px-3 py-1 text-[11px] text-slate-500 shadow-sm">↔ Deslizar tabla</p>
             <table class="w-full text-left text-xs">
                 <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-100">
                     <tr>
@@ -95,17 +96,35 @@
                                 <div class="text-[10px] text-slate-400">{{ $ben->phone }}</div>
                             </td>
                             <td class="px-5 py-3 text-slate-600">
-                                @if($ben->primaryOrganizationalUnit)
-                                    <span class="text-slate-600 text-xs">
-                                        [{{ $ben->primaryOrganizationalUnit->code }}] {{ $ben->primaryOrganizationalUnit->name }}
-                                    </span>
+                                @if(auth()->user()->isUnitScoped())
+                                    @if($organizationalUnit)
+                                        <span class="text-slate-600 text-xs">[{{ $organizationalUnit->code }}] {{ $organizationalUnit->name }}</span>
+                                    @else
+                                        <span>-</span>
+                                    @endif
                                 @else
-                                    <span>{{ $ben->institution_or_department ?? 'Sin carrera base' }}</span>
-                                    <div class="text-xs text-amber-700">Carrera pendiente de identificación</div>
+                                    @php
+                                        $associatedUnits = collect([$ben->primaryOrganizationalUnit])
+                                            ->merge($ben->registrationNumbers->pluck('organizationalUnit'))
+                                            ->filter()
+                                            ->unique('id')
+                                            ->values();
+                                    @endphp
+                                    @if($associatedUnits->isNotEmpty())
+                                        <div class="flex flex-wrap gap-1">
+                                            @foreach($associatedUnits as $associatedUnit)
+                                                <span class="text-slate-600 text-xs">[{{ $associatedUnit->code }}]</span>
+                                            @endforeach
+                                        </div>
+
+                                    @else
+                                        <span>{{ $ben->institution_or_department ?? 'Sin carrera base' }}</span>
+                                        <div class="text-xs text-amber-700">Carrera pendiente de identificación</div>
+                                    @endif
                                 @endif
                             </td>
                             <td class="px-5 py-3 text-center">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-brand/10 text-brand border border-brand/20">
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-bold bg-brand/10 text-brand border border-brand/20">
                                     {{ $ben->certificates_count }}
                                 </span>
                             </td>
@@ -113,9 +132,11 @@
                                 <a href="{{ route('beneficiaries.show', $ben) }}" class="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-slate-100 rounded inline-block" title="Ver Historial y Perfil">
                                     <x-icon name="eye" class="size-4 align-middle" />
                                 </a>
+                                @if(auth()->user()->isSuperAdmin())
                                 <a href="{{ route('beneficiaries.edit', $ben) }}" class="p-1.5 text-slate-500 hover:text-amber-700 hover:bg-slate-100 rounded inline-block" title="Editar">
                                     <x-icon name="pencil" class="size-4 align-middle" />
                                 </a>
+                                @endif
                             </td>
                         </tr>
                     @empty

@@ -21,7 +21,8 @@
 
     <!-- Users Table -->
     <div class="ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-        <div class="overflow-x-auto">
+        <div x-data="tableOverflowHint()" class="overflow-x-auto" :style="hasPendingScroll ? 'box-shadow: inset -12px 0 12px -10px rgba(15,23,42,.32)' : ''">
+            <p x-cloak x-show="hasOverflow" class="sticky left-0 z-10 mb-1 w-fit rounded-r bg-white/95 px-3 py-1 text-[11px] text-slate-500 shadow-sm">↔ Deslizar tabla</p>
             <table class="w-full text-left text-xs">
                 <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-100">
                     <tr>
@@ -44,7 +45,7 @@
                                 {{ $u->email }}
                             </td>
                             <td class="px-5 py-3">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold {{ $u->isAdmin() ? 'bg-amber-100 text-amber-800' : 'bg-brand/10 text-brand' }}">
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold {{ $u->isAdmin() ? 'bg-slate-100/80 border border-slate-200 text-slate-700' : 'bg-brand/10 text-brand' }}">
                                     {{ $u->role->display_name ?? 'Sin Rol' }}
                                 </span>
                             </td>

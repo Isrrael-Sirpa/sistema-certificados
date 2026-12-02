@@ -71,27 +71,27 @@
                 $templateUrl = route($canUseDesigner ? 'templates.designer' : 'templates.preview', $tpl);
             @endphp
             <article class="ft-panel bg-white border border-border overflow-hidden flex flex-col group" :class="viewMode === 'list' && '!flex-row !items-stretch'">
-                <a href="{{ $templateUrl }}" class="ft-template-preview relative flex min-h-64 items-center justify-center p-6 bg-surface-muted focus-visible:outline-offset-[-4px]" :class="viewMode === 'list' && '!min-h-0 !w-28 sm:!w-40 !shrink-0 !p-3'" data-orientation="{{ $tpl->orientation }}" aria-label="{{ $canUseDesigner ? 'Abrir diseñador de' : 'Previsualizar' }} {{ $tpl->name }}">
+                <a href="{{ $templateUrl }}" @if($canUseDesigner) target="_blank" rel="noopener noreferrer" @endif class="ft-template-preview relative flex min-h-64 items-center justify-center p-6 bg-surface-muted focus-visible:outline-offset-[-4px]" :class="viewMode === 'list' && '!min-h-0 !w-28 sm:!w-40 !shrink-0 !p-3'" data-orientation="{{ $tpl->orientation }}" aria-label="{{ $canUseDesigner ? 'Abrir diseñador de' : 'Previsualizar' }} {{ $tpl->name }}">
                     @include('templates.thumbnail', ['tpl' => $tpl])
                 </a>
                 <div class="p-5 flex flex-1 flex-col gap-4" :class="viewMode === 'list' && '!p-3 sm:!px-5 sm:!py-4 !gap-2'">
                     <div class="hidden md:flex flex-wrap items-center gap-2 text-[10px] font-bold" x-show="viewMode === 'list'">
                         @if($tpl->is_default)
-                            <span class="px-2.5 py-1 rounded-full bg-accent-soft text-[#946000] border border-accent/40">PREDETERMINADA</span>
+                            <span class="px-2.5 py-1 rounded-md bg-slate-100/80 border border-slate-200 text-slate-700">PREDETERMINADA</span>
                         @endif
                         @if($tpl->organizationalUnit)
-                            <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">[{{ $tpl->organizationalUnit->code }}]</span>
+                            <span class="px-2.5 py-1 rounded-md bg-slate-100/80 border border-slate-200 text-slate-700">[{{ $tpl->organizationalUnit->code }}]</span>
                         @else
-                            <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">GLOBAL FACULTAD</span>
+                            <span class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200">GLOBAL FACULTAD</span>
                         @endif
-                        <span class="px-2.5 py-1 rounded-full {{ $tpl->is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600' }}">{{ $tpl->is_active ? 'ACTIVA' : 'INACTIVA' }}</span>
+                        <span class="px-2.5 py-1 rounded-md {{ $tpl->is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600' }}">{{ $tpl->is_active ? 'ACTIVA' : 'INACTIVA' }}</span>
                         @if($templateHasScoreFields)
-                            <span class="px-2.5 py-1 rounded-full bg-brand-soft text-brand">CON CALIFICACIÓN</span>
+                            <span class="px-2.5 py-1 rounded-md bg-brand-soft text-brand">CON CALIFICACIÓN</span>
                         @endif
                         <span class="ml-auto text-muted font-mono">v{{ $tpl->current_version }}.0</span>
                     </div>
                     <div class="min-w-0">
-                        <h3 class="text-base font-bold text-brand break-words"><a href="{{ $templateUrl }}" class="hover:text-action">{{ $tpl->name }}</a></h3>
+                        <h3 class="text-base font-bold text-brand break-words"><a href="{{ $templateUrl }}" @if($canUseDesigner) target="_blank" rel="noopener noreferrer" @endif class="hover:text-action">{{ $tpl->name }}</a></h3>
                         <p class="mt-2 text-xs leading-relaxed text-muted line-clamp-2" x-show="viewMode === 'list'">{{ $tpl->description ?: 'Diseño institucional listo para personalizar en el editor visual.' }}</p>
                         @if(str_contains($tpl->slug, 'industrial'))
                             <p x-show="viewMode === 'list'" class="mt-2 text-[11px] font-medium text-brand">Mecánica · Eléctrica · Civil</p>
@@ -111,7 +111,7 @@
                         <span>{{ $tpl->certificates_count }} emitidos</span>
                     </div>
                     <div class="mt-auto grid grid-cols-1 sm:grid-cols-2 gap-2" :class="viewMode === 'list' && 'sm:flex sm:flex-wrap sm:justify-end'">
-                        <a href="{{ $templateUrl }}" class="inline-flex min-h-11 items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-brand hover:bg-brand-deep text-white text-xs font-semibold transition-colors">{{ $canUseDesigner ? 'Abrir diseñador' : 'Ver PDF' }} <span aria-hidden="true">↗</span></a>
+                        <a href="{{ $templateUrl }}" @if($canUseDesigner) target="_blank" rel="noopener noreferrer" @endif class="inline-flex min-h-11 items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-brand hover:bg-brand-deep text-white text-xs font-semibold transition-colors">{{ $canUseDesigner ? 'Abrir diseñador' : 'Ver PDF' }} <span aria-hidden="true">↗</span></a>
                         @if($canDuplicateTemplate)
                             <button type="button" @click="targetTemplateId = {{ $tpl->id }}; targetTemplateName = @js($tpl->name); newTemplateName = 'Copia de ' + targetTemplateName; duplicateModalOpen = true; $nextTick(() => $refs.duplicateName.focus());" class="min-h-11 px-3 py-2.5 rounded-xl border border-border hover:bg-surface-muted text-brand text-xs font-semibold transition-colors">Duplicar plantilla</button>
                         @endif
@@ -167,7 +167,7 @@
                 </div>
                 <button type="button" @click="duplicateModalOpen = false" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-muted hover:bg-surface-muted" aria-label="Cerrar ventana"><x-icon name="x" class="size-4 align-middle" /></button>
             </div>
-            <form method="POST" :action="'/plantillas/' + targetTemplateId + '/duplicar'" class="mt-5 space-y-5">
+            <form method="POST" target="_blank" rel="noopener noreferrer" :action="'/plantillas/' + targetTemplateId + '/duplicar'" class="mt-5 space-y-5">
                 @csrf
                 <p class="text-sm text-muted">Crearás una copia independiente de <strong class="text-ink" x-text="targetTemplateName"></strong>.</p>
                 <div>

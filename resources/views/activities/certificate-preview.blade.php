@@ -16,7 +16,7 @@
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('activities.show', $activity) }}" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Volver a la actividad</a>
                 @if(auth()->user()?->canManageTemplates())
-                    <a href="{{ route('templates.designer', ['template' => $template, 'activity_id' => $activity->id]) }}" class="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-deep">Editar plantilla</a>
+                    <a href="{{ route('templates.designer', ['template' => $template, 'activity_id' => $activity->id]) }}" target="_blank" rel="noopener noreferrer" class="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-deep">Editar plantilla</a>
                 @endif
             </div>
         </div>

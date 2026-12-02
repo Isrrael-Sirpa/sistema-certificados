@@ -68,7 +68,7 @@
                         <x-icon name="camera" class="w-5 h-5 text-indigo-200" />
                     </div>
                     <span class="text-sm sm:text-base">Escanear código QR <span class="hidden sm:inline">con cámara</span></span>
-                    <span class="hidden sm:inline ml-1 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Cámara / Móvil</span>
+                    <span class="hidden sm:inline ml-1 text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Cámara / Móvil</span>
                 </button>
             </div>
 

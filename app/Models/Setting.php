@@ -21,7 +21,7 @@ class Setting extends Model
     public static function get(string $key, $default = null)
     {
         $setting = self::where('key', $key)->first();
-        if (!$setting) {
+        if (! $setting) {
             return $default;
         }
 
@@ -36,6 +36,7 @@ class Setting extends Model
     public static function set(string $key, $value, ?string $group = 'general', ?string $type = 'string'): self
     {
         $stringValue = is_array($value) ? json_encode($value) : (string) $value;
+
         return self::updateOrCreate(
             ['key' => $key],
             [

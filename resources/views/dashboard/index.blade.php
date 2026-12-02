@@ -24,7 +24,7 @@
                 </div>
                 <div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <span class="text-[10px] font-extrabold uppercase tracking-widest text-red-200 bg-red-900/40 px-2 py-0.5 rounded-full border border-red-500/30">FT - UMSA</span>
+                        <span class="text-[10px] font-extrabold uppercase tracking-widest text-red-200 bg-red-900/40 px-2.5 py-1 rounded-md border border-red-500/30">FT - UMSA</span>
                         <span class="text-[11px] text-indigo-100 italic font-serif">"Ciencia, cálculo y jerarquía Adelante Tecnología"</span>
                     </div>
                     <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-white mt-2">El mérito académico, bien respaldado.</h2>

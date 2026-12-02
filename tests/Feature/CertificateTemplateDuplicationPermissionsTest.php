@@ -28,8 +28,8 @@ class CertificateTemplateDuplicationPermissionsTest extends TestCase
         $this->seed();
 
         $this->admin = User::whereHas('role', fn ($query) => $query->where('name', Role::ADMIN))->firstOrFail();
-        $this->unit = OrganizationalUnit::where('code', 'quimica_industrial')->firstOrFail();
-        $this->otherUnit = OrganizationalUnit::where('code', 'mecanica_industrial')->firstOrFail();
+        $this->unit = OrganizationalUnit::where('code', 'QMC')->firstOrFail();
+        $this->otherUnit = OrganizationalUnit::where('code', 'MEI')->firstOrFail();
         $this->centralTemplate = CertificateTemplate::whereNull('organizational_unit_id')->firstOrFail();
     }
 

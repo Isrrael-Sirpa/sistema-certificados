@@ -89,7 +89,7 @@ class Activity extends Model
     public function participants(): BelongsToMany
     {
         return $this->belongsToMany(Beneficiary::class, 'activity_participants')
-            ->withPivot(['id', 'role', 'status', 'score', 'score_label', 'career_eligible', 'ineligibility_reason', 'payment_confirmed'])
+            ->withPivot(['id', 'role', 'status', 'score', 'score_label', 'career_eligible', 'ineligibility_reason', 'payment_confirmed', 'registration_number_id'])
             ->withTimestamps();
     }
 
@@ -108,20 +108,44 @@ class Activity extends Model
         }
 
         if ($this->target_audience_mode === self::AUDIENCE_OWN_UNIT) {
-            return $this->organizational_unit_id === $unitId;
+            return (int) $this->organizational_unit_id === $unitId;
         }
 
         if ($this->target_audience_mode === self::AUDIENCE_SPECIFIC_UNITS) {
-            if ($this->organizational_unit_id === $unitId) {
+            if ((int) $this->organizational_unit_id === $unitId) {
                 return true;
             }
 
             return $this->relationLoaded('allowedUnits')
-                ? $this->allowedUnits->contains('id', $unitId)
+                ? $this->allowedUnits->contains(fn (OrganizationalUnit $unit): bool => (int) $unit->id === $unitId)
                 : $this->allowedUnits()->where('organizational_units.id', $unitId)->exists();
         }
 
         return true;
+    }
+
+    public function participantOrganizationalUnitId(Beneficiary $beneficiary, ?int $registrationNumberId = null): ?int
+    {
+        if ($registrationNumberId === null) {
+            return $beneficiary->primary_organizational_unit_id;
+        }
+
+        $registrationUnitId = BeneficiaryRegistrationNumber::query()
+            ->whereKey($registrationNumberId)
+            ->where('beneficiary_id', $beneficiary->id)
+            ->value('organizational_unit_id');
+
+        return $registrationUnitId === null ? null : (int) $registrationUnitId;
+    }
+
+    public function isParticipantCareerAllowed(Beneficiary $beneficiary, ?int $registrationNumberId = null): bool
+    {
+        $unitId = $this->participantOrganizationalUnitId($beneficiary, $registrationNumberId);
+        if ($registrationNumberId !== null && $unitId === null) {
+            return false;
+        }
+
+        return $this->isCareerAllowed($unitId);
     }
 
     public function certificateConfig(): HasOne
@@ -155,8 +179,9 @@ class Activity extends Model
                 continue;
             }
 
-            $allowed = $this->isCareerAllowed($participant->primary_organizational_unit_id);
-            $reason = $allowed ? null : ($participant->primary_organizational_unit_id === null
+            $participantUnitId = $this->participantOrganizationalUnitId($participant, $participant->pivot->registration_number_id);
+            $allowed = $this->isCareerAllowed($participantUnitId);
+            $reason = $allowed ? null : ($participantUnitId === null
                 ? 'Carrera pendiente de identificación.'
                 : 'Carrera no autorizada'.($this->resolution_number ? " según Resolución {$this->resolution_number}" : ' por el alcance del evento').'.');
             $score = $participant->pivot->score;

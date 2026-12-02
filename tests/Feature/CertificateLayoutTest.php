@@ -13,6 +13,7 @@ use App\Services\CertificatePdfService;
 use App\Services\CertificateService;
 use App\Services\CertificateSnapshotService;
 use App\Services\TemplateEngineService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -184,6 +185,54 @@ class CertificateLayoutTest extends TestCase
         $this->assertStringContainsString('color:#950d1f', $html);
         $this->assertStringContainsString('background:#110b51', $html);
         $this->assertMatchesRegularExpression('/font-size:28\.[0-9]+pt/', $html);
+    }
+
+    public function test_renderer_keeps_full_page_image_layers_at_the_designers_letter_page_bounds(): void
+    {
+        $certificate = $this->sampleCertificate(CertificateTemplate::firstOrFail());
+        $assetTypes = ['image', 'background', 'watermark', 'logo', 'stamp'];
+        $elements = array_map(static fn (string $type): array => [
+            'id' => $type.'-full-page',
+            'type' => $type,
+            'asset_base64' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/WQ0AAAAASUVORK5CYII=',
+            'watermark_type' => 'image',
+            'x' => 0,
+            'y' => 0,
+            'width' => 100,
+            'height' => 100,
+            'styles' => ['object_fit' => 'fill'],
+        ], $assetTypes);
+        $legacySchema = [
+            'page' => ['width_mm' => 215.9, 'height_mm' => 279.4, 'paper_format' => 'letter'],
+            'border_style' => 'none',
+            'elements' => $elements,
+        ];
+        $legacyHtml = view('certificates.templates.engine', [
+            'certificate' => $certificate,
+            'schema' => $legacySchema,
+            'orientation' => 'portrait',
+        ])->render();
+
+        $this->assertStringContainsString('class="element-canvas"', $legacyHtml);
+        $this->assertStringContainsString('width: 215.9mm;', $legacyHtml);
+        $this->assertStringContainsString('height: 279.4mm;', $legacyHtml);
+        $this->assertSame(5, substr_count($legacyHtml, 'left: 0%; top: 0%; width: 100%; height: 100%;'));
+        $this->assertSame(5, substr_count($legacyHtml, 'object-fit: fill;'));
+
+        $canvasSchema = $legacySchema;
+        $canvasSchema['layout_version'] = 2;
+        $canvasHtml = view('certificates.templates.engine', [
+            'certificate' => $certificate,
+            'schema' => $canvasSchema,
+            'orientation' => 'portrait',
+        ])->render();
+
+        $this->assertSame(5, substr_count($canvasHtml, 'left:0mm;top:0mm;width:215.9mm;height:279.4mm;'));
+        $this->assertSame(5, substr_count($canvasHtml, 'object-fit:fill;'));
+
+        $pdf = Pdf::loadHTML($canvasHtml);
+        $this->assertStringStartsWith('%PDF-', $pdf->output());
+        $this->assertSame(1, $pdf->getDomPDF()->getCanvas()->get_page_count());
     }
 
     public function test_pdf_engine_renders_every_shape_gallery_element_with_its_geometry_and_style(): void

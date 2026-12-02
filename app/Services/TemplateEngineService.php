@@ -22,13 +22,25 @@ class TemplateEngineService
      */
     public function interpolate(string $text, array $context): string
     {
+        Carbon::setLocale('es');
+
         $replacements = [];
 
         // Beneficiario
         if (isset($context['beneficiary'])) {
             $b = $context['beneficiary'];
-            $replacements['{{beneficiario.nombre}}'] = is_array($b) ? ($b['name'] ?? '') : ($b->full_title_name ?? $b->full_name);
+            $fullName = is_array($b)
+                ? ($b['full_name'] ?? $b['name_completo'] ?? $b['name'] ?? '')
+                : ($b->full_name ?? $b->full_title_name ?? '');
+            $academicTitle = is_array($b) ? ($b['academic_title'] ?? $b['grado'] ?? '') : ($b->academic_title ?? '');
+            $displayName = ($context['include_academic_title'] ?? true) && filled($academicTitle)
+                ? trim($academicTitle.' '.$fullName)
+                : $fullName;
+            $replacements['{{beneficiario.nombre}}'] = $displayName;
+            $replacements['{{beneficiario.nombre_completo}}'] = $fullName;
+            $replacements['{{beneficiario.grado}}'] = (string) $academicTitle;
             $replacements['{{beneficiario.documento}}'] = is_array($b) ? ($b['document'] ?? '') : ($b->formatted_document ?? $b->document_number);
+            $replacements['{{beneficiario.ru}}'] = (string) ($context['registration_number'] ?? (is_array($b) ? ($b['registration_number'] ?? '') : ''));
             $replacements['{{beneficiario.email}}'] = is_array($b) ? ($b['email'] ?? '') : ($b->email ?? '');
         }
 
@@ -190,6 +202,11 @@ class TemplateEngineService
      */
     public function interpolateElement(array $element, array $context): string
     {
+        if ($this->isBeneficiaryNameElement($element)) {
+            $context['include_academic_title'] = ! array_key_exists('include_academic_title', $element)
+                || (bool) $element['include_academic_title'];
+        }
+
         $content = (string) ($element['content'] ?? '');
         if (! str_contains($content, '{{actividad.horas}}')) {
             return $this->interpolate($content, $context);
@@ -205,6 +222,18 @@ class TemplateEngineService
         }
 
         return $this->interpolate($content, $context);
+    }
+
+    /** @param array<string, mixed> $element */
+    private function isBeneficiaryNameElement(array $element): bool
+    {
+        if (($element['type'] ?? '') === 'beneficiary_name' || ($element['data_field'] ?? '') === 'beneficiary_name') {
+            return true;
+        }
+
+        $content = trim((string) ($element['content'] ?? ''));
+
+        return preg_match('/^@?\{\{\s*beneficiario\.nombre\s*\}\}$/u', $content) === 1;
     }
 
     private function removeAcademicHoursExpression(string $content): string
@@ -1088,6 +1117,9 @@ class TemplateEngineService
                 if (in_array($el['type'] ?? '', self::TEXT_ELEMENT_TYPES, true)
                     && str_contains((string) ($el['content'] ?? ''), '{{actividad.horas}}')) {
                     $el['include_academic_hours'] ??= true;
+                }
+                if ($this->isBeneficiaryNameElement($el)) {
+                    $el['include_academic_title'] ??= true;
                 }
             }
             unset($el);

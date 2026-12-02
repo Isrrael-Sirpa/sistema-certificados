@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\Beneficiary;
+use App\Models\OrganizationalUnit;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -34,7 +36,48 @@ class BeneficiaryBulkImportTest extends TestCase
 
         $content = $response->getContent();
         $this->assertStringContainsString('CI;NOMBRES;APELLIDOS;TITULO_GRADO;CARRERA_UNIDAD', $content);
+        $this->assertStringContainsString(';RU', $content);
         $this->assertStringContainsString('Licenciatura en Informática', $content);
+    }
+
+    public function test_import_form_opens_without_a_preview_or_legacy_preview_summary(): void
+    {
+        $this->actingAs($this->user)->get(route('beneficiaries.import'))
+            ->assertOk()
+            ->assertSee('Seleccione o arrastre el archivo')
+            ->assertSee('CI')
+            ->assertSee('Carrera o Unidad de participación')
+            ->assertSee('Título/Grado')
+            ->assertSee('RU')
+            ->assertDontSee('Undefined array key');
+
+        $this->withSession(['beneficiary_bulk_import_data' => [
+            'rows' => [['status' => 'ready', 'data' => ['document_number' => 'LEGACY']]],
+            'summary' => ['ready' => 1],
+        ]])->get(route('beneficiaries.import'))
+            ->assertOk()
+            ->assertSee('Seleccione o arrastre el archivo')
+            ->assertDontSee('new_count');
+    }
+
+    public function test_ci_import_does_not_reuse_a_different_document_type_with_the_same_number(): void
+    {
+        Beneficiary::create([
+            'document_type' => 'PASSPORT',
+            'document_number' => '123456',
+            'first_name' => 'Persona',
+            'last_name' => 'Pasaporte',
+        ]);
+        $file = UploadedFile::fake()->createWithContent('ci.csv', "CI,NOMBRES,APELLIDOS\n123456,Persona,CI");
+
+        $this->actingAs($this->user)->post(route('beneficiaries.import.preview'), ['file' => $file]);
+        $preview = session('beneficiary_bulk_import_data');
+
+        $this->assertSame(1, $preview['summary']['new_count']);
+        $this->assertSame('new', $preview['rows'][0]['category']);
+        $this->post(route('beneficiaries.import.store'))->assertSessionHas('success');
+        $this->assertDatabaseHas('beneficiaries', ['document_type' => 'CI', 'document_number' => '123456']);
+        $this->assertDatabaseHas('beneficiaries', ['document_type' => 'PASSPORT', 'document_number' => '123456']);
     }
 
     public function test_can_preview_and_import_valid_csv_file(): void
@@ -79,6 +122,9 @@ class BeneficiaryBulkImportTest extends TestCase
             'first_name' => 'Beatriz Jimena',
             'last_name' => 'Condori Quispe',
         ]);
+        $this->assertDatabaseMissing('beneficiary_registration_numbers', [
+            'beneficiary_id' => Beneficiary::where('document_number', '1000001')->value('id'),
+        ]);
 
         // Verificar registro en AuditLog
         $this->assertDatabaseHas('audit_logs', [
@@ -86,47 +132,267 @@ class BeneficiaryBulkImportTest extends TestCase
         ]);
     }
 
-    public function test_duplicate_beneficiary_by_ci_is_automatically_skipped(): void
+    public function test_existing_ci_is_reused_without_overwriting_and_new_ru_is_added(): void
     {
-        // Beneficiario ya existente
-        Beneficiary::create([
+        $unit = OrganizationalUnit::where('code', 'ATM')->firstOrFail();
+        $existing = Beneficiary::create([
             'document_type' => 'CI',
             'document_number' => '8492019',
             'first_name' => 'Juan Original',
             'last_name' => 'Perez Original',
             'institution_or_department' => 'Carrera Antigua',
+            'email' => 'original@example.com',
+            'phone' => null,
         ]);
 
-        // Archivo que contiene el mismo CI pero con otro nombre y un alumno nuevo
         $csvContent = implode("\n", [
-            'CI;NOMBRES;APELLIDOS;CARRERA',
-            '8492019;Juan Modificado;Perez Modificado;Química Industrial',
-            '9999001;Nuevo Estudiante;Gomez;Mecánica Automotriz',
+            'CI;NOMBRES;APELLIDOS;CARRERA;CORREO;TELEFONO;Reg. Univ.',
+            '8492019;Juan Modificado;Perez Modificado;Carrera de Mecánica Automotriz;nuevo@example.com;70000001;000123',
+            '9999001;Nuevo Estudiante;Gomez;Mecánica Automotriz;;;;',
         ]);
 
         $file = UploadedFile::fake()->createWithContent('nomina.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post(route('beneficiaries.import.preview'), ['file' => $file]);
+        $this->actingAs($this->user)->post(route('beneficiaries.import.preview'), [
+            'file' => $file,
+        ]);
 
         $preview = session('beneficiary_bulk_import_data');
-        $this->assertEquals(1, $preview['summary']['ready']);
-        $this->assertEquals(1, $preview['summary']['duplicate_skip']);
+        $this->assertEquals(2, $preview['summary']['ready']);
+        $this->assertEquals(0, $preview['summary']['duplicate_skip']);
+        $this->assertSame(1, $preview['summary']['new_count']);
+        $this->assertSame(1, $preview['summary']['complemented_count']);
+        $this->assertSame('000123', $preview['rows'][0]['data']['registration_number']);
+        $this->assertSame('complemented', $preview['rows'][0]['category']);
+        $this->assertSame('new', $preview['rows'][1]['category']);
 
-        // Confirmar importación
-        $this->actingAs($this->user)
-            ->post(route('beneficiaries.import.store'));
+        $this->actingAs($this->user)->post(route('beneficiaries.import.store'))->assertSessionHas('success');
 
-        // El alumno original NO debe haber sido sobreescrito
-        $original = Beneficiary::where('document_number', '8492019')->first();
-        $this->assertNotNull($original);
-        $this->assertEquals('Juan Original', $original->first_name);
-
-        // El nuevo alumno sí se debe haber creado
-        $this->assertDatabaseHas('beneficiaries', [
-            'document_number' => '9999001',
-            'first_name' => 'Nuevo Estudiante',
+        $existing->refresh();
+        $this->assertSame('Juan Original', $existing->first_name);
+        $this->assertSame('Perez Original', $existing->last_name);
+        $this->assertSame('original@example.com', $existing->email);
+        $this->assertSame('Carrera Antigua', $existing->institution_or_department);
+        $this->assertSame('70000001', $existing->phone);
+        $this->assertDatabaseHas('beneficiary_registration_numbers', [
+            'beneficiary_id' => $existing->id,
+            'organizational_unit_id' => $unit->id,
+            'registration_number' => '000123',
         ]);
+        $this->assertDatabaseHas('beneficiaries', ['document_number' => '9999001', 'first_name' => 'Nuevo Estudiante']);
+    }
+
+    public function test_ru_header_aliases_are_imported_as_text_with_leading_zeroes(): void
+    {
+        $unit = OrganizationalUnit::where('code', 'ATM')->firstOrFail();
+        $cases = [
+            ['RU', '000111'],
+            ['Reg. Univ.', '000222'],
+            ['Registro Universitario', '000333'],
+        ];
+
+        foreach ($cases as $index => [$header, $registrationNumber]) {
+            $documentNumber = 'ru-alias-'.$index;
+            $file = UploadedFile::fake()->createWithContent('ru.csv', implode("\n", [
+                "CI,NOMBRES,APELLIDOS,CARRERA,{$header}",
+                "{$documentNumber},Ana,Prueba,ATM,{$registrationNumber}",
+            ]));
+
+            $this->actingAs($this->user)->post(route('beneficiaries.import.preview'), [
+                'file' => $file,
+            ]);
+
+            $preview = session('beneficiary_bulk_import_data');
+            $this->assertSame(1, $preview['summary']['ready']);
+            $this->assertSame($registrationNumber, $preview['rows'][0]['data']['registration_number']);
+
+            $this->actingAs($this->user)->post(route('beneficiaries.import.store'))->assertSessionHas('success');
+            $beneficiaryId = Beneficiary::where('document_number', strtoupper($documentNumber))->value('id');
+            $this->assertDatabaseHas('beneficiary_registration_numbers', [
+                'beneficiary_id' => $beneficiaryId,
+                'organizational_unit_id' => $unit->id,
+                'registration_number' => $registrationNumber,
+            ]);
+        }
+    }
+
+    public function test_ru_already_owned_by_another_beneficiary_is_rejected_with_reason(): void
+    {
+        $unit = OrganizationalUnit::where('code', 'ATM')->firstOrFail();
+        $owner = Beneficiary::create([
+            'document_type' => 'CI',
+            'document_number' => 'ru-owner',
+            'first_name' => 'RU',
+            'last_name' => 'Owner',
+        ]);
+        $owner->registrationNumbers()->create([
+            'organizational_unit_id' => $unit->id,
+            'registration_number' => 'RU-OCUPADO',
+        ]);
+        $file = UploadedFile::fake()->createWithContent('ru-duplicado.csv', implode("\n", [
+            'CI,NOMBRES,APELLIDOS,CARRERA,RU',
+            'ru-attempt,Nuevo,Beneficiario,ATM,RU-OCUPADO',
+        ]));
+
+        $this->actingAs($this->user)->post(route('beneficiaries.import.preview'), [
+            'file' => $file,
+        ]);
+
+        $preview = session('beneficiary_bulk_import_data');
+        $this->assertSame('error', $preview['rows'][0]['status']);
+        $this->assertStringContainsString('ya pertenece a otro beneficiario', $preview['rows'][0]['message']);
+        $this->assertDatabaseMissing('beneficiaries', ['document_number' => 'RU-ATTEMPT']);
+        $this->assertDatabaseHas('beneficiary_registration_numbers', [
+            'beneficiary_id' => $owner->id,
+            'registration_number' => 'RU-OCUPADO',
+        ]);
+    }
+
+    public function test_duplicate_ru_inside_file_observes_and_blocks_all_rows(): void
+    {
+        $unit = OrganizationalUnit::where('code', 'ATM')->firstOrFail();
+        $file = UploadedFile::fake()->createWithContent('ru-repetido.csv', implode("\n", [
+            'CI,NOMBRES,APELLIDOS,CARRERA,RU',
+            'ru-first,Ana,Primera,ATM,RU-REPETIDO',
+            'ru-second,Ana,Segunda,ATM,RU-REPETIDO',
+        ]));
+
+        $this->actingAs($this->user)->post(route('beneficiaries.import.preview'), [
+            'file' => $file,
+        ]);
+
+        $preview = session('beneficiary_bulk_import_data');
+        $this->assertSame(['observed', 'observed'], array_column($preview['rows'], 'status'));
+        $this->assertSame(2, $preview['summary']['observed_count']);
+        $this->assertStringContainsString('RU RU-REPETIDO repetido en filas 2, 3', $preview['rows'][0]['message']);
+        $this->assertStringContainsString('RU RU-REPETIDO repetido en filas 2, 3', $preview['rows'][1]['message']);
+        $this->get(route('beneficiaries.import'))->assertOk()
+            ->assertSee('RU observado')
+            ->assertDontSee('RU RU-REPETIDO repetido en filas 2, 3');
+        $this->actingAs($this->user)->post(route('beneficiaries.import.store'))->assertSessionHas('warning');
+        $this->assertDatabaseMissing('beneficiaries', ['document_number' => 'RU-FIRST']);
+        $this->assertDatabaseMissing('beneficiaries', ['document_number' => 'RU-SECOND']);
+        $this->assertDatabaseCount('beneficiary_registration_numbers', 0);
+    }
+
+    public function test_duplicate_documents_with_identity_conflicts_observe_every_involved_row(): void
+    {
+        $file = UploadedFile::fake()->createWithContent('ci-repetido.csv', implode("\n", [
+            'CI,NOMBRES,APELLIDOS,CARRERA,RU',
+            'ci-repetido,Ana,Primera,ATM,RU-CI-MIX',
+            'ci-repetido,Beatriz,Segunda,ATM,RU-CI-ONLY',
+            'ci-otro,Claudia,Tercera,ATM,RU-CI-MIX',
+        ]));
+
+        $this->actingAs($this->user)->post(route('beneficiaries.import.preview'), ['file' => $file]);
+
+        $preview = session('beneficiary_bulk_import_data');
+        $this->assertSame(['observed', 'observed', 'observed'], array_column($preview['rows'], 'status'));
+        $this->assertSame(3, $preview['summary']['observed_count']);
+        $this->assertSame(['RU y CI observados', 'CI observado', 'RU observado'], array_column($preview['rows'], 'observation_label'));
+        foreach (array_slice($preview['rows'], 0, 2) as $row) {
+            $this->assertSame('observed', $row['category']);
+            $this->assertStringContainsString('Documento CI-REPETIDO repetido en filas 2, 3', $row['message']);
+            $this->assertStringContainsString('Contradicción de identidad', $row['message']);
+        }
+        $this->get(route('beneficiaries.import'))->assertOk()
+            ->assertSee('RU y CI observados')
+            ->assertSee('CI observado')
+            ->assertSee('RU observado')
+            ->assertDontSee('Documento CI-REPETIDO repetido en filas 2, 3');
+
+        $this->post(route('beneficiaries.import.store'))->assertSessionHas('warning');
+        $this->assertDatabaseMissing('beneficiaries', ['document_number' => 'CI-REPETIDO']);
+        $this->assertDatabaseMissing('beneficiaries', ['document_number' => 'CI-OTRO']);
+    }
+
+    public function test_reimporting_same_file_reports_existing_beneficiaries_without_changes(): void
+    {
+        $fileContents = implode("\n", [
+            'CI,NOMBRES,APELLIDOS,CARRERA,RU',
+            'repeat-one,Ana,Prueba,ATM,RU-REIMPORTAR',
+        ]);
+        $file = UploadedFile::fake()->createWithContent('repetir.csv', $fileContents);
+
+        $this->actingAs($this->user)->post(route('beneficiaries.import.preview'), ['file' => $file]);
+        $preview = session('beneficiary_bulk_import_data');
+        $this->assertSame(1, $preview['summary']['new_count']);
+        $this->post(route('beneficiaries.import.store'))->assertSessionHas('success');
+        $beneficiaryId = Beneficiary::where('document_number', 'REPEAT-ONE')->value('id');
+
+        $secondFile = UploadedFile::fake()->createWithContent('repetir.csv', $fileContents);
+        $this->post(route('beneficiaries.import.preview'), ['file' => $secondFile]);
+        $secondPreview = session('beneficiary_bulk_import_data');
+        $this->assertSame(1, $secondPreview['summary']['already_registered_count']);
+        $this->assertSame('already_registered', $secondPreview['rows'][0]['category']);
+        $this->assertSame('Beneficiario ya registrado, sin cambios', $secondPreview['rows'][0]['message']);
+        $this->get(route('beneficiaries.import'))->assertOk()
+            ->assertSee('Beneficiario ya registrado, sin cambios')
+            ->assertSee('Ya registrados, sin cambios')
+            ->assertSee('Observados');
+
+        $this->post(route('beneficiaries.import.store'))
+            ->assertSessionHas('success', fn (string $message): bool => str_contains($message, '1 beneficiarios ya registrados sin cambios'));
+        $this->assertSame(1, Beneficiary::where('document_number', 'REPEAT-ONE')->count());
+        $this->assertSame($beneficiaryId, Beneficiary::where('document_number', 'REPEAT-ONE')->value('id'));
+        $this->assertDatabaseCount('beneficiary_registration_numbers', 1);
+    }
+
+    public function test_unit_user_reuses_existing_ci_and_can_import_ru_only_for_own_unit(): void
+    {
+        $unit = OrganizationalUnit::where('code', 'ATM')->firstOrFail();
+        $otherUnit = OrganizationalUnit::where('code', 'TOP')->firstOrFail();
+        $secretaryRole = Role::firstOrCreate(['name' => Role::SECRETARIA], ['display_name' => 'Secretaria']);
+        $unitUser = User::factory()->create([
+            'role_id' => $secretaryRole->id,
+            'organizational_unit_id' => $unit->id,
+            'is_active' => true,
+        ]);
+        $existing = Beneficiary::create([
+            'document_type' => 'CI',
+            'document_number' => 'unit-existing',
+            'first_name' => 'Nombre Original',
+            'last_name' => 'Apellido Original',
+            'primary_organizational_unit_id' => $otherUnit->id,
+            'email' => 'original@example.com',
+        ]);
+        $existing->registrationNumbers()->create([
+            'organizational_unit_id' => $otherUnit->id,
+            'registration_number' => 'RU-OTRA-UNIDAD',
+        ]);
+        $file = UploadedFile::fake()->createWithContent('reutilizar-ci.csv', implode("\n", [
+            'CI,NOMBRES,APELLIDOS,RU',
+            'unit-existing,,,ATM-000909',
+        ]));
+
+        $this->actingAs($unitUser)->get(route('beneficiaries.import'))->assertOk()
+            ->assertDontSee('registration_unit_id')
+            ->assertDontSee('Selecciona la unidad para los RU');
+        $this->post(route('beneficiaries.import.preview'), [
+            'file' => $file,
+            'registration_unit_id' => $unit->id,
+        ])->assertRedirect(route('beneficiaries.import'));
+
+        $preview = session('beneficiary_bulk_import_data');
+        $this->assertSame(1, $preview['summary']['ready']);
+        $this->post(route('beneficiaries.import.store'))->assertSessionHas('success');
+
+        $existing->refresh();
+        $this->assertSame(1, Beneficiary::where('document_number', 'unit-existing')->count());
+        $this->assertSame('Nombre Original', $existing->first_name);
+        $this->assertSame('Apellido Original', $existing->last_name);
+        $this->assertSame('original@example.com', $existing->email);
+        $this->assertSame($otherUnit->id, $existing->primary_organizational_unit_id);
+        $this->assertDatabaseHas('beneficiary_registration_numbers', [
+            'beneficiary_id' => $existing->id,
+            'organizational_unit_id' => $unit->id,
+            'registration_number' => 'ATM-000909',
+        ]);
+
+        $this->post(route('beneficiaries.import.preview'), [
+            'file' => UploadedFile::fake()->createWithContent('ru-otra-unidad.csv', "CI,NOMBRES,APELLIDOS,RU\nforeign,Otro,Estudiante,ATM-000910"),
+            'registration_unit_id' => $otherUnit->id,
+        ])->assertForbidden();
     }
 
     public function test_intelligent_header_mapping_recognizes_synonyms(): void
@@ -189,8 +455,7 @@ class BeneficiaryBulkImportTest extends TestCase
     public function test_can_import_beneficiaries_from_xlsx_file(): void
     {
         $tempPath = tempnam(sys_get_temp_dir(), 'test_xlsx_').'.xlsx';
-        $zip = new \ZipArchive;
-        $zip->open($tempPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        $archive = new \PharData($tempPath, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS, null, \Phar::ZIP);
 
         // xl/sharedStrings.xml
         $sharedStringsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -202,7 +467,7 @@ class BeneficiaryBulkImportTest extends TestCase
             .'<si><t>Gabriel</t></si>'
             .'<si><t>Mendoza</t></si>'
             .'</sst>';
-        $zip->addFromString('xl/sharedStrings.xml', $sharedStringsXml);
+        $archive->addFromString('xl/sharedStrings.xml', $sharedStringsXml);
 
         // xl/worksheets/sheet1.xml
         $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -220,8 +485,8 @@ class BeneficiaryBulkImportTest extends TestCase
             .'</row>'
             .'</sheetData>'
             .'</worksheet>';
-        $zip->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
-        $zip->close();
+        $archive->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
+        unset($archive);
 
         $file = new UploadedFile($tempPath, 'alumnos.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
 

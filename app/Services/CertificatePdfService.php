@@ -67,6 +67,12 @@ class CertificatePdfService
 
             $context = [
                 'beneficiary' => $certificate->beneficiary,
+                'registration_number' => ($certificate->custom_fields_data['beneficiary_registration_number'] ?? null)
+                    ?: ($certificate->activity?->organizational_unit_id
+                    ? $certificate->beneficiary->registrationNumbers()
+                        ->where('organizational_unit_id', $certificate->activity->organizational_unit_id)
+                        ->value('registration_number')
+                    : ''),
                 'activity' => $certificate->activity,
                 'certificate' => $certificate,
                 'settings' => $settings,

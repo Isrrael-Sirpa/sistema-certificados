@@ -1,89 +1,58 @@
 @extends('layouts.guest')
 
 @section('content')
+@php
+    $isRevoked = $certificate->isRevoked();
+    $isExpired = ! $isRevoked && $certificate->isExpired();
+    $isPermanent = $certificate->isPermanent();
+    $statusTone = $isRevoked ? 'red' : ($isExpired ? 'amber' : 'emerald');
+    $statusTitle = $isRevoked
+        ? 'Certificado Revocado / Anulado'
+        : ($isExpired ? 'Certificado Expirado' : 'Certificado Oficial Válido');
+    $statusSubtitle = $isRevoked
+        ? 'Registro localizado — invalidado por resolución institucional.'
+        : ($isExpired
+            ? 'Registro oficial localizado — su vigencia reglamentaria ha finalizado.'
+            : 'Registro oficial validado — Facultad de Tecnología, UMSA');
+    $statusIcon = $isRevoked ? 'ban' : ($isExpired ? 'clock-3' : 'check-circle-2');
+    $statusStyles = [
+        'red' => ['header' => 'bg-red-50', 'icon' => 'bg-red-100 text-red-700', 'title' => 'text-red-900', 'subtitle' => 'text-red-800', 'badge' => 'bg-red-50 text-red-800 ring-red-200', 'dot' => 'bg-red-600'],
+        'amber' => ['header' => 'bg-amber-50', 'icon' => 'bg-amber-100 text-amber-700', 'title' => 'text-amber-900', 'subtitle' => 'text-amber-800', 'badge' => 'bg-amber-50 text-amber-800 ring-amber-200', 'dot' => 'bg-amber-600'],
+        'emerald' => ['header' => 'bg-emerald-50', 'icon' => 'bg-emerald-100 text-emerald-700', 'title' => 'text-emerald-900', 'subtitle' => 'text-emerald-800', 'badge' => 'bg-emerald-50 text-emerald-800 ring-emerald-200', 'dot' => 'bg-emerald-600'],
+    ][$statusTone];
+@endphp
 <div class="max-w-3xl mx-auto">
-    <div class="ft-panel bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden">
-
-        <!-- Verification Header Status Banner -->
-        @if($certificate->isRevoked())
-            <div class="bg-gradient-to-r from-red-600 to-red-800 px-8 py-8 text-center text-white relative">
-                <div class="inline-flex p-3 rounded-2xl bg-white/20 mb-3 shadow-inner">
-                    <x-icon name="ban" class="w-10 h-10 text-white" />
-                </div>
-                <div class="text-[10px] font-extrabold uppercase tracking-widest text-red-200">Facultad de Tecnología - UMSA</div>
-                <h1 class="text-2xl sm:text-3xl font-black tracking-tight uppercase">Certificado Revocado / Anulado</h1>
-                <p class="text-xs sm:text-sm text-red-100 mt-1 max-w-md mx-auto">
-                    Este documento ha sido formalmente revocado o anulado por las autoridades del Vicedecanato. No posee validez legal ni curricular.
-                </p>
+    <article class="ft-panel overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg">
+        <header class="flex items-center gap-3 border-b border-slate-100 px-5 py-4 sm:px-6 {{ $statusStyles['header'] }}">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-md {{ $statusStyles['icon'] }}">
+                <x-icon :name="$statusIcon" class="size-5" />
+            </span>
+            <div class="min-w-0">
+                <h1 class="text-sm font-extrabold uppercase tracking-wide sm:text-base {{ $statusStyles['title'] }}">{{ $statusTitle }}</h1>
+                <p class="mt-0.5 text-xs {{ $statusStyles['subtitle'] }}">{{ $statusSubtitle }}</p>
             </div>
-        @elseif($certificate->isExpired())
-            <div class="bg-gradient-to-r from-amber-600 to-amber-700 px-8 py-8 text-center text-white relative">
-                <div class="inline-flex p-3 rounded-2xl bg-white/20 mb-3 shadow-inner">
-                    <x-icon name="clock-3" class="w-10 h-10 text-white" />
-                </div>
-                <div class="text-[10px] font-extrabold uppercase tracking-widest text-amber-200">Facultad de Tecnología - UMSA</div>
-                <h1 class="text-2xl sm:text-3xl font-black tracking-tight uppercase">Certificado Expirado</h1>
-                <p class="text-xs sm:text-sm text-amber-100 mt-1 max-w-md mx-auto">
-                    El documento fue auténtico pero ha superado el periodo reglamentario de vigencia a partir de su emisión institucional.
-                </p>
-            </div>
-        @else
-            <div class="bg-gradient-to-r from-emerald-600 via-emerald-700 to-brand px-8 py-8 text-center text-white relative">
-                <div class="inline-flex p-3 rounded-2xl bg-white/20 mb-3 shadow-inner">
-                    <x-icon name="check-circle-2" class="w-10 h-10 text-white" />
-                </div>
-                <div class="text-[10px] font-extrabold uppercase tracking-widest text-emerald-200">Facultad de Tecnología - UMSA</div>
-                <h1 class="text-2xl sm:text-3xl font-black tracking-tight uppercase">Certificado Oficial Válido</h1>
-                <p class="text-xs sm:text-sm text-emerald-100 mt-1 max-w-md mx-auto">
-                    @if($certificate->isPermanent())
-                        Documento debidamente registrado y validado en la base de datos oficial del Vicedecanato de la Facultad de Tecnología. Posee vigencia permanente e indefinida.
-                    @else
-                        Documento debidamente registrado y validado en la base de datos oficial del Vicedecanato de la Facultad de Tecnología.
-                    @endif
-                </p>
-            </div>
-        @endif
+        </header>
 
-        <!-- Verified Metadata Body -->
-        <div class="p-8 sm:p-10 space-y-6">
-
-            <!-- Estado & Código con Sello Oficial -->
-            <div class="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-100">
-                <div class="flex items-center gap-3">
-                    <img src="{{ asset('assets/institutional/sello_vicedecanato_ft.svg') }}" class="w-14 h-14 object-contain opacity-90 hidden sm:block" alt="Sello Oficial">
-                    <div>
-                        <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">Código Único Registrado</span>
-                        <span class="text-xl sm:text-2xl font-mono font-black text-brand">{{ $certificate->certificate_code }}</span>
-                    </div>
-                </div>
-
+        <div class="space-y-4 px-5 py-4 sm:px-6">
+            <section class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4" aria-label="Identificación y estado">
                 <div>
-                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block text-right">Estado Actual</span>
-                    @if($certificate->isRevoked())
-                        <span class="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-200">
-                            <span class="w-2 h-2 rounded-full bg-red-500 mr-1.5 inline-block"></span>
-                            REVOCADO
-                        </span>
-                    @elseif($certificate->isExpired())
-                        <span class="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                            <span class="w-2 h-2 rounded-full bg-amber-500 mr-1.5 inline-block"></span>
-                            EXPIRADO
-                        </span>
-                    @elseif($certificate->isPermanent())
-                        <span class="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                            <span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5 inline-block"></span>
-                            VIGENTE - PERMANENTE
-                        </span>
-                    @else
-                        <span class="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                            <span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5 inline-block"></span>
-                            VIGENTE
-                        </span>
-                    @endif
+                    <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Código único registrado</span>
+                    <span class="font-mono text-base font-bold tracking-wide text-slate-900">{{ $certificate->certificate_code }}</span>
                 </div>
-            </div>
+                <span class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-bold ring-1 ring-inset {{ $statusStyles['badge'] }}">
+                    <span class="size-1.5 rounded-full {{ $statusStyles['dot'] }}"></span>
+                    @if($isRevoked)
+                        REVOCADO
+                    @elseif($isExpired)
+                        EXPIRADO · {{ \Carbon\Carbon::parse($certificate->expiration_date)->translatedFormat('d/m/Y') }}
+                    @elseif($isPermanent)
+                        VIGENTE · PERMANENTE
+                    @else
+                        VIGENTE HASTA {{ \Carbon\Carbon::parse($certificate->expiration_date)->translatedFormat('d/m/Y') }}
+                    @endif
+                </span>
+            </section>
 
-            <!-- Placa Oficial de Calificación Académica (Si Aplica y está activado en Configuración) -->
             @if($certificate->hasScore() && ($settings['portal_verify_show_score_badge'] ?? '1') == '1')
                 @php
                     $snapshot = $certificate->snapshot_data ?? [];
@@ -92,134 +61,84 @@
                         : ($certificate->certificateType?->min_passing_score ?? \App\Models\CertificateType::MIN_PASSING_SCORE);
                     $isInsufficient = $minPassing !== null && $certificate->score !== null && (float) $certificate->score < $minPassing;
                 @endphp
-                <div class="p-5 sm:p-6 {{ $isInsufficient ? 'bg-gradient-to-r from-amber-50/90 via-red-50/70 to-slate-50 border-red-200/80' : 'bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-slate-50 border-blue-200/80' }} rounded-2xl border-2 shadow-xs flex flex-wrap items-center justify-between gap-4">
-                    <div class="flex items-center gap-4">
-                        <div class="w-12 h-12 rounded-2xl {{ $isInsufficient ? 'bg-amber-600' : 'bg-brand' }} text-white flex items-center justify-center text-2xl shadow-sm shrink-0">
-                            @if($isInsufficient)
-                                <x-icon name="alert-triangle" class="size-5" />
-                            @else
-                                <x-icon name="trophy" class="size-5" />
-                            @endif
-                        </div>
-                        <div>
-                            <span class="text-[11px] font-extrabold uppercase tracking-wider {{ $isInsufficient ? 'text-amber-900' : 'text-blue-900' }} block">
-                                {{ $isInsufficient ? 'Calificación Registrada (Insuficiente)' : 'Calificación Académica Acreditada' }}
-                            </span>
-                            <div class="flex items-baseline gap-2 mt-0.5">
-                                <span class="text-2xl font-black {{ $isInsufficient ? 'text-amber-800' : 'text-brand' }} tracking-tight">{{ $certificate->formatted_score }}</span>
-                                @if($certificate->score !== null && !empty($certificate->certificateType?->score_scale))
-                                    <span class="text-xs text-slate-500 font-medium">({{ $certificate->certificateType->score_scale }})</span>
-                                @endif
-                            </div>
-                        </div>
-                    </div>
-                    <div>
-                        @if($isInsufficient)
-                            <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                                <x-icon name="alert-triangle" class="size-4 align-middle" /> Nota Menor a la Mínima ({{ $minPassing }} pts)
-                            </span>
-                        @elseif($minPassing !== null)
-                            <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                <x-icon name="check" class="size-4 align-middle" /> Evaluación Oficial Aprobada
-                            </span>
+                <section class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 text-xs" aria-label="Calificación académica">
+                    <div class="flex items-baseline gap-2">
+                        <span class="font-semibold text-slate-500">Calificación académica</span>
+                        <span class="font-bold {{ $isInsufficient ? 'text-amber-800' : 'text-emerald-800' }}">{{ $certificate->formatted_score }}</span>
+                        @if($certificate->score !== null && filled($certificate->certificateType?->score_scale))
+                            <span class="text-slate-500">({{ $certificate->certificateType->score_scale }})</span>
                         @endif
                     </div>
-                </div>
+                    @if($isInsufficient)
+                        <span class="font-semibold text-amber-800">Nota menor a la mínima ({{ $minPassing }} pts)</span>
+                    @elseif($minPassing !== null)
+                        <span class="font-semibold text-emerald-700">Evaluación Oficial Aprobada</span>
+                    @endif
+                </section>
             @endif
 
-            <!-- Datos del Beneficiario y Actividad -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 bg-slate-50 p-6 rounded-2xl border border-slate-200/60">
-                <div>
-                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">Beneficiario / Titular</span>
-                    <p class="text-lg font-bold text-slate-900">{{ $certificate->beneficiary->full_title_name }}</p>
-                    <!--<p class="text-xs text-slate-500 mt-0.5">{{ $certificate->beneficiary->formatted_document }}</p>-->
+            <section class="grid gap-4 sm:grid-cols-2" aria-label="Titular y actividad académica">
+                <div class="min-w-0">
+                    <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Beneficiario / Titular</span>
+                    <p class="mt-1 text-base font-bold leading-snug text-slate-900">{{ $certificate->beneficiary->full_title_name }}</p>
                 </div>
-
-                @if(($settings['portal_verify_show_type_badge'] ?? '1') == '1')
-                    <div>
-                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">Modalidad de Certificación</span>
-                        <p class="text-base font-bold text-brand flex items-center gap-1.5">
-                            <x-icon name="scroll-text" class="size-4" />
-                            <span>{{ $certificate->certificateType->name }}</span>
-                        </p>
-                    </div>
-                @endif
-
-                <div class="md:col-span-2">
-                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">Actividad Académica Registrada</span>
-                    <p class="text-base font-semibold text-slate-800">"{{ $certificate->activity->name }}"</p>
-                    <p class="text-xs text-slate-500 mt-1">
+                <div class="min-w-0">
+                    <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Actividad Académica</span>
+                    <p class="mt-1 text-sm font-semibold leading-snug text-slate-800">{{ $certificate->activity->name }}</p>
+                    <p class="mt-1 text-xs text-slate-500">
                         {{ $certificate->activity->formatted_date_range }}
                         @if($certificate->activity->academic_hours > 0)
-                            - {{ $certificate->activity->academic_hours }} horas académicas curriculares
+                            <span>· {{ $certificate->activity->academic_hours }} horas académicas</span>
                         @endif
                     </p>
                 </div>
-            </div>
+            </section>
 
-            <!-- Fechas y Vigencia -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                <div class="p-4 ft-panel bg-white rounded-2xl border border-slate-200">
-                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Fecha de Emisión</span>
-                    <span class="text-sm font-bold text-slate-800">{{ \Carbon\Carbon::parse($certificate->issue_date)->translatedFormat('d/m/Y') }}</span>
-                </div>
-
-                @if(($settings['portal_verify_show_validity_badge'] ?? '1') == '1')
-                    @if($certificate->isPermanent())
-                        <div class="p-4 ft-panel bg-emerald-50/70 rounded-2xl border border-emerald-200">
-                            <span class="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">Vigencia Institucional</span>
-                            <span class="text-sm font-black text-emerald-900 flex items-center gap-1 mt-0.5">
-                                <span><x-icon name="infinity" class="size-4 align-middle" /> Permanente</span>
-                            </span>
-                            <span class="text-[10px] text-emerald-700 block font-medium">No expira (Validez vitalicia)</span>
-                        </div>
-                    @else
-                        <div class="p-4 ft-panel bg-white rounded-2xl border border-slate-200">
-                            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Fecha de Vencimiento</span>
-                            <span class="text-sm font-bold text-slate-800">{{ \Carbon\Carbon::parse($certificate->expiration_date)->translatedFormat('d/m/Y') }}</span>
-                            @if($certificate->isExpired())
-                                <span class="text-[10px] text-red-600 block font-bold">Documento Expirado</span>
-                            @else
-                                <span class="text-[10px] text-slate-400 block">Vigencia reglamentaria</span>
-                            @endif
-                        </div>
-                    @endif
+            <section class="grid grid-cols-1 divide-y divide-slate-100 border-y border-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0" aria-label="Metadatos del certificado">
+                @if(($settings['portal_verify_show_type_badge'] ?? '1') == '1')
+                    <div class="py-2.5 sm:pr-3">
+                        <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Modalidad</span>
+                        <span class="mt-0.5 block text-xs font-semibold text-slate-800">{{ $certificate->certificateType->name }}</span>
+                    </div>
                 @endif
-
-                <div class="p-4 ft-panel bg-white rounded-2xl border border-slate-200">
-                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Autoridad Emisora</span>
-                    <span class="text-sm font-bold text-slate-800">{{ $certificate->activity->responsible_authority ?? $settings['authority_name'] ?? 'Ing. Aniceto Velarde Forest (Vicedecano)' }}</span>
+                <div class="py-2.5 sm:px-3">
+                    <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Fecha de emisión</span>
+                    <span class="mt-0.5 block text-xs font-semibold text-slate-800">{{ \Carbon\Carbon::parse($certificate->issue_date)->translatedFormat('d/m/Y') }}</span>
                 </div>
-            </div>
-
-            @if($certificate->isRevoked() && $certificate->revocation_reason)
-                <div class="p-4 bg-red-50 rounded-2xl border border-red-200 text-xs text-red-900">
-                    <strong class="block font-bold mb-1">Motivo institucional de revocación:</strong>
-                    {{ $certificate->revocation_reason }}
+                <div class="py-2.5 sm:pl-3">
+                    <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Autoridad emisora</span>
+                    <span class="mt-0.5 block text-xs font-semibold text-slate-800">{{ $certificate->activity->responsible_authority ?? $settings['authority_name'] ?? 'Ing. Aniceto Velarde Forest (Vicedecano)' }}</span>
                 </div>
-            @endif
+                @if($isRevoked && $certificate->revocation_reason)
+                    <div class="py-2.5 text-xs text-red-800 sm:col-span-3">
+                        <span class="font-semibold">Motivo de revocación:</span> {{ $certificate->revocation_reason }}
+                        @if($certificate->revoked_at)
+                            <span class="text-red-700">· {{ \Carbon\Carbon::parse($certificate->revoked_at)->translatedFormat('d/m/Y') }}</span>
+                        @endif
+                    </div>
+                @elseif($isExpired)
+                    <div class="py-2.5 text-xs text-amber-800 sm:col-span-3">
+                        <span class="font-semibold">Vencimiento:</span> {{ \Carbon\Carbon::parse($certificate->expiration_date)->translatedFormat('d/m/Y') }}
+                        <span class="text-amber-700">· El documento fue auténtico y terminó su periodo reglamentario de vigencia.</span>
+                    </div>
+                @elseif(! $isPermanent && ($settings['portal_verify_show_validity_badge'] ?? '1') == '1')
+                    <div class="py-2.5 text-xs text-emerald-800 sm:col-span-3">
+                        <span class="font-semibold">Vigencia hasta:</span> {{ \Carbon\Carbon::parse($certificate->expiration_date)->translatedFormat('d/m/Y') }}
+                    </div>
+                @elseif($isPermanent && ($settings['portal_verify_show_validity_badge'] ?? '1') == '1')
+                    <div class="py-2.5 text-xs text-emerald-800 sm:col-span-3">
+                        <span class="font-semibold">Vigencia institucional:</span> Permanente · no expira.
+                    </div>
+                @endif
+            </section>
 
-            @if(!empty($settings['portal_verify_footer_note']))
-                <div class="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/80 text-[11px] text-slate-600 flex items-center gap-2.5">
-                    <span class="text-base text-brand"><x-icon name="landmark" class="size-4 align-middle" /></span>
-                    <span>{{ $settings['portal_verify_footer_note'] }}</span>
-                </div>
-            @endif
-
-            <!-- Botones de Acción -->
-            <div class="pt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100">
-                <a href="{{ route('verification.index') }}" class="text-xs font-bold text-brand-hover hover:underline flex items-center gap-1.5">
-                    <x-icon name="arrow-left" class="w-4 h-4" />
-                    <span>Consultar otro certificado</span>
+            <footer class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <p class="text-[10px] text-slate-500">Consulta verificada en el servidor el {{ now()->translatedFormat('d/m/Y H:i:s') }}</p>
+                <a href="{{ route('verification.index') }}" class="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline">
+                    <x-icon name="arrow-left" class="size-3.5" /> Consultar otro certificado
                 </a>
-
-                <div class="text-[11px] text-slate-400 flex items-center gap-1.5">
-                    <x-icon name="check-circle-2" class="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Verificado con el servidor central de la Facultad de Tecnología el {{ now()->translatedFormat('d/m/Y H:i:s') }}</span>
-                </div>
-            </div>
-
+            </footer>
         </div>
-    </div>
+    </article>
 </div>
 @endsection

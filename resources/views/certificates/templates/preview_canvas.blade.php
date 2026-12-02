@@ -74,10 +74,10 @@
             <div>
                 <h1 class="text-base font-bold text-white flex items-center gap-2">
                     {{ $template->name ?? 'Plantilla' }}
-                    <span class="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 font-medium uppercase">
+                    <span class="text-xs px-2.5 py-1 rounded-md bg-slate-100/80 border border-slate-200 text-slate-700 font-medium uppercase">
                         {{ $paperName }} {{ $orientation === 'portrait' ? 'vertical' : 'horizontal' }} · {{ $paperWidth }} × {{ $paperHeight }} mm
                     </span>
-                    <span class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                    <span class="text-xs px-2.5 py-1 rounded-md bg-slate-100/80 border border-slate-200 text-slate-700 font-medium">
                         Simulación en Vivo
                     </span>
                 </h1>
@@ -87,7 +87,7 @@
 
         <div class="flex items-center gap-2">
             @if(isset($template->id))
-                <a href="{{ route('templates.designer', $template) }}" class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors inline-flex items-center gap-1.5">
+                <a href="{{ route('templates.designer', $template) }}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors inline-flex items-center gap-1.5">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                     Volver al Diseñador
                 </a>
@@ -171,7 +171,10 @@
                             <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; text-align: {{ $previewStyles['text_align'] ?? 'center' }}; color: {{ $previewStyles['text_color'] ?? '#1e293b' }}; font-family: {{ $previewStyles['font_family'] ?? $schema['font_family'] ?? 'Helvetica' }}, sans-serif; font-size: {{ $previewStyles['font_size'] ?? 12 }}px; font-weight: {{ $previewStyles['font_weight'] ?? 'normal' }}; font-style: {{ $previewStyles['font_style'] ?? 'normal' }}; line-height: {{ $previewStyles['line_height'] ?? 1.3 }}; letter-spacing: {{ $previewStyles['letter_spacing'] ?? 0 }}px; {{ !empty($previewStyles['border_bottom']) ? 'border-bottom: 2px solid ' . ($previewStyles['border_bottom_color'] ?? '#d4af37') . ';' : '' }}">
                                 {!! nl2br(e($el['resolved_content'] ?? strtr($el['content'] ?? '', [
                                     '{{beneficiario.nombre}}' => $certificate->beneficiary_name ?? 'Univ. Rodrigo Quispe Mamani',
+                                    '{{beneficiario.nombre_completo}}' => $certificate->beneficiary_full_name ?? 'Rodrigo Quispe Mamani',
+                                    '{{beneficiario.grado}}' => $certificate->beneficiary_academic_title ?? 'Univ.',
                                     '{{beneficiario.documento}}' => $certificate->beneficiary_document ?? 'CI: 8493021 LP',
+                                    '{{beneficiario.ru}}' => $certificate->beneficiary_registration_number ?? '2026-08493021',
                                     '{{actividad.nombre}}' => $certificate->activity_name ?? 'Seminario Internacional de IA',
                                     '{{actividad.horas}}' => $certificate->academic_hours ?? 40,
                                     '{{actividad.fechas}}' => $certificate->date_range ?? 'Del 15 al 20 de Septiembre de 2026',

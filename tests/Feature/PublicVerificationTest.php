@@ -9,6 +9,7 @@ use App\Models\CertificateType;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\CertificateService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
@@ -49,8 +50,38 @@ class PublicVerificationTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('Certificado Oficial Válido');
         $response->assertSee('VIGENTE');
+        $response->assertSee('VIGENTE HASTA '.Carbon::parse($certificate->expiration_date)->translatedFormat('d/m/Y'));
         $response->assertSee($certificate->certificate_code);
         $response->assertSee($beneficiary->full_name);
+        $response->assertSee('Actividad Académica');
+        $response->assertSee('Fecha de emisión');
+        $response->assertSee('Autoridad emisora');
+        $response->assertSee('rounded-md');
+        $response->assertSee('Consultar otro certificado');
+        $response->assertDontSee('Verificado con el servidor central');
+    }
+
+    public function test_public_verification_card_shows_permanent_validity_in_semantic_green(): void
+    {
+        $baseType = CertificateType::where('code', 'asistencia')->firstOrFail();
+        $type = $baseType->replicate();
+        $type->name = 'Reconocimiento permanente';
+        $type->code = 'reconocimiento_permanente_publico';
+        $type->validity_mode = 'permanent';
+        $type->has_score = false;
+        $type->save();
+        $certificate = app(CertificateService::class)->issueCertificate([
+            'beneficiary_id' => Beneficiary::firstOrFail()->id,
+            'activity_id' => Activity::firstOrFail()->id,
+            'certificate_type_id' => $type->id,
+        ], User::firstOrFail());
+
+        $response = $this->get(route('verification.show', $certificate->verification_token))->assertOk();
+
+        $response->assertSee('VIGENTE · PERMANENTE');
+        $response->assertSee('Vigencia institucional:');
+        $response->assertSee('bg-emerald-50');
+        $response->assertDontSee('Fecha de vencimiento');
     }
 
     public function test_hidden_certificate_cannot_be_found_by_qr_or_manual_code_but_remains_in_admin_list(): void
@@ -165,6 +196,8 @@ class PublicVerificationTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('Certificado Expirado');
         $response->assertSee('EXPIRADO');
+        $response->assertSee('Vencimiento:');
+        $response->assertSee('su vigencia reglamentaria ha finalizado');
     }
 
     public function test_public_qr_verification_shows_revoked_status(): void
@@ -188,6 +221,7 @@ class PublicVerificationTest extends TestCase
         $response->assertSee('Certificado Revocado / Anulado');
         $response->assertSee('REVOCADO');
         $response->assertSee('Certificado duplicado por error');
+        $response->assertSee('Motivo de revocación:');
     }
 
     public function test_manual_code_search_redirects_to_verification(): void
@@ -216,6 +250,9 @@ class PublicVerificationTest extends TestCase
         $response = $this->get('/verificar/00000000-0000-0000-0000-000000000000');
         $response->assertStatus(404);
         $response->assertSee('Certificado No Encontrado');
+        $response->assertSee('Consultar otro certificado');
+        $response->assertSee('rounded-md');
+        $response->assertSee('Código o identificador consultado');
     }
 
     public function test_name_search_requires_every_term_and_opens_a_unique_match(): void

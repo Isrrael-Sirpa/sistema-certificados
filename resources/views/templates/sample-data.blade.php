@@ -15,6 +15,10 @@
         <label for="sample-beneficiary" class="block text-[11px] font-semibold text-brand">Nombre de ejemplo</label>
         <input id="sample-beneficiary" type="text" x-model="sampleData.beneficiaryName" maxlength="180" class="w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">
     </div>
+    <div class="space-y-2">
+        <label for="sample-beneficiary-registration-number" class="block text-[11px] font-semibold text-brand">Registro U. (R.U.) de ejemplo</label>
+        <input id="sample-beneficiary-registration-number" type="text" x-model="sampleData.beneficiaryRegistrationNumber" maxlength="80" class="w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">
+    </div>
     <div x-show="sampleSupportsScore" class="rounded-xl border border-brand/15 bg-brand-soft p-3 space-y-3">
         <h4 class="text-[11px] font-bold text-brand">Calificación de muestra</h4>
         <div><label for="sample-score" class="block text-[10px] text-slate-600 mb-1">Puntaje (0 a 100)</label><input id="sample-score" type="number" min="0" max="100" step="0.01" x-model="sampleData.score" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs" placeholder="Sin nota"></div>

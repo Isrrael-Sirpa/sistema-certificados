@@ -31,6 +31,11 @@ class Beneficiary extends Model
         return $this->hasMany(Certificate::class);
     }
 
+    public function registrationNumbers(): HasMany
+    {
+        return $this->hasMany(BeneficiaryRegistrationNumber::class);
+    }
+
     public function primaryOrganizationalUnit(): BelongsTo
     {
         return $this->belongsTo(OrganizationalUnit::class, 'primary_organizational_unit_id');

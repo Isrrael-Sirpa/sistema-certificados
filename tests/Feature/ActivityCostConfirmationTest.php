@@ -198,11 +198,11 @@ class ActivityCostConfirmationTest extends TestCase
         $this->actingAs($this->user)->patch($route, ['payment_confirmed' => true])->assertNotFound();
     }
 
-    public function test_free_activity_keeps_issuance_without_confirmation_controls(): void
+    public function test_free_activity_keeps_issuance_without_payment_confirmation_actions(): void
     {
         $activity = $this->makeActivity(false);
         $student = $this->makeParticipant($activity, '950003');
-        $this->actingAs($this->user)->get(route('activities.show', $activity))->assertOk()->assertDontSee('Filtrar confirmaciones')->assertDontSee('Marcar Completado');
+        $this->actingAs($this->user)->get(route('activities.show', $activity))->assertOk()->assertSee('Filtrar confirmaciones')->assertDontSee('Marcar Completado');
         $this->patch(route('activities.participants.payment', [$activity, $student]), ['payment_confirmed' => true])->assertSessionHasErrors('payment_confirmed');
         $certificate = app(CertificateService::class)->issueCertificate($this->certificateData($activity, $student), $this->user);
         $this->assertSame($student->id, $certificate->beneficiary_id);
@@ -254,23 +254,22 @@ class ActivityCostConfirmationTest extends TestCase
         $this->assertDatabaseMissing('certificates', ['beneficiary_id' => $pending->id]);
     }
 
-    public function test_reimport_preserves_confirmation_and_uploaded_columns_cannot_confirm_it(): void
+    public function test_reimport_preserves_confirmation_and_does_not_create_unregistered_beneficiaries(): void
     {
         $activity = $this->makeActivity();
         $student = $this->makeParticipant($activity, '950030', true);
         $csv = "CI,NOMBRES,APELLIDOS,CARRERA,NOTA,PAGO\n950030,Ana,Prueba,QUI,90,Pendiente\n950031,Luis,Nuevo,QUI,85,Completado";
         $this->actingAs($this->user)->post(route('activities.roster.enroll', $activity), ['file' => UploadedFile::fake()->createWithContent('nomina.csv', $csv)])->assertSessionHas('success');
-        $new = Beneficiary::where('document_number', '950031')->firstOrFail();
         $this->assertDatabaseHas('activity_participants', ['beneficiary_id' => $student->id, 'payment_confirmed' => true, 'score' => 90]);
-        $this->assertDatabaseHas('activity_participants', ['beneficiary_id' => $new->id, 'payment_confirmed' => false]);
+        $this->assertDatabaseMissing('beneficiaries', ['document_number' => '950031']);
     }
 
     public function test_excel_confirmation_enrolls_pending_without_issuing_and_cannot_inject_confirmation(): void
     {
         $activity = $this->makeActivity();
-        $row = ['status' => 'new_student', 'data' => ['document_number' => '950040', 'first_name' => 'Rosa', 'last_name' => 'Prueba', 'institution_or_department' => 'QUI', 'score' => 90, 'payment_confirmed' => true]];
+        $student = Beneficiary::create(['document_type' => 'CI', 'document_number' => '950040', 'first_name' => 'Rosa', 'last_name' => 'Prueba', 'primary_organizational_unit_id' => $this->unit->id]);
+        $row = ['status' => 'existing_student', 'data' => ['document_number' => '950040', 'first_name' => 'Rosa', 'last_name' => 'Prueba', 'institution_or_department' => 'QUI', 'score' => 90, 'payment_confirmed' => true]];
         $this->actingAs($this->user)->postJson(route('activities.roster.confirm', $activity), ['rows' => [$row], 'issue_date' => now()->toDateString()])->assertOk()->assertJsonPath('result.issued_count', 0)->assertJsonPath('result.payment_pending_count', 1);
-        $student = Beneficiary::where('document_number', '950040')->firstOrFail();
         $this->assertDatabaseHas('activity_participants', ['beneficiary_id' => $student->id, 'payment_confirmed' => false]);
         $this->assertDatabaseCount('certificates', 0);
     }

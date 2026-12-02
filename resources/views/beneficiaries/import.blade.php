@@ -15,7 +15,7 @@
         <div class="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
             <div class="space-y-2 max-w-2xl">
                 <div class="flex items-center gap-2">
-                    <span class="text-[10px] font-extrabold uppercase tracking-widest text-red-200 bg-red-900/40 px-2.5 py-0.5 rounded-full border border-red-500/30">
+                    <span class="text-[10px] font-extrabold uppercase tracking-widest text-red-200 bg-red-900/40 px-2.5 py-1 rounded-md border border-red-500/30">
                         Padrón General - Tecnología
                     </span>
                     <span class="text-xs text-indigo-100 font-medium">Procesamiento inteligente sin formato estricto</span>
@@ -29,15 +29,14 @@
 
                 <div class="pt-2 flex flex-wrap items-center gap-2 text-[11px] text-sky-100">
                     <span class="font-bold text-white">Campos Obligatorios:</span>
-                    <span class="bg-white/10 px-2 py-0.5 rounded-md border border-white/20">Carnet (CI)</span>
+                    <span class="bg-white/10 px-2 py-0.5 rounded-md border border-white/20">CI</span>
                     <span class="bg-white/10 px-2 py-0.5 rounded-md border border-white/20">Nombres</span>
                     <span class="bg-white/10 px-2 py-0.5 rounded-md border border-white/20">Apellidos</span>
+                    <span class="bg-white/10 px-2 py-0.5 rounded-md border border-white/20">Carrera o Unidad de participación</span>
                     <span class="text-slate-300">|</span>
                     <span class="text-slate-300">Opcionales:</span>
                     <span class="bg-white/5 px-2 py-0.5 rounded-md text-slate-300">Título/Grado</span>
-                    <span class="bg-white/5 px-2 py-0.5 rounded-md text-slate-300">Carrera</span>
-                    <span class="bg-white/5 px-2 py-0.5 rounded-md text-slate-300">Correo</span>
-                    <span class="bg-white/5 px-2 py-0.5 rounded-md text-slate-300">Teléfono</span>
+                    <span class="bg-white/5 px-2 py-0.5 rounded-md text-slate-300">RU</span>
                 </div>
             </div>
 
@@ -123,7 +122,7 @@
                         <x-icon name="info" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                         <div class="text-xs text-amber-900 leading-relaxed">
                             <span class="font-bold block mb-0.5">Política de Protección de Datos Registrados:</span>
-                            Si el carnet de identidad (CI) de un estudiante ya existe en la base de datos, el sistema <span class="font-bold underline">lo omitirá automáticamente</span> para no alterar su información histórica. Si necesita actualizar algún dato de un participante específico, podrá hacerlo de forma manual e individual en el padrón.
+                            Si el carnet de identidad (CI) ya existe, se reutilizará su ficha sin sobrescribir datos personales; solo se completarán campos vacíos cuando los permisos lo permitan.
                         </div>
                     </div>
 
@@ -156,37 +155,45 @@
         <div class="space-y-6">
 
             <!-- Summary KPI Grid -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
                 <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 flex items-center justify-between">
                     <div>
                         <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Filas</span>
-                        <span class="text-2xl font-black text-slate-800">{{ $preview['summary']['total'] }}</span>
+                        <span class="text-2xl font-black text-slate-800">{{ $preview['summary']['total'] ?? 0 }}</span>
                     </div>
                     <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center font-bold"><x-icon name="clipboard-list" class="size-4 align-middle" /></div>
                 </div>
 
                 <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-emerald-200/80 bg-emerald-50/20 flex items-center justify-between">
                     <div>
-                        <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">Listos para Registrar</span>
-                        <span class="text-2xl font-black text-emerald-700">{{ $preview['summary']['ready'] }}</span>
+                        <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">Nuevos</span>
+                        <span class="text-2xl font-black text-emerald-700">{{ $preview['summary']['new_count'] ?? 0 }}</span>
                     </div>
                     <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold"><x-icon name="check-circle-2" class="size-4 align-middle" /></div>
                 </div>
 
-                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-amber-200/80 bg-amber-50/20 flex items-center justify-between">
+                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 bg-sky-50/20 flex items-center justify-between">
                     <div>
-                        <span class="text-[11px] font-bold text-amber-700 uppercase tracking-wider block">Duplicados (Se omitirán)</span>
-                        <span class="text-2xl font-black text-amber-700">{{ $preview['summary']['duplicate_skip'] }}</span>
+                        <span class="text-[11px] font-bold text-sky-700 uppercase tracking-wider block">Se complementarán</span>
+                        <span class="text-2xl font-black text-sky-700">{{ $preview['summary']['complemented_count'] ?? 0 }}</span>
                     </div>
-                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold"><x-icon name="circle" class="size-4 align-middle" /></div>
+                    <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-bold"><x-icon name="user-round-pen" class="size-4 align-middle" /></div>
                 </div>
 
-                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-red-200/80 bg-red-50/20 flex items-center justify-between">
+                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 bg-slate-50/20 flex items-center justify-between">
                     <div>
-                        <span class="text-[11px] font-bold text-red-700 uppercase tracking-wider block">Filas con Error</span>
-                        <span class="text-2xl font-black text-red-700">{{ $preview['summary']['error'] }}</span>
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider block">Ya registrados, sin cambios</span>
+                        <span class="text-2xl font-black text-slate-700">{{ $preview['summary']['already_registered_count'] ?? 0 }}</span>
                     </div>
-                    <div class="w-10 h-10 rounded-xl bg-red-100 text-red-700 flex items-center justify-center font-bold"><x-icon name="circle" class="size-4 align-middle" /></div>
+                    <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center font-bold"><x-icon name="circle-check" class="size-4 align-middle" /></div>
+                </div>
+
+                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-amber-200/80 bg-amber-50/20 flex items-center justify-between">
+                    <div>
+                        <span class="text-[11px] font-bold text-amber-700 uppercase tracking-wider block">Observados</span>
+                        <span class="text-2xl font-black text-amber-700">{{ $preview['summary']['observed_count'] ?? 0 }}</span>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold"><x-icon name="triangle-alert" class="size-4 align-middle" /></div>
                 </div>
             </div>
 
@@ -196,6 +203,9 @@
                     <div>
                         <h4 class="text-sm font-bold text-slate-800">Diagnóstico Previo de Registros</h4>
                         <p class="text-xs text-slate-500">Revise la detección antes de confirmar la inserción definitiva</p>
+                        @if(!empty($preview['registration_unit_name']))
+                            <p class="text-xs text-brand mt-1">Unidad de asociación de RU: {{ $preview['registration_unit_name'] }}</p>
+                        @endif
                     </div>
 
                     <div class="flex items-center gap-2">
@@ -206,12 +216,12 @@
                             </button>
                         </form>
 
-                        @if(!empty($preview['summary']['ready']))
+                        @if(($preview['summary']['ready'] ?? 0) > 0)
                             <form action="{{ route('beneficiaries.import.store') }}" method="POST">
                                 @csrf
                                 <button type="submit" class="px-4 py-2 bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer">
                                     <x-icon name="check" class="w-4 h-4 text-emerald-200" />
-                                    <span>Confirmar e Importar ({{ $preview['summary']['ready'] }})</span>
+                                    <span>Confirmar e Importar ({{ $preview['summary']['ready'] ?? 0 }})</span>
                                 </button>
                             </form>
                         @endif
@@ -225,6 +235,7 @@
                                 <th class="px-4 py-3 text-center">Fila</th>
                                 <th class="px-4 py-3">Estado</th>
                                 <th class="px-4 py-3">Carnet / CI</th>
+                                <th class="px-4 py-3">RU</th>
                                 <th class="px-4 py-3">Nombres y Apellidos</th>
                                 <th class="px-4 py-3">Título</th>
                                 <th class="px-4 py-3">Carrera / Unidad</th>
@@ -234,30 +245,35 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             @foreach($preview['rows'] as $r)
-                                <tr class="{{ $r['status'] === 'ready' ? 'hover:bg-emerald-50/30' : ($r['status'] === 'duplicate_skip' ? 'bg-amber-50/30' : 'bg-red-50/30') }}">
+                                <tr class="{{ $r['category'] === 'observed' ? 'bg-red-50/30' : 'hover:bg-emerald-50/30' }}">
                                     <td class="px-4 py-2.5 text-center font-mono text-slate-400 text-[11px]">
                                         #{{ $r['row_number'] }}
                                     </td>
                                     <td class="px-4 py-2.5">
-                                        @if($r['status'] === 'ready')
-                                            <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100/70 px-2 py-0.5 rounded-full border border-emerald-200">
-                                                <span><x-icon name="check" class="size-4 align-middle" /></span> Listo
+                                        @if($r['category'] === 'new')
+                                            <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100/70 px-2.5 py-1 rounded-md border border-emerald-200">
+                                                <span><x-icon name="check" class="size-4 align-middle" /></span> Nuevo
                                             </span>
                                             @if(($r['data']['career_status'] ?? '') === 'pending')
                                                 <p class="text-xs text-amber-700">Carrera pendiente de identificación</p>
                                             @endif
-                                        @elseif($r['status'] === 'duplicate_skip')
-                                            <span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100/70 px-2 py-0.5 rounded-full border border-amber-200" title="{{ $r['message'] }}">
-                                                <span><x-icon name="alert-triangle" class="size-4 align-middle" /></span> Omitir (Existe)
+                                        @elseif($r['category'] === 'complemented')
+                                            <span class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 bg-slate-100/80 px-2.5 py-1 rounded-md border border-slate-200">
+                                                <span><x-icon name="user-round-pen" class="size-4 align-middle" /></span> Se complementará
+                                            </span>
+                                        @elseif($r['category'] === 'already_registered')
+                                            <span class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200" title="Beneficiario ya registrado, sin cambios">
+                                                <span><x-icon name="circle-check" class="size-4 align-middle" /></span> Beneficiario ya registrado, sin cambios
                                             </span>
                                         @else
-                                            <span class="inline-flex items-center gap-1 text-[10px] font-bold text-red-700 bg-red-100/70 px-2 py-0.5 rounded-full border border-red-200" title="{{ $r['message'] }}">
-                                                <span><x-icon name="x" class="size-4 align-middle" /></span> {{ $r['message'] }}
-                                            </span>
+                                            <p class="text-xs font-bold text-red-700">{{ $r['observation_label'] ?? $r['message'] ?? 'Observado' }}</p>
                                         @endif
                                     </td>
                                     <td class="px-4 py-2.5 font-mono font-bold text-slate-800">
                                         {{ $r['data']['document_number'] ?: '-' }}
+                                    </td>
+                                    <td class="px-4 py-2.5 font-mono text-slate-700">
+                                        {{ $r['data']['registration_number'] ?? '-' }}
                                     </td>
                                     <td class="px-4 py-2.5 font-medium text-slate-800">
                                         {{ trim(($r['data']['first_name'] ?? '') . ' ' . ($r['data']['last_name'] ?? '')) ?: '-' }}
@@ -282,15 +298,15 @@
 
                 <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
                     <p class="text-xs text-slate-500">
-                        Al presionar <strong class="text-slate-800">«Confirmar e Importar»</strong>, solo se crearán los registros marcados como <span class="text-emerald-700 font-bold">Listos</span>. Los duplicados serán omitidos de forma segura.
+                        Al presionar <strong class="text-slate-800">«Confirmar e Importar»</strong>, se procesarán únicamente las filas nuevas, complementarias o ya registradas. Las observadas quedarán bloqueadas.
                     </p>
 
-                    @if(!empty($preview['summary']['ready']))
+                    @if(($preview['summary']['ready'] ?? 0) > 0)
                         <form action="{{ route('beneficiaries.import.store') }}" method="POST">
                             @csrf
                             <button type="submit" class="px-6 py-2.5 bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer">
                                 <x-icon name="check" class="w-4 h-4 text-emerald-200" />
-                                <span>Confirmar e Importar {{ $preview['summary']['ready'] }} Beneficiarios</span>
+                                <span>Confirmar e Importar {{ $preview['summary']['ready'] ?? 0 }} Beneficiarios</span>
                             </button>
                         </form>
                     @endif

@@ -3,7 +3,8 @@
 @endphp
 
 <div>
-    <h5 id="activity-organizer-label" class="ft-field-label">Unidad organizadora</h5>
+    <h5 id="activity-organizer-label" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+    Unidad Organizadora <span class="text-red-500">*</span></h5>
 
     @if ($user->isAdmin() && $organizerOptions->isNotEmpty())
         @php
@@ -16,32 +17,32 @@
             ]]);
         @endphp
 
-        <details data-organizer-picker class="group rounded-2xl border border-border bg-surface-muted"
-                 @if (!$organizerUnit || $errors->has('organizational_unit_id')) open @endif
-                 x-on:invalid.capture="$el.open = true"
-                 x-data="{
-                     query: '',
-                     choices: @js($unitChoices),
-                     normalize(value) { return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll('_', ' ').trim(); },
-                     matches(id) { return this.normalize(this.choices[id].search).includes(this.normalize(this.query)); },
-                     get matchCount() { return Object.keys(this.choices).filter(id => this.matches(id)).length; }
-                 }">
-            <summary class="flex min-h-16 cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden">
-                <span class="flex min-w-0 flex-1 basis-48 items-start gap-3">
-                    <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand" aria-hidden="true">
-                        <x-icon name="building-2" class="size-5" />
-                    </span>
-                    <span class="min-w-0 self-center">
-                        <strong class="block break-words text-sm leading-snug text-brand" x-text="choices[organizerUnitId]?.name || 'Selecciona una unidad'">{{ $organizerUnit?->name ?? 'Selecciona una unidad' }}</strong>
-                        <span class="mt-1 block text-xs text-muted" x-text="choices[organizerUnitId]?.type || 'Administración central'">{{ $organizerUnit ? $unitChoices[$organizerUnit->id]['type'] : 'Administración central' }}</span>
-                    </span>
-                </span>
-                <span class="inline-flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-brand">
-                    <span class="group-open:hidden" x-text="organizerUnitId ? 'Cambiar unidad' : 'Elegir unidad'">{{ $organizerUnit ? 'Cambiar unidad' : 'Elegir unidad' }}</span>
-                    <span class="hidden group-open:inline">Cerrar selector</span>
-                    <x-icon name="chevron-down" class="size-4 group-open:rotate-180" />
-                </span>
-            </summary>
+        <details data-organizer-picker class="group rounded-2xl border-2 border-brand/25 bg-white shadow-xs transition hover:border-brand/50"
+              @if (!$organizerUnit || $errors->has('organizational_unit_id')) open @endif
+              x-on:invalid.capture="$el.open = true"
+              x-data="{
+                  query: '',
+                  choices: @js($unitChoices),
+                  normalize(value) { return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll('_', ' ').trim(); },
+                  matches(id) { return this.normalize(this.choices[id].search).includes(this.normalize(this.query)); },
+                  get matchCount() { return Object.keys(this.choices).filter(id => this.matches(id)).length; }
+              }">
+         <summary class="flex min-h-16 cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden">
+             <span class="flex min-w-0 flex-1 basis-48 items-start gap-3">
+                 <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand" aria-hidden="true">
+                     <x-icon name="building-2" class="size-5" />
+                 </span>
+                 <span class="min-w-0 self-center">
+                     <strong class="block break-words text-base font-bold leading-snug text-slate-900" x-text="choices[organizerUnitId]?.name || 'Selecciona una unidad'">{{ $organizerUnit?->name ?? 'Selecciona una unidad' }}</strong>
+                     <span class="mt-0.5 block text-xs font-medium text-brand" x-text="choices[organizerUnitId]?.type || 'Administración central'">{{ $organizerUnit ? $unitChoices[$organizerUnit->id]['type'] : 'Administración central' }}</span>
+                 </span>
+             </span>
+             <span class="inline-flex items-center gap-2 rounded-xl border border-brand/30 bg-brand/5 px-3.5 py-2 text-xs font-bold text-brand transition group-hover:bg-brand group-hover:text-white">
+                 <span class="group-open:hidden" x-text="organizerUnitId ? 'Cambiar unidad' : 'Elegir unidad'">{{ $organizerUnit ? 'Cambiar unidad' : 'Elegir unidad' }}</span>
+                 <span class="hidden group-open:inline">Cerrar selector</span>
+                 <x-icon name="chevron-down" class="size-4 group-open:rotate-180" />
+             </span>
+         </summary>
 
             <fieldset class="min-w-0 space-y-3 border-t border-border p-4" aria-labelledby="activity-organizer-label" aria-describedby="activity-organizer-help @error('organizational_unit_id') activity-organizer-error @enderror">
                 <div>
@@ -85,20 +86,20 @@
                 default => 'Operación general',
             };
         @endphp
-        <div class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-border bg-surface-muted p-4">
-            <div class="flex min-w-0 flex-1 basis-48 items-start gap-3">
-                <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand" aria-hidden="true">
-                    <x-icon name="lock-keyhole" class="size-5" />
-                </span>
-                <div class="min-w-0">
-                    <p class="break-words text-sm font-semibold text-brand">{{ $organizerUnit?->name ?? 'Sin unidad organizadora' }}</p>
-                    @if ($organizerUnit)
-                        <p class="mt-1 text-xs text-muted">{{ $organizerUnit->type_label }} · Unidad fija</p>
-                    @endif
-                </div>
-            </div>
-            <span class="rounded-lg bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand">{{ $organizerRole }}</span>
-        </div>
+        <div class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border-2 border-brand/20 bg-white p-4 shadow-xs">
+         <div class="flex min-w-0 flex-1 basis-48 items-start gap-3">
+             <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand" aria-hidden="true">
+                 <x-icon name="lock-keyhole" class="size-5" />
+             </span>
+             <div class="min-w-0">
+                 <p class="break-words text-base font-bold text-slate-900">{{ $organizerUnit?->name ?? 'Sin unidad organizadora' }}</p>
+                 @if ($organizerUnit)
+                     <p class="mt-0.5 text-xs font-medium text-brand">{{ $organizerUnit->type_label }} · Unidad fija</p>
+                 @endif
+             </div>
+         </div>
+         <span class="rounded-lg bg-brand/10 px-2.5 py-1 text-xs font-bold text-brand">{{ $organizerRole }}</span>
+     </div>
         <p class="ft-field-help">
             @if ($user->isAdmin())
                 No hay unidades activas disponibles para asignar.

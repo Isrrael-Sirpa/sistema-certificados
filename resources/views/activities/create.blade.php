@@ -69,6 +69,7 @@
             @csrf
 
             <!-- SECCIÓN 1: DATOS GENERALES DE LA ACTIVIDAD -->
+            <!-- SECCIÓN 1: DATOS GENERALES DE LA ACTIVIDAD -->
             <div id="activity-info" class="ft-form-section space-y-5 scroll-mt-28">
                 <div class="rounded-xl border border-blue-100 bg-blue-50/70 p-3 sm:p-4">
                     <h4 class="text-xs font-bold text-blue-950 uppercase tracking-wider flex items-center gap-2">
@@ -112,13 +113,24 @@
                     </div>
                 </div>
 
-                <div class="max-w-xl">
-                    <label for="modality" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Modalidad</label>
-                    <select name="modality" id="modality" class="ft-input w-full">
-                        <option value="Presencial" {{ old('modality', 'Presencial') === 'Presencial' ? 'selected' : '' }}>Presencial</option>
-                        <option value="Virtual" {{ old('modality') === 'Virtual' ? 'selected' : '' }}>Virtual</option>
-                        <option value="Semipresencial" {{ old('modality') === 'Semipresencial' ? 'selected' : '' }}>Mixto</option>
-                    </select>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="modality" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Modalidad</label>
+                        <select name="modality" id="modality" class="ft-input w-full">
+                            <option value="Presencial" {{ old('modality', 'Presencial') === 'Presencial' ? 'selected' : '' }}>Presencial</option>
+                            <option value="Virtual" {{ old('modality') === 'Virtual' ? 'selected' : '' }}>Virtual</option>
+                            <option value="Semipresencial" {{ old('modality') === 'Semipresencial' ? 'selected' : '' }}>Mixto</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="location" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                            Lugar / Modalidad
+                        </label>
+                        <input type="text" name="location" id="location" value="{{ old('location', 'Auditorio Facultad de Tecnología') }}"
+                               class="w-full py-2 px-3 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand"
+                               placeholder="Ej: Auditorio Central">
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -141,15 +153,6 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label for="location" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Lugar / Modalidad
-                        </label>
-                        <input type="text" name="location" id="location" value="{{ old('location', 'Paraninfo Universitario y Modalidad Virtual') }}"
-                               class="w-full py-2 px-3 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand"
-                               placeholder="Ej: Auditorio Central">
-                    </div>
-
-                    <div>
                         <label for="status" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                             Estado del Evento <span class="text-red-500">*</span>
                         </label>
@@ -159,16 +162,6 @@
                             <option value="finalizada" {{ old('status') === 'finalizada' ? 'selected' : '' }}>Finalizada</option>
                             <option value="cancelada" {{ old('status') === 'cancelada' ? 'selected' : '' }}>Cancelada</option>
                         </select>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label for="organizer" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Unidad Organizadora
-                        </label>
-                        <input type="text" name="organizer" id="organizer" value="{{ old('organizer', 'Vicedecanato - Facultad de Tecnología') }}"
-                               class="w-full py-2 px-3 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
                     </div>
 
                     <div>
@@ -202,7 +195,7 @@
 
                 @include('activities.organizer-field')
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                     <div>
                         <label for="resolution_number" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                             N° de Resolución Facultativa / Honorable Consejo
@@ -210,30 +203,30 @@
                         <input type="text" name="resolution_number" id="resolution_number" value="{{ old('resolution_number') }}"
                                class="w-full py-2 px-3 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand"
                                placeholder="Ej: Res. Facultativa N° 084/2026">
-                        <p class="ft-field-help">Opcional. Si no existe una resolución, deja este campo vacío; no se añadirá un número al certificado.</p>
-                        @include('activities.resolution-document-field', ['documentUrl' => null, 'documentName' => null])
                     </div>
 
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Alcance de Estudiantes Habilitados <span class="text-red-500">*</span>
+                    @include('activities.resolution-document-field', ['documentUrl' => null, 'documentName' => null])
+                </div>
+
+                <div class="space-y-3">
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                        Alcance de Estudiantes Habilitados <span class="text-red-500">*</span>
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <label class="ft-template-choice flex items-start gap-3" :class="targetAudienceMode === 'own_unit' ? 'is-selected' : ''">
+                            <input type="radio" name="target_audience_mode" value="own_unit" x-model="targetAudienceMode" :disabled="!organizerUnitId" class="mt-1 text-brand focus:ring-brand">
+                            <span class="text-xs font-medium text-slate-800">Solo estudiantes de la unidad organizadora</span>
                         </label>
-                        <div class="space-y-2 mt-1">
-                            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
-                                <input type="radio" name="target_audience_mode" value="own_unit" x-model="targetAudienceMode" :disabled="!organizerUnitId" class="text-brand focus:ring-brand">
-                                <span class="text-xs font-medium text-slate-800">Solo estudiantes de la unidad organizadora</span>
-                            </label>
 
-                            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
-                                <input type="radio" name="target_audience_mode" value="all_faculty" x-model="targetAudienceMode" class="text-brand focus:ring-brand">
-                                <span class="text-xs font-medium text-slate-800">Toda la Facultad de Tecnología (las 9 carreras)</span>
-                            </label>
+                        <label class="ft-template-choice flex items-start gap-3" :class="targetAudienceMode === 'all_faculty' ? 'is-selected' : ''">
+                            <input type="radio" name="target_audience_mode" value="all_faculty" x-model="targetAudienceMode" class="mt-1 text-brand focus:ring-brand">
+                            <span class="text-xs font-medium text-slate-800">Toda la Facultad de Tecnología (las 9 carreras)</span>
+                        </label>
 
-                            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
-                                <input type="radio" name="target_audience_mode" value="specific_units" x-model="targetAudienceMode" class="text-brand focus:ring-brand">
-                                <span class="text-xs font-medium text-slate-800">Carreras específicas habilitadas</span>
-                            </label>
-                        </div>
+                        <label class="ft-template-choice flex items-start gap-3" :class="targetAudienceMode === 'specific_units' ? 'is-selected' : ''">
+                            <input type="radio" name="target_audience_mode" value="specific_units" x-model="targetAudienceMode" class="mt-1 text-brand focus:ring-brand">
+                            <span class="text-xs font-medium text-slate-800">Carreras específicas habilitadas</span>
+                        </label>
                     </div>
                 </div>
 
@@ -244,8 +237,10 @@
                         @foreach($units->where('type', 'carrera') as $cu)
                             <label class="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 hover:border-brand cursor-pointer text-xs">
                                 <input type="checkbox" name="allowed_unit_ids[]" value="{{ $cu->id }}"
-                                       {{ is_array(old('allowed_unit_ids')) && in_array($cu->id, old('allowed_unit_ids')) ? 'checked' : '' }}
+                                       :checked="String(organizerUnitId) === '{{ $cu->id }}' || {{ is_array(old('allowed_unit_ids')) && in_array($cu->id, old('allowed_unit_ids')) ? 'true' : 'false' }}"
+                                       :disabled="String(organizerUnitId) === '{{ $cu->id }}'"
                                        class="rounded border-slate-300 text-brand focus:ring-brand">
+                                <input type="hidden" name="allowed_unit_ids[]" value="{{ $cu->id }}" :disabled="String(organizerUnitId) !== '{{ $cu->id }}'">
                                 <span class="font-bold text-slate-800">[{{ $cu->code }}]</span>
                                 <span class="truncate">{{ $cu->name }}</span>
                             </label>
@@ -269,25 +264,28 @@
                         </h4>
                         <p class="text-xs text-slate-500 mt-0.5">Seleccione el mérito que acreditará esta actividad a los participantes</p>
                     </div>
-                    <span class="text-[10px] bg-blue-50 text-brand px-2 py-0.5 rounded-full font-bold">Multi-Tipo</span>
+                    <span class="text-[10px] bg-slate-100/80 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-md font-bold">Multi-Tipo</span>
                 </div>
 
                 <input type="hidden" name="certificate_type_id" :value="selectedTypeId">
 
                 <div>
-                    <label for="activity-certificate-type" class="sr-only">Tipo de certificado</label>
-                    <select id="activity-certificate-type" :value="selectedTypeId" @change="onTypeSelect($event.target.value)" class="ft-input w-full sm:max-w-xl">
+                    <label for="activity-certificate-type" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                        TIPO DE CERTIFICADO A EMITIR <span class="text-red-500">*</span>
+                    </label>
+                    <select id="activity-certificate-type" :value="selectedTypeId" @change="onTypeSelect($event.target.value)" class="w-full block py-3 px-4 text-base font-semibold text-slate-900 rounded-xl border-2 border-brand/25 bg-white shadow-xs transition hover:border-brand/50 focus:border-brand focus:ring-2 focus:ring-brand/20">
                         @foreach($types as $tp)
                             <option value="{{ $tp->id }}">{{ $tp->name }}</option>
                         @endforeach
                     </select>
+                    <p class="text-xs text-slate-500 mt-1.5">Determina el reconocimiento oficial y las reglas de emisión de este documento.</p>
                 </div>
 
                 <!-- Contextual Options for Selected Type -->
-                <div class="p-5 bg-slate-50 rounded-2xl border border-slate-200 space-y-5">
+                <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-5">
                     <!-- Validity Scheme Options -->
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                             Esquema de Validez y Caducidad
                         </label>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -315,8 +313,8 @@
                         </div>
 
                         <!-- Temporal Duration Selector (shown only if temporal) -->
-                        <div x-show="validityMode === 'temporal'" x-cloak class="mt-3 p-4 bg-white rounded-xl border border-slate-200 space-y-3">
-                            <label for="validity_years" class="ft-field-label"><x-icon name="hourglass" class="size-4 align-middle" /> Duración de la validez</label>
+                        <div x-show="validityMode === 'temporal'" x-cloak class="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                            <label for="validity_years" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5"><x-icon name="hourglass" class="size-4 align-middle" /> Duración de la validez</label>
                             <div class="flex flex-wrap items-center gap-3">
                                 <input type="number" id="validity_years" name="validity_years" x-model.number="validityYears" min="1" max="50" :required="validityMode === 'temporal'" :disabled="validityMode !== 'temporal'" class="ft-input max-w-28">
                                 <span class="text-sm text-muted">años desde la emisión</span>
@@ -331,9 +329,9 @@
 
                     <!-- Score and Evaluation Options (Shown if currentType?.has_score or user wants) -->
                     <div x-show="currentType && currentType.has_score" x-cloak class="pt-4 border-t border-slate-200 space-y-3">
-                        <div class="flex items-center gap-2">
-                            <span class="text-base"><x-icon name="chart-no-axes-column-increasing" class="size-4 align-middle" /></span>
-                            <h5 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Configuración de Calificación y Puntajes</h5>
+                        <div class="flex items-start gap-2">
+                            <span class="mt-0.5 text-base"><x-icon name="chart-no-axes-column-increasing" class="size-4 align-middle" /></span>
+                            <h5 class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Configuración de Calificación y Puntajes</h5>
                         </div>
                         <p class="text-xs text-slate-500">
                             Esta actividad admite notas individuales. Al importar participantes por Excel, el sistema detectará automáticamente las columnas de calificación (ej. <code>NOTA</code>, <code>PUNTAJE</code>, <code>MENCION</code>).
@@ -357,17 +355,18 @@
                     </div>
 
                     <!-- Template Pre-Assignment (Optional) -->
-                    <fieldset class="pt-6 border-t border-border space-y-5" id="activity-template-picker">
-                        <legend class="text-base font-bold text-brand pt-6">Presentación del certificado <span class="text-xs font-normal text-muted">Opcional</span></legend>
+                    <fieldset class="rounded-2xl border border-slate-200 bg-white p-5 space-y-5" id="activity-template-picker">
+                        <legend class="px-2 block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Presentación del certificado <span class="text-[10px] font-medium text-muted">Opcional</span></legend>
                         <p class="text-sm text-muted">Compara los diseños disponibles y elige cómo se presentará el certificado de esta actividad.</p>
+                        <h5 class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Plantilla Institucional para esta Actividad (Opcional)</h5>
                         <label class="ft-template-choice flex items-start gap-3" :class="selectedTemplateId === '' ? 'is-selected' : ''">
                             <input type="radio" name="certificate_template_id" value="" x-model="selectedTemplateId" class="mt-1 text-brand">
                             <span><strong class="block text-sm text-brand">Usar la plantilla predeterminada disponible</strong><span class="ft-field-help block">Se utilizará una plantilla activa de la unidad organizadora o una institucional compartida.</span></span>
                         </label>
                         <div class="grid gap-3 sm:grid-cols-2">
-                            <div><label for="template-search" class="ft-field-label">Buscar un diseño</label><input id="template-search" type="search" x-model.debounce.150ms="templateSearch" placeholder="Nombre de la plantilla…" class="ft-input"></div>
-                            <div><label for="template-paper-format" class="ft-field-label">Tamaño de papel</label><select id="template-paper-format" x-model="templatePaperFormat" class="ft-input"><option value="">Todos los tamaños</option>@foreach($paperFormats as $key => $paper)<option value="{{ $key }}">{{ $paper['name'] }}</option>@endforeach</select></div>
-                            <div><label for="template-orientation" class="ft-field-label">Orientación</label><select id="template-orientation" x-model="templateOrientation" class="ft-input"><option value="">Todas</option><option value="landscape">Horizontal</option><option value="portrait">Vertical</option></select></div>
+                            <div><label for="template-search" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Buscar un diseño</label><input id="template-search" type="search" x-model.debounce.150ms="templateSearch" placeholder="Nombre de la plantilla…" class="ft-input"></div>
+                            <div><label for="template-paper-format" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tamaño de papel</label><select id="template-paper-format" x-model="templatePaperFormat" class="ft-input"><option value="">Todos los tamaños</option>@foreach($paperFormats as $key => $paper)<option value="{{ $key }}">{{ $paper['name'] }}</option>@endforeach</select></div>
+                            <div><label for="template-orientation" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Orientación</label><select id="template-orientation" x-model="templateOrientation" class="ft-input"><option value="">Todas</option><option value="landscape">Horizontal</option><option value="portrait">Vertical</option></select></div>
                         </div>
                         <p class="text-xs text-muted" aria-live="polite"><span x-text="matchingTemplateCount">{{ $templates->count() }}</span> diseño(s) disponibles para esta unidad.</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 max-h-[580px] overflow-y-auto p-1">
@@ -384,14 +383,14 @@
                         <p x-show="matchingTemplateCount === 0" x-cloak class="ft-form-note">No hay diseños que coincidan. Prueba otro nombre o formato, o utiliza la opción predeterminada.</p>
                         <div class="ft-form-note" aria-live="polite"><strong class="text-brand">Diseño elegido:</strong> <span x-text="selectedTemplateId ? templateData[selectedTemplateId]?.name : 'Predeterminada disponible para la unidad'"></span></div>
                         @error('certificate_template_id')<p class="ft-field-error">{{ $message }}</p>@enderror
+                        <div class="max-w-xl">
+                            <label for="custom_title" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Título especial del certificado (opcional)</label>
+                            <input type="text" name="custom_title" id="custom_title" value="{{ old('custom_title') }}" maxlength="255" class="ft-input w-full" placeholder="Ej: CERTIFICADO DE APROBACIÓN CON MENCIÓN DE HONOR">
+                            @error('custom_title')<p class="ft-field-error">{{ $message }}</p>@enderror
+                        </div>
                     </fieldset>
                 </div>
             </div>
-            <div class="max-w-xl">
-                    <label for="custom_title" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Título especial del certificado (opcional)</label>
-                    <input type="text" name="custom_title" id="custom_title" value="{{ old('custom_title') }}" maxlength="255" class="ft-input w-full" placeholder="Ej: CERTIFICADO DE APROBACIÓN CON MENCIÓN DE HONOR">
-                    @error('custom_title')<p class="ft-field-error">{{ $message }}</p>@enderror
-                </div>
             <!-- BOTONES DE ACCIÓN -->
             <div class="ft-form-actions">
                 <a href="{{ route('activities.index') }}" class="px-5 py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900">

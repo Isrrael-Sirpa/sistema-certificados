@@ -88,6 +88,7 @@ Route::middleware(['auth', EnsureOrganizationalUnitAccess::class])->group(functi
     Route::patch('/actividades/{activity}/participantes/{beneficiary}', [ActivityController::class, 'updateParticipant'])->name('activities.participants.update');
     Route::patch('/actividades/{activity}/participantes/{beneficiary}/confirmacion-pago', [ActivityController::class, 'updatePaymentConfirmation'])->name('activities.participants.payment');
     Route::delete('/actividades/{activity}/participantes/{beneficiary}', [ActivityController::class, 'removeParticipant'])->name('activities.participants.remove');
+    Route::get('/actividades/{activity}/available-beneficiaries', [ActivityController::class, 'availableBeneficiaries'])->name('activities.available-beneficiaries');
     Route::post('/actividades/{activity}/participantes/emitir-certificados', [ActivityController::class, 'issueToRoster'])->name('activities.participants.issue-certificates');
     Route::get('/actividades/{activity}/descargar-zip', [ActivityController::class, 'downloadZip'])->name('activities.download-zip');
     Route::post('/actividades/{activity}/portal-publico/visibilidad-masiva', [ActivityController::class, 'bulkPortalVisibility'])->name('activities.portal-visibility.bulk');

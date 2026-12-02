@@ -357,7 +357,6 @@ class MultiCareerTenancyAndRolesTest extends TestCase
             'last_name' => 'Histórica',
             'primary_organizational_unit_id' => $this->unitQuimica->id,
         ]);
-
         $certificateService = app(CertificateService::class);
         $cert = $certificateService->issueCertificate([
             'beneficiary_id' => $student->id,
@@ -392,11 +391,15 @@ class MultiCareerTenancyAndRolesTest extends TestCase
             'last_name' => 'Portfolio',
             'primary_organizational_unit_id' => $this->unitQuimica->id,
         ]);
+        $student->registrationNumbers()->create([
+            'organizational_unit_id' => $this->unitQuimica->id,
+            'registration_number' => 'RU-PORTFOLIO-6006006',
+        ]);
 
         // Ver portafolio del estudiante
         $response = $this->actingAs($this->jefeQuimica)->get(route('beneficiaries.show', $student));
         $response->assertOk();
         $response->assertSee('Portafolio Académico 360°');
-        $response->assertSee('Carrera: Carrera de Química Industrial');
+        $response->assertSee('Unidad: [QUI] Carrera de Química Industrial');
     }
 }

@@ -17,9 +17,12 @@ use App\Services\CertificatePdfService;
 use App\Services\CertificateService;
 use App\Services\CertificateSnapshotService;
 use App\Services\PaperSizeService;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -102,7 +105,7 @@ class ActivityController extends Controller
             'description' => ['nullable', 'string'],
             'activity_type' => ['required', 'string', 'max:80'],
             'certificate_type_id' => ['nullable', 'exists:certificate_types,id'],
-            'min_passing_score' => ['nullable', 'numeric', 'decimal:0,2', 'between:0,999.99'],
+            'min_passing_score' => ['nullable', 'numeric', 'decimal:0,2', 'between:51,100'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'academic_hours' => ['required', 'integer', 'min:0', 'max:1000'],
@@ -118,7 +121,6 @@ class ActivityController extends Controller
             'allowed_unit_ids.*' => ['exists:organizational_units,id'],
             'organizational_unit_id' => [Rule::excludeIf(! $user->isAdmin()), 'nullable', 'integer', Rule::exists('organizational_units', 'id')->where('is_active', true)],
             'location' => ['nullable', 'string', 'max:255'],
-            'organizer' => ['nullable', 'string', 'max:255'],
             'responsible_authority' => ['nullable', 'string', 'max:255'],
             'status' => ['required', 'string', 'in:activa,finalizada,cancelada'],
 
@@ -134,7 +136,7 @@ class ActivityController extends Controller
         $activityData = collect($validated)->only([
             'name', 'description', 'activity_type', 'certificate_type_id', 'min_passing_score',
             'start_date', 'end_date', 'academic_hours', 'resolution_number',
-            'location', 'organizer', 'responsible_authority', 'status',
+            'location', 'responsible_authority', 'status',
         ])->toArray();
 
         $activityData['requires_payment'] = $request->boolean('requires_payment');
@@ -142,6 +144,7 @@ class ActivityController extends Controller
 
         $activityData['organizational_unit_id'] = $validated['organizational_unit_id']
             ?? ($user->organizationalUnit?->is_active ? $user->organizational_unit_id : null);
+        $activityData['organizer'] = OrganizationalUnit::find($activityData['organizational_unit_id'])?->name;
         $activityData['target_audience_mode'] = $validated['target_audience_mode']
             ?? ($activityData['organizational_unit_id'] ? Activity::AUDIENCE_OWN_UNIT : Activity::AUDIENCE_ALL_FACULTY);
 
@@ -155,8 +158,13 @@ class ActivityController extends Controller
             ]);
         }
 
-        if ($activity->target_audience_mode === Activity::AUDIENCE_SPECIFIC_UNITS && ! empty($validated['allowed_unit_ids'])) {
-            $activity->allowedUnits()->sync($validated['allowed_unit_ids']);
+        if ($activity->target_audience_mode === Activity::AUDIENCE_SPECIFIC_UNITS) {
+            $activity->allowedUnits()->sync(collect($validated['allowed_unit_ids'] ?? [])
+                ->push($activity->organizational_unit_id)
+                ->filter()
+                ->unique()
+                ->values()
+                ->all());
         }
 
         if ($activity->certificate_type_id || ! empty($validated['certificate_template_id']) || ! empty($validated['validity_mode']) || ! empty($validated['custom_title']) || ! empty($validated['modality'])) {
@@ -211,11 +219,6 @@ class ActivityController extends Controller
             ->reject(fn (Certificate $certificate): bool => $certificate->isRevoked())
             ->keyBy('beneficiary_id');
 
-        $beneficiaries = Beneficiary::query()
-            ->select(['id', 'document_type', 'document_number', 'first_name', 'last_name', 'academic_title'])
-            ->orderBy('last_name')
-            ->orderBy('first_name')
-            ->get();
         $types = CertificateType::where('is_active', true)->get();
         $templates = CertificateTemplate::where('is_active', true)
             ->forUnit($activity->organizational_unit_id)
@@ -226,7 +229,76 @@ class ActivityController extends Controller
 
         $paperFormats = $paperSizeService->formats();
 
-        return view('activities.show', compact('activity', 'participants', 'issuedCertificatesByBenId', 'beneficiaries', 'types', 'templates', 'config', 'signatures', 'units', 'paperFormats', 'visibleCertificatesCount', 'hiddenCertificatesCount'));
+        return view('activities.show', compact('activity', 'participants', 'issuedCertificatesByBenId', 'types', 'templates', 'config', 'signatures', 'units', 'paperFormats', 'visibleCertificatesCount', 'hiddenCertificatesCount'));
+    }
+
+    public function availableBeneficiaries(Request $request, Activity $activity): JsonResponse
+    {
+        abort_unless($request->user()->canAccessOrganizationalUnit($activity->organizational_unit_id), 403);
+
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+        $search = trim($validated['q'] ?? '');
+        $activity->loadMissing('allowedUnits:id');
+
+        $query = Beneficiary::query()
+            ->select(['id', 'document_type', 'document_number', 'first_name', 'last_name', 'academic_title'])
+            ->whereDoesntHave('activities', fn ($activities) => $activities->whereKey($activity->id));
+
+        if (! $activity->isCareerAllowed(null)) {
+            $eligibleUnitIds = collect([$activity->organizational_unit_id])
+                ->merge($activity->allowedUnits->modelKeys())
+                ->filter()
+                ->map(fn ($unitId): int => (int) $unitId)
+                ->unique()
+                ->values();
+
+            $query->where(function ($beneficiaries) use ($eligibleUnitIds): void {
+                if ($eligibleUnitIds->isEmpty()) {
+                    $beneficiaries->whereRaw('1 = 0');
+
+                    return;
+                }
+
+                $beneficiaries->whereIn('primary_organizational_unit_id', $eligibleUnitIds)
+                    ->orWhereHas('registrationNumbers', fn ($registrationNumbers) => $registrationNumbers
+                        ->whereIn('organizational_unit_id', $eligibleUnitIds));
+            });
+
+            if ($eligibleUnitIds->isNotEmpty()) {
+                $query->with(['registrationNumbers' => fn ($registrationNumbers) => $registrationNumbers
+                    ->whereIn('organizational_unit_id', $eligibleUnitIds)
+                    ->select(['id', 'beneficiary_id', 'organizational_unit_id'])]);
+            }
+        }
+
+        if ($search !== '') {
+            $query->where(function ($beneficiaries) use ($search): void {
+                $beneficiaries->where('document_number', 'like', "%{$search}%")
+                    ->orWhere('first_name', 'like', "%{$search}%")
+                    ->orWhere('last_name', 'like', "%{$search}%")
+                    ->orWhere('academic_title', 'like', "%{$search}%")
+                    ->orWhereHas('registrationNumbers', fn ($registrationNumbers) => $registrationNumbers
+                        ->where('registration_number', 'like', "%{$search}%"));
+            });
+        }
+
+        $beneficiaries = $query
+            ->addSelect('primary_organizational_unit_id')
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->paginate(25)
+            ->through(fn (Beneficiary $beneficiary): array => [
+                'id' => $beneficiary->id,
+                'full_title_name' => $beneficiary->full_title_name,
+                'formatted_document' => $beneficiary->formatted_document,
+                'registration_number_id' => $activity->isCareerAllowed($beneficiary->primary_organizational_unit_id)
+                    ? null
+                    : $beneficiary->registrationNumbers->first()?->id,
+            ]);
+
+        return response()->json($beneficiaries);
     }
 
     public function bulkPortalVisibility(Request $request, Activity $activity): RedirectResponse
@@ -386,7 +458,7 @@ class ActivityController extends Controller
             'description' => ['nullable', 'string'],
             'activity_type' => ['required', 'string', 'max:80'],
             'certificate_type_id' => ['nullable', 'exists:certificate_types,id'],
-            'min_passing_score' => ['nullable', 'numeric', 'decimal:0,2', 'between:0,999.99'],
+            'min_passing_score' => ['nullable', 'numeric', 'decimal:0,2', 'between:51,100'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'academic_hours' => ['required', 'integer', 'min:0', 'max:1000'],
@@ -401,7 +473,6 @@ class ActivityController extends Controller
             'organizational_unit_id' => [Rule::excludeIf(! $request->user()->isAdmin()), 'nullable', 'integer', Rule::exists('organizational_units', 'id')
                 ->where(fn ($query) => $query->where(fn ($units) => $units->where('is_active', true)->orWhere('id', $activity->organizational_unit_id)))],
             'location' => ['nullable', 'string', 'max:255'],
-            'organizer' => ['nullable', 'string', 'max:255'],
             'responsible_authority' => ['nullable', 'string', 'max:255'],
             'status' => ['required', 'string', 'in:activa,finalizada,cancelada'],
 
@@ -434,7 +505,7 @@ class ActivityController extends Controller
         $activityData = collect($validated)->only([
             'name', 'description', 'activity_type', 'certificate_type_id', 'min_passing_score',
             'start_date', 'end_date', 'academic_hours', 'resolution_number',
-            'target_audience_mode', 'location', 'organizer', 'responsible_authority', 'status',
+            'target_audience_mode', 'location', 'responsible_authority', 'status',
         ])->toArray();
 
         $previousResolutionDocumentPath = $activity->resolution_document_path;
@@ -452,6 +523,9 @@ class ActivityController extends Controller
             $activityData['organizational_unit_id'] = $validated['organizational_unit_id'];
         }
 
+        $organizationalUnitId = $activityData['organizational_unit_id'] ?? $activity->organizational_unit_id;
+        $activityData['organizer'] = OrganizationalUnit::find($organizationalUnitId)?->name;
+
         $activity->update(array_merge($activityData, $pricing));
         if (array_key_exists('resolution_document_path', $activityData) && $previousResolutionDocumentPath) {
             Storage::disk('local')->delete($previousResolutionDocumentPath);
@@ -464,7 +538,12 @@ class ActivityController extends Controller
         }
 
         if ($activity->target_audience_mode === Activity::AUDIENCE_SPECIFIC_UNITS) {
-            $activity->allowedUnits()->sync($validated['allowed_unit_ids'] ?? []);
+            $activity->allowedUnits()->sync(collect($validated['allowed_unit_ids'] ?? [])
+                ->push($activity->organizational_unit_id)
+                ->filter()
+                ->unique()
+                ->values()
+                ->all());
         } else {
             $activity->allowedUnits()->detach();
         }
@@ -548,7 +627,7 @@ class ActivityController extends Controller
 
         $validated = $request->validate([
             'certificate_type_id' => ['nullable', 'exists:certificate_types,id'],
-            'min_passing_score' => ['nullable', 'numeric', 'decimal:0,2', 'between:0,999.99'],
+            'min_passing_score' => ['nullable', 'numeric', 'decimal:0,2', 'between:51,100'],
             'certificate_template_id' => ['nullable', 'exists:certificate_templates,id'],
             'validity_mode' => ['nullable', 'string', 'in:permanent,temporal,custom'],
             'validity_years' => ['nullable', 'integer', 'min:1', 'max:50'],
@@ -616,8 +695,9 @@ class ActivityController extends Controller
         $typeId = array_key_exists('certificate_type_id', $validated) ? $validated['certificate_type_id'] : $activity?->certificate_type_id;
         $minimum = array_key_exists('min_passing_score', $validated) ? $validated['min_passing_score'] : $activity?->min_passing_score;
 
-        if ($minimum === null && $typeId && CertificateType::whereKey($typeId)->where('has_score', true)->exists()) {
-            throw ValidationException::withMessages(['min_passing_score' => 'Indica la nota mínima de aprobación para esta actividad.']);
+        if ($typeId && CertificateType::whereKey($typeId)->where('has_score', true)->exists()
+            && ($minimum === null || (float) $minimum < 51 || (float) $minimum > 100)) {
+            throw ValidationException::withMessages(['min_passing_score' => 'Indica una nota mínima de aprobación entre 51 y 100 para esta actividad.']);
         }
     }
 
@@ -718,7 +798,7 @@ class ActivityController extends Controller
             }
 
             // Restricción de carrera/resolución
-            if ($participant && ! $activity->isCareerAllowed($participant->primary_organizational_unit_id)) {
+            if ($participant && ! $activity->isParticipantCareerAllowed($participant, $participant->pivot->registration_number_id)) {
                 $skipped++;
                 $ineligibleCount++;
 
@@ -792,7 +872,7 @@ class ActivityController extends Controller
 
         $file = $request->file('file');
         $extension = strtolower($file->getClientOriginalExtension());
-        if (! in_array($extension, ['xlsx', 'csv', 'txt'])) {
+        if (! in_array($extension, ['xlsx', 'xls', 'csv', 'txt'])) {
             if ($request->wantsJson()) {
                 return response()->json(['error' => 'Formato no soportado. Suba un archivo .xlsx o .csv.'], 422);
             }
@@ -811,18 +891,40 @@ class ActivityController extends Controller
             }
 
             return back()->with('success', 'Nómina analizada exitosamente. Revise el diagnóstico.');
-        } catch (\Throwable $e) {
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (AuthorizationException $e) {
+            throw $e;
+        } catch (\InvalidArgumentException $e) {
+            Log::warning('La nómina de la actividad no pudo procesarse.', [
+                'activity_id' => $activity->id,
+                'user_id' => $request->user()?->id,
+                'message' => $e->getMessage(),
+            ]);
+
             if ($request->wantsJson()) {
                 return response()->json(['error' => $e->getMessage()], 422);
             }
 
-            return back()->with('error', 'Error al procesar la nómina: '.$e->getMessage());
+            return back()->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('No se pudo analizar la nómina de la actividad.', [
+                'activity_id' => $activity->id,
+                'user_id' => $request->user()?->id,
+                'exception' => $e,
+            ]);
+
+            if ($request->wantsJson()) {
+                return response()->json(['error' => 'No se pudo analizar la nómina. Verifique el archivo e inténtelo nuevamente.'], 422);
+            }
+
+            return back()->with('error', 'No se pudo analizar la nómina. Verifique el archivo e inténtelo nuevamente.');
         }
     }
 
     /**
      * Confirma la emisión masiva de certificados para la nómina analizada.
-     * Registra a los nuevos estudiantes en el padrón y reutiliza a los existentes.
+     * Emite certificados para participantes ya registrados en el padrón.
      */
     public function confirmRosterIssuance(Request $request, Activity $activity, BeneficiaryImportService $importService, CertificateService $certificateService)
     {
@@ -842,6 +944,7 @@ class ActivityController extends Controller
 
         $preview = session("activity_roster_preview_{$activity->id}");
         $rows = $request->input('rows') ?? ($preview['rows'] ?? []);
+        $unregisteredRows = collect($preview['rows'] ?? $rows)->where('status', 'not_registered')->values()->all();
 
         if (empty($rows)) {
             if ($request->wantsJson()) {
@@ -875,24 +978,53 @@ class ActivityController extends Controller
                     'success' => true,
                     'message' => $msg,
                     'result' => $result,
+                    'not_registered_count' => count($unregisteredRows),
                 ]);
             }
 
-            return redirect()->route('activities.show', $activity)->with($result['issued_count'] > 0 ? 'success' : 'warning', $msg);
-        } catch (\Throwable $e) {
-            if ($request->wantsJson()) {
-                return response()->json(['error' => $e->getMessage()], 422);
+            $redirect = redirect()->route('activities.show', $activity)
+                ->with($result['issued_count'] > 0 ? 'success' : 'warning', $msg);
+
+            if ($unregisteredRows !== []) {
+                $redirect->with('activity_unregistered_rows', $unregisteredRows)
+                    ->with('activity_unregistered_headers', $preview['headers'] ?? [])
+                    ->with('activity_unregistered_mapped_columns', $preview['mapped_columns'] ?? []);
             }
 
-            return back()->with('error', 'Error al emitir los certificados: '.$e->getMessage());
+            return $redirect;
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (AuthorizationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            Log::error('No se pudo procesar la emisión masiva de certificados.', [
+                'activity_id' => $activity->id,
+                'user_id' => $request->user()?->id,
+                'exception' => $e,
+            ]);
+
+            if ($request->wantsJson()) {
+                return response()->json(['error' => 'No se pudo procesar la emisión de certificados. Inténtelo nuevamente.'], 422);
+            }
+
+            return back()->with('error', 'No se pudo procesar la emisión de certificados. Inténtelo nuevamente.');
         }
     }
 
     /**
      * Genera y descarga todos los certificados vigentes de esta actividad en un archivo ZIP.
      */
-    public function downloadZip(Activity $activity, CertificatePdfService $pdfService)
+    public function downloadZip(Request $request, Activity $activity, CertificatePdfService $pdfService)
     {
+        set_time_limit(180);
+
+        abort_unless(
+            $request->user()->isSuperAdmin()
+                || ($activity->organizational_unit_id !== null
+                    && (int) $request->user()->organizational_unit_id === (int) $activity->organizational_unit_id),
+            403
+        );
+
         $certificates = $activity->certificates()
             ->notRevoked()
             ->with(['beneficiary', 'certificateType', 'certificateTemplate'])
@@ -911,35 +1043,71 @@ class ActivityController extends Controller
         $zipFileName = "certificados_{$slugName}_".now()->format('Ymd_His').'.zip';
         $zipFilePath = $tempDir.DIRECTORY_SEPARATOR.$zipFileName;
 
-        $zip = new ZipArchive;
-        if ($zip->open($zipFilePath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-            return back()->with('error', 'No se pudo crear el archivo comprimido ZIP.');
-        }
+        $zip = null;
+        $archive = null;
+        $zipIsOpen = false;
+        $responseWillDeleteZip = false;
 
-        $count = 0;
-        foreach ($certificates as $cert) {
-            try {
-                $pdfBinary = $pdfService->render($cert)->output();
-                $cleanBenName = Str::slug($cert->beneficiary->full_name);
-                $doc = $cert->beneficiary->document_number;
-                $pdfFileName = "{$cert->certificate_code}_{$cleanBenName}_{$doc}.pdf";
+        try {
+            if (class_exists(ZipArchive::class)) {
+                $zip = new ZipArchive;
+                if ($zip->open($zipFilePath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+                    return back()->with('error', 'No se pudo crear el archivo comprimido ZIP.');
+                }
+                $zipIsOpen = true;
+            } else {
+                try {
+                    $archive = new \PharData($zipFilePath, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS, null, \Phar::ZIP);
+                } catch (\Throwable) {
+                    return back()->with('error', 'El servidor no dispone de un lector ZIP compatible para crear el archivo de descarga.');
+                }
+            }
 
-                $zip->addFromString($pdfFileName, $pdfBinary);
-                $count++;
-            } catch (\Throwable $e) {
-                continue;
+            $count = 0;
+            foreach ($certificates as $cert) {
+                try {
+                    $pdfBinary = $pdfService->render($cert)->output();
+                    $cleanBenName = Str::slug($cert->beneficiary->full_name);
+                    $doc = $cert->beneficiary->document_number;
+                    $pdfFileName = "{$cert->certificate_code}_{$cleanBenName}_{$doc}.pdf";
+
+                    if ($zip instanceof ZipArchive) {
+                        $zip->addFromString($pdfFileName, $pdfBinary);
+                    } elseif ($archive instanceof \PharData) {
+                        $archive->addFromString($pdfFileName, $pdfBinary);
+                    }
+                    $count++;
+                } catch (\Throwable $e) {
+                    continue;
+                }
+            }
+
+            if ($zip instanceof ZipArchive) {
+                $zip->close();
+                $zipIsOpen = false;
+            }
+            $archive = null;
+
+            if (! file_exists($zipFilePath) || filesize($zipFilePath) === 0 || $count === 0) {
+                return back()->with('error', 'No se pudieron empaquetar los certificados en el archivo ZIP.');
+            }
+
+            $response = response()->download($zipFilePath, $zipFileName, [
+                'Content-Type' => 'application/zip',
+            ])->deleteFileAfterSend(true);
+            $responseWillDeleteZip = true;
+
+            return $response;
+        } finally {
+            if ($zipIsOpen) {
+                $zip->close();
+            }
+            $archive = null;
+
+            if (! $responseWillDeleteZip && file_exists($zipFilePath)) {
+                unlink($zipFilePath);
             }
         }
-
-        $zip->close();
-
-        if (! file_exists($zipFilePath) || filesize($zipFilePath) === 0 || $count === 0) {
-            return back()->with('error', 'No se pudieron empaquetar los certificados en el archivo ZIP.');
-        }
-
-        return response()->download($zipFilePath, $zipFileName, [
-            'Content-Type' => 'application/zip',
-        ])->deleteFileAfterSend(true);
     }
 
     /**
@@ -957,7 +1125,7 @@ class ActivityController extends Controller
 
         $file = $request->file('file');
         $extension = strtolower($file->getClientOriginalExtension());
-        if (! in_array($extension, ['xlsx', 'csv', 'txt'])) {
+        if (! in_array($extension, ['xlsx', 'xls', 'csv', 'txt'])) {
             return back()->with('error', 'Formato no soportado. Suba un archivo .xlsx o .csv.');
         }
 
@@ -969,8 +1137,9 @@ class ActivityController extends Controller
             }
 
             $result = $importService->enrollParticipantsFromRows($preview['rows'], $activity, $request->user());
+            $unregisteredRows = collect($preview['rows'])->where('status', 'not_registered')->values()->all();
 
-            $msg = "Nómina cargada exitosamente: {$result['enrolled_count']} participante(s) agregado(s) a este evento ({$result['new_students_count']} nuevo(s) registrado(s) en el padrón).";
+            $msg = "Nómina procesada: {$result['enrolled_count']} participante(s) agregado(s) a este evento.";
             if ($result['already_enrolled_count'] > 0) {
                 $msg .= " ({$result['already_enrolled_count']} ya estaban registrados en la lista).";
             }
@@ -978,9 +1147,36 @@ class ActivityController extends Controller
                 $msg .= " Se conservaron sin cambios {$result['locked_count']} calificación(es) con certificado emitido.";
             }
 
-            return redirect()->route('activities.show', $activity)->with('success', $msg);
+            $redirect = redirect()->route('activities.show', $activity)
+                ->with(($result['enrolled_count'] > 0 || $result['already_enrolled_count'] > 0 || $result['locked_count'] > 0) ? 'success' : 'warning', $msg);
+
+            if ($unregisteredRows !== []) {
+                $redirect->with('activity_unregistered_rows', $unregisteredRows)
+                    ->with('activity_unregistered_headers', $preview['headers'] ?? [])
+                    ->with('activity_unregistered_mapped_columns', $preview['mapped_columns'] ?? []);
+            }
+
+            return $redirect;
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (AuthorizationException $e) {
+            throw $e;
+        } catch (\InvalidArgumentException $e) {
+            Log::warning('La nómina de la actividad no pudo procesarse.', [
+                'activity_id' => $activity->id,
+                'user_id' => $request->user()?->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', $e->getMessage());
         } catch (\Throwable $e) {
-            return back()->with('error', 'Error al procesar la nómina: '.$e->getMessage());
+            Log::error('No se pudo guardar la nómina de la actividad.', [
+                'activity_id' => $activity->id,
+                'user_id' => $request->user()?->id,
+                'exception' => $e,
+            ]);
+
+            return back()->with('error', 'No se pudo guardar la nómina. Verifique el archivo e inténtelo nuevamente.');
         }
     }
 
@@ -991,9 +1187,10 @@ class ActivityController extends Controller
     {
         $validated = $request->validate([
             'beneficiary_id' => ['required', 'exists:beneficiaries,id'],
+            'registration_number_id' => ['nullable', 'integer', 'exists:beneficiary_registration_numbers,id'],
             'role' => ['nullable', 'string', 'max:50'],
-            'score' => ['nullable', 'numeric', 'min:0', 'max:1000'],
-            'score_label' => ['nullable', 'string', 'max:100'],
+            'score' => [Rule::excludeIf(fn (): bool => ! $activity->certificateType?->supportsScore()), 'nullable', 'numeric', 'min:0', 'max:100'],
+            'score_label' => [Rule::excludeIf(fn (): bool => ! $activity->certificateType?->supportsScore()), 'nullable', 'string', 'max:100'],
         ]);
 
         return DB::transaction(fn (): RedirectResponse => $this->enrollParticipantManually(
@@ -1006,6 +1203,9 @@ class ActivityController extends Controller
         abort_unless($request->user()->canAccessOrganizationalUnit($activity->organizational_unit_id), 403);
         $beneficiaryId = (int) $validated['beneficiary_id'];
         $beneficiary = Beneficiary::findOrFail($beneficiaryId);
+        $registrationNumber = isset($validated['registration_number_id'])
+            ? $beneficiary->registrationNumbers()->whereKey($validated['registration_number_id'])->firstOrFail()
+            : null;
 
         if ($activity->participants()->where('beneficiaries.id', $beneficiaryId)->exists()) {
             return redirect()->route('activities.show', $activity)->with('warning', 'El estudiante ya se encuentra registrado en la nómina de esta actividad.');
@@ -1022,9 +1222,12 @@ class ActivityController extends Controller
 
         $certType = $activity->certificateType;
         $minScore = $certType?->supportsScore() ? $activity->min_passing_score : null;
-        $score = isset($validated['score']) && $validated['score'] !== '' ? (float) $validated['score'] : null;
+        $supportsScore = $certType?->supportsScore() ?? false;
+        $score = $supportsScore && isset($validated['score']) && $validated['score'] !== '' ? (float) $validated['score'] : null;
 
-        $isAllowed = $activity->isCareerAllowed($beneficiary->primary_organizational_unit_id);
+        $participantUnitId = $registrationNumber?->organizational_unit_id
+            ?? $beneficiary->primary_organizational_unit_id;
+        $isAllowed = $activity->isCareerAllowed($participantUnitId);
         $resText = $activity->resolution_number ? "según Resolución {$activity->resolution_number}" : 'por restricción de unidad';
         $ineligibilityReason = $isAllowed ? null : "Carrera no autorizada ({$resText})";
 
@@ -1032,8 +1235,9 @@ class ActivityController extends Controller
 
         $activity->participants()->attach($beneficiaryId, [
             'role' => $validated['role'] ?? 'Participante',
+            'registration_number_id' => $registrationNumber?->id,
             'score' => $score,
-            'score_label' => $validated['score_label'] ?? null,
+            'score_label' => $supportsScore ? ($validated['score_label'] ?? null) : null,
             'career_eligible' => $isAllowed,
             'ineligibility_reason' => $ineligibilityReason,
             'status' => $participantStatus,
@@ -1053,8 +1257,8 @@ class ActivityController extends Controller
     {
         $validated = $request->validate([
             'role' => ['nullable', 'string', 'max:50'],
-            'score' => ['nullable', 'numeric', 'min:0', 'max:1000'],
-            'score_label' => ['nullable', 'string', 'max:100'],
+            'score' => [Rule::excludeIf(fn (): bool => ! $activity->certificateType?->supportsScore()), 'nullable', 'numeric', 'min:0', 'max:100'],
+            'score_label' => [Rule::excludeIf(fn (): bool => ! $activity->certificateType?->supportsScore()), 'nullable', 'string', 'max:100'],
         ]);
 
         return DB::transaction(function () use ($request, $activity, $beneficiary, $validated): RedirectResponse {
@@ -1069,16 +1273,17 @@ class ActivityController extends Controller
                 ->where('beneficiary_id', $beneficiary->id)->firstOrFail();
             $oldValues = $participant->only(['role', 'score', 'score_label']);
             $certType = $activity->certificateType;
-            $score = isset($validated['score']) ? (float) $validated['score'] : null;
+            $supportsScore = $certType?->supportsScore() ?? false;
+            $score = $supportsScore && isset($validated['score']) ? (float) $validated['score'] : null;
             $minimum = $certType?->supportsScore() ? $activity->min_passing_score : null;
             $isFailing = $minimum !== null && $score !== null && $score < $minimum;
-            $isAllowed = $activity->isCareerAllowed($beneficiary->primary_organizational_unit_id);
+            $isAllowed = $activity->isParticipantCareerAllowed($beneficiary, $participant->registration_number_id);
             $resText = $activity->resolution_number ? "según Resolución {$activity->resolution_number}" : 'por restricción de unidad';
 
             $activity->participants()->updateExistingPivot($beneficiary->id, [
                 'role' => $validated['role'] ?? 'Participante',
                 'score' => $score,
-                'score_label' => $validated['score_label'] ?? null,
+                'score_label' => $supportsScore ? ($validated['score_label'] ?? null) : null,
                 'career_eligible' => $isAllowed,
                 'ineligibility_reason' => $isAllowed ? null : "Carrera no autorizada ({$resText})",
                 'status' => ! $isAllowed ? 'observado' : ($isFailing ? 'reprobado' : 'inscrito'),
@@ -1086,7 +1291,7 @@ class ActivityController extends Controller
 
             AuditLog::log('participant_academic_record_updated', "Datos académicos de {$beneficiary->full_name} actualizados en '{$activity->name}'", $activity,
                 ['beneficiary_id' => $beneficiary->id, ...$oldValues],
-                ['beneficiary_id' => $beneficiary->id, 'score' => $score, 'score_label' => $validated['score_label'] ?? null, 'role' => $validated['role'] ?? 'Participante']);
+                ['beneficiary_id' => $beneficiary->id, 'score' => $score, 'score_label' => $supportsScore ? ($validated['score_label'] ?? null) : null, 'role' => $validated['role'] ?? 'Participante']);
 
             return redirect()->route('activities.show', $activity)->with('success', "Datos de {$beneficiary->full_name} actualizados en la nómina.");
         }, attempts: 3);
@@ -1182,8 +1387,16 @@ class ActivityController extends Controller
             $msg = $this->issuanceSummary($result);
 
             return redirect()->route('activities.show', $activity)->with($result['issued_count'] > 0 ? 'success' : 'warning', $msg);
+        } catch (ValidationException|AuthorizationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
-            return back()->with('error', 'Error al emitir los certificados: '.$e->getMessage());
+            Log::error('No se pudo emitir la nómina de certificados de la actividad.', [
+                'activity_id' => $activity->id,
+                'user_id' => $request->user()?->id,
+                'exception' => $e,
+            ]);
+
+            return back()->with('error', 'No se pudieron emitir los certificados. Inténtelo nuevamente.');
         }
     }
 

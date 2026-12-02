@@ -330,11 +330,22 @@ class CertificateTemplateController extends Controller
                 ]
             );
 
-            AuditLog::log(
-                'template_updated',
-                "Plantilla '{$currentTemplate->name}' actualizada a versión {$newVersionNumber}.0",
-                $currentTemplate
-            );
+            $hasRecentAutosaveAudit = ! empty($validated['expected_revision'])
+                && AuditLog::query()
+                    ->where('action', 'template_updated')
+                    ->where('user_id', $request->user()->id)
+                    ->where('entity_type', CertificateTemplate::class)
+                    ->where('entity_id', $currentTemplate->id)
+                    ->where('created_at', '>=', now()->subMinutes(5))
+                    ->exists();
+
+            if (! $isAutosave && ! $hasRecentAutosaveAudit) {
+                AuditLog::log(
+                    'template_updated',
+                    "Plantilla '{$currentTemplate->name}' actualizada a versión {$newVersionNumber}.0",
+                    $currentTemplate
+                );
+            }
 
             return [
                 'conflict' => false,
@@ -521,6 +532,7 @@ class CertificateTemplateController extends Controller
             'validity_type' => ['nullable', 'string', 'in:permanent,years,custom'],
             'issue_date' => ['nullable', 'date_format:Y-m-d'],
             'expiration_date' => ['required_if:validity_type,custom', 'nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
+            'beneficiary_registration_number' => ['nullable', 'string', 'max:80'],
         ];
         if ($request->isMethod('post')) {
             $rules['schema_json'] = ['required', 'string', 'max:2000000'];
@@ -610,6 +622,9 @@ class CertificateTemplateController extends Controller
         $dummyCertificate->setRelation('activity', $activity);
         $dummyCertificate->setRelation('certificateType', $type);
         $dummyCertificate->setRelation('certificateTemplate', $previewTemplate);
+        $dummyCertificate->setAttribute('custom_fields_data', [
+            'beneficiary_registration_number' => $sample['beneficiary_registration_number'] ?? '',
+        ]);
 
         $preparationMs = (hrtime(true) - $startedAt) / 1_000_000;
         $generationStartedAt = hrtime(true);
@@ -649,8 +664,11 @@ class CertificateTemplateController extends Controller
             $context = [
                 'beneficiary' => [
                     'name' => $sampleCertificate->beneficiary_name,
+                    'full_name' => $sampleCertificate->beneficiary_full_name,
+                    'academic_title' => $sampleCertificate->beneficiary_academic_title,
                     'document' => $sampleCertificate->beneficiary_document,
                 ],
+                'registration_number' => $sampleCertificate->beneficiary_registration_number,
                 'activity' => [
                     'name' => $sampleCertificate->activity_name,
                     'hours' => $sampleCertificate->academic_hours,
@@ -668,8 +686,8 @@ class CertificateTemplateController extends Controller
             ];
 
             foreach ($schema['elements'] as &$el) {
-                if (($el['type'] ?? '') === 'text' && ! empty($el['content'])) {
-                    $el['resolved_content'] = $this->templateEngine->interpolate($el['content'], $context);
+                if (in_array($el['type'] ?? '', TemplateEngineService::TEXT_ELEMENT_TYPES, true) && ! empty($el['content'])) {
+                    $el['resolved_content'] = $this->templateEngine->interpolateElement($el, $context);
                 }
             }
             unset($el);
@@ -695,7 +713,10 @@ class CertificateTemplateController extends Controller
             'issue_date' => now()->translatedFormat('d \d\e F \d\e Y'),
             'expiration_date' => now()->addYears(3)->translatedFormat('d \d\e F \d\e Y'),
             'beneficiary_name' => 'Univ. Rodrigo Quispe Mamani',
+            'beneficiary_full_name' => 'Rodrigo Quispe Mamani',
+            'beneficiary_academic_title' => 'Univ.',
             'beneficiary_document' => 'CI: 8493021 LP',
+            'beneficiary_registration_number' => '2026-08493021',
             'activity_name' => 'Seminario Internacional de Inteligencia Artificial y Ciencia de Datos',
             'activity_type' => 'Seminario',
             'academic_hours' => 40,
