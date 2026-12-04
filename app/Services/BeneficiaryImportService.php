@@ -697,7 +697,7 @@ class BeneficiaryImportService
 
         // 1. Cabeceras
         $rawHeaders = array_shift($rawRows);
-        $mappedColumns = $this->mapBeneficiaryHeadersToFields($rawHeaders);
+        $mappedColumns = $this->mapBeneficiaryHeadersToFields($rawHeaders, $activity->requires_payment);
 
         // 2. Beneficiarios existentes indexados por CI normalizado -> objeto beneficiario
         $existingBeneficiariesByCi = Beneficiary::all()->mapWithKeys(function ($ben) {
@@ -717,11 +717,7 @@ class BeneficiaryImportService
         $lockedGrades = $activity->certificates()->notRevoked()
             ->orderBy('id')->get(['beneficiary_id', 'score', 'score_label'])->keyBy('beneficiary_id');
         $storedGrades = ActivityParticipant::where('activity_id', $activity->id)
-            ->get(['beneficiary_id', 'score', 'score_label'])->keyBy('beneficiary_id');
-
-        $confirmedParticipantIds = $activity->requires_payment
-            ? ActivityParticipant::where('activity_id', $activity->id)->where('payment_confirmed', true)->pluck('beneficiary_id')->flip()
-            : collect();
+            ->get(['beneficiary_id', 'score', 'score_label', 'payment_confirmed', 'amount_paid'])->keyBy('beneficiary_id');
         $paymentPendingCount = 0;
 
         $certType = $certificateTypeId ? CertificateType::find($certificateTypeId) : $activity->certificateType;
@@ -753,7 +749,10 @@ class BeneficiaryImportService
             $studentUnitId = null;
             $registrationNumberId = null;
 
-            if (! empty($extracted['score_error'])) {
+            if (! empty($extracted['amount_paid_error'])) {
+                $rowStatus = 'error';
+                $errorMsg = $extracted['amount_paid_error'];
+            } elseif (! empty($extracted['score_error'])) {
                 $rowStatus = 'error';
                 $errorMsg = $extracted['score_error'];
             } elseif (empty($docNumber)) {
@@ -863,10 +862,24 @@ class BeneficiaryImportService
                 $errorCount++;
             }
 
-            $paymentConfirmed = ! $activity->requires_payment || ($existingBenId !== null && $confirmedParticipantIds->has($existingBenId));
+            $storedParticipant = $existingBenId !== null ? $storedGrades->get($existingBenId) : null;
+            $amountPaid = $storedParticipant?->amount_paid;
+            $reportedAmountPaid = $extracted['amount_paid'];
+            $hasReportedAmountPaid = $activity->requires_payment
+                && $reportedAmountPaid !== null
+                && (float) $reportedAmountPaid > 0;
+            $paymentConfirmed = ! $activity->requires_payment || (bool) ($storedParticipant?->payment_confirmed ?? false);
+
+            if ($hasReportedAmountPaid) {
+                $amountPaid = number_format((float) $reportedAmountPaid, 2, '.', '');
+                $paymentConfirmed = (float) $reportedAmountPaid >= (float) $activity->cost_amount;
+            }
+
             if ($activity->requires_payment && ! $paymentConfirmed && $rowStatus === 'existing_student') {
                 $paymentPendingCount++;
-                $errorMsg = 'Se registrará en la nómina con confirmación de pago pendiente.';
+                $errorMsg = (float) $amountPaid > 0
+                    ? 'Se registrará en la nómina como pendiente. Abonó Bs '.number_format((float) $amountPaid, 2).' / '.number_format((float) $activity->cost_amount, 2).'.'
+                    : 'Se registrará en la nómina con confirmación de pago pendiente.';
             }
 
             $processedRows[] = [
@@ -877,6 +890,7 @@ class BeneficiaryImportService
                 'beneficiary_id' => $existingBenId,
                 'registration_number_id' => $registrationNumberId,
                 'payment_confirmed' => $paymentConfirmed,
+                'amount_paid' => $amountPaid,
                 'message' => $errorMsg,
             ];
         }
@@ -1339,13 +1353,21 @@ class BeneficiaryImportService
                 $scoreNum = $supportsScore && $rawScore !== null && $rawScore !== '' ? (float) $rawScore : null;
                 $scoreLabel = $supportsScore && ! empty($data['score_label']) ? trim((string) $data['score_label']) : null;
                 $isFailing = $minScore !== null && $scoreNum !== null && $scoreNum < $minScore;
+                $hasImportedAmountPaid = $activity->requires_payment
+                    && is_numeric($data['amount_paid'] ?? null)
+                    && (float) $data['amount_paid'] > 0;
+                $importedAmountPaid = $hasImportedAmountPaid
+                    ? number_format((float) $data['amount_paid'], 2, '.', '')
+                    : null;
+                $importedPaymentConfirmed = $hasImportedAmountPaid
+                    && (float) $data['amount_paid'] >= (float) $activity->cost_amount;
 
                 $isAllowedCareer = $activity->isCareerAllowed($studentUnitId);
                 $resText = $activity->resolution_number ? "según Resolución {$activity->resolution_number}" : 'por restricción de unidad';
                 $ineligibilityReason = $isAllowedCareer ? null : "Carrera no autorizada ({$resText})";
 
                 if ($currentlyEnrolledParticipants->has($beneficiary->id)) {
-                    if (isset($data['score']) || isset($data['score_label']) || ! $isAllowedCareer || $registrationNumberRecord !== null) {
+                    if (isset($data['score']) || isset($data['score_label']) || ! $isAllowedCareer || $registrationNumberRecord !== null || $hasImportedAmountPaid) {
                         $updateData = array_filter([
                             'score' => $scoreNum,
                             'score_label' => $scoreLabel,
@@ -1353,6 +1375,11 @@ class BeneficiaryImportService
                             'ineligibility_reason' => $ineligibilityReason,
                             'registration_number_id' => $registrationNumberRecord?->id,
                         ], fn ($v) => $v !== null);
+
+                        if ($hasImportedAmountPaid) {
+                            $updateData['amount_paid'] = $importedAmountPaid;
+                            $updateData['payment_confirmed'] = $importedPaymentConfirmed;
+                        }
 
                         if (! $supportsScore) {
                             $updateData['score'] = null;
@@ -1398,6 +1425,8 @@ class BeneficiaryImportService
                     'ineligibility_reason' => $ineligibilityReason,
                     'score' => $scoreNum,
                     'score_label' => $scoreLabel,
+                    'payment_confirmed' => $importedPaymentConfirmed,
+                    'amount_paid' => $importedAmountPaid,
                 ]);
 
                 $currentlyEnrolledParticipants->put($beneficiary->id, new ActivityParticipant([
@@ -1410,6 +1439,8 @@ class BeneficiaryImportService
                     'ineligibility_reason' => $ineligibilityReason,
                     'score' => $scoreNum,
                     'score_label' => ! empty($data['score_label']) ? trim((string) $data['score_label']) : null,
+                    'payment_confirmed' => $importedPaymentConfirmed,
+                    'amount_paid' => $importedAmountPaid,
                 ]));
                 $enrolledCount++;
             }
@@ -1659,14 +1690,21 @@ class BeneficiaryImportService
      * @param  array<int, string>  $headers
      * @return array<string, int>
      */
-    private function mapBeneficiaryHeadersToFields(array $headers): array
+    private function mapBeneficiaryHeadersToFields(array $headers, bool $includePaymentColumns = false): array
     {
         $mapped = $this->mapHeadersToFields($headers);
         $registrationNumberHeaders = ['ru', 'reguniv', 'registrouniversitario', 'registrouniv', 'numeroru', 'nroru'];
+        $paymentAmountHeaders = ['costo', 'monto', 'abono', 'montopagado'];
 
         foreach ($headers as $index => $header) {
-            if (in_array($this->sanitizeString((string) $header), $registrationNumberHeaders, true)) {
+            $cleanHeader = $this->sanitizeString((string) $header);
+
+            if (in_array($cleanHeader, $registrationNumberHeaders, true)) {
                 $mapped['registration_number'] ??= $index;
+            }
+
+            if ($includePaymentColumns && in_array($cleanHeader, $paymentAmountHeaders, true)) {
+                $mapped['amount_paid'] ??= $index;
             }
         }
 
@@ -1731,6 +1769,8 @@ class BeneficiaryImportService
             'score' => null,
             'score_label' => null,
             'score_error' => null,
+            'amount_paid' => null,
+            'amount_paid_error' => null,
         ];
 
         foreach ($mappedColumns as $field => $colIndex) {
@@ -1787,7 +1827,56 @@ class BeneficiaryImportService
             }
         }
 
+        if (isset($data['amount_paid']) && trim((string) $data['amount_paid']) !== '') {
+            $amountPaid = $this->normalizePaymentAmount((string) $data['amount_paid']);
+
+            if ($amountPaid === null) {
+                $data['amount_paid_error'] = 'El monto pagado debe ser un importe válido mayor o igual a cero.';
+            } else {
+                $data['amount_paid'] = $amountPaid;
+            }
+        } else {
+            $data['amount_paid'] = null;
+        }
+
         return $data;
+    }
+
+    private function normalizePaymentAmount(string $value): ?float
+    {
+        $normalized = preg_replace('/^(?:bs\.?|bob)\s*/iu', '', trim($value));
+        $normalized = preg_replace('/\s*(?:bs\.?|bob)$/iu', '', $normalized);
+        $normalized = preg_replace('/[\s\x{00A0}]+/u', '', $normalized);
+
+        if ($normalized === '' || ! preg_match('/^-?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/', $normalized)) {
+            return null;
+        }
+
+        $hasComma = str_contains($normalized, ',');
+        $hasDot = str_contains($normalized, '.');
+
+        if ($hasComma && $hasDot) {
+            if (strrpos($normalized, ',') > strrpos($normalized, '.')) {
+                $normalized = str_replace('.', '', $normalized);
+                $normalized = str_replace(',', '.', $normalized);
+            } else {
+                $normalized = str_replace(',', '', $normalized);
+            }
+        } elseif ($hasComma) {
+            $normalized = preg_match('/^\d{1,3}(?:,\d{3})+$/', $normalized)
+                ? str_replace(',', '', $normalized)
+                : str_replace(',', '.', $normalized);
+        } elseif ($hasDot && preg_match('/^\d{1,3}(?:\.\d{3})+$/', $normalized)) {
+            $normalized = str_replace('.', '', $normalized);
+        }
+
+        if (! is_numeric($normalized)) {
+            return null;
+        }
+
+        $amount = round((float) $normalized, 2);
+
+        return $amount >= 0 && $amount <= 99999999.99 ? $amount : null;
     }
 
     /**
@@ -2227,6 +2316,11 @@ class BeneficiaryImportService
     private function pivotValueHasChanged(string $key, mixed $currentValue, mixed $newValue): bool
     {
         if ($key === 'score') {
+            return ($currentValue === null) !== ($newValue === null)
+                || ($currentValue !== null && (float) $currentValue !== (float) $newValue);
+        }
+
+        if ($key === 'amount_paid') {
             return ($currentValue === null) !== ($newValue === null)
                 || ($currentValue !== null && (float) $currentValue !== (float) $newValue);
         }

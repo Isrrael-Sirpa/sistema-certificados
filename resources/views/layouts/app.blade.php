@@ -85,13 +85,13 @@
 
         <!-- Institutional Brand Header -->
         <div class="ft-sidebar-brand p-5 border-b border-white/10 flex items-center justify-between shrink-0">
-            <div class="flex items-center space-x-3">
-                <div class="w-11 h-11 rounded-xl bg-white/10 p-1.5 flex items-center justify-center backdrop-blur-xs border border-white/20 shadow-md">
+            <div class="flex items-center space-x-3.5">
+                <div class="w-12 h-12 rounded-xl bg-white/15 p-1.5 flex items-center justify-center backdrop-blur-xs border border-white/25 shadow-md shrink-0">
                     <img src="{{ asset('assets/institutional/logo_ft_umsa.svg') }}" class="w-full h-full object-contain" alt="Escudo FT-UMSA" onerror="this.onerror=null; this.src='{{ asset('assets/institutional/logo_ft_umsa.png') }}';">
                 </div>
                 <div>
-                    <div class="text-[9px] font-bold uppercase tracking-widest text-accent">FT - UMSA</div>
-                    <p class="text-[10px] text-slate-300 font-medium tracking-wide">Certificación Digital</p>
+                    <div class="text-base font-extrabold uppercase tracking-wider text-accent leading-tight">FT - UMSA</div>
+                    <p class="text-xs text-white/90 font-semibold tracking-wide mt-0.5">Certificación Digital</p>
                 </div>
             </div>
             <button type="button" x-ref="sidebarClose" @click="closeSidebar()" aria-label="Cerrar menú" class="lg:hidden min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center text-slate-300 hover:text-white rounded-lg hover:bg-white/10">
@@ -200,26 +200,22 @@
         </nav>
 
         <!-- User Profile & Sign Out Footer -->
-        <div class="ft-sidebar-profile p-4 border-t border-white/10 flex items-center justify-between shrink-0">
+        <div class="ft-sidebar-profile p-4 border-t border-white/10 flex items-center justify-between shrink-0" title="{{ auth()->user()->name }} - {{ auth()->user()->role->display_name ?? 'Usuario' }}">
             <div class="flex items-center space-x-3 overflow-hidden">
                 <div class="w-9 h-9 rounded-full bg-action text-white font-bold flex items-center justify-center text-sm border border-red-400/40 shadow-sm shrink-0">
-                    {{ substr(auth()->user()->name, 0, 2) }}
+                    {{ strtoupper(substr(auth()->user()->name, 0, 2)) }}
                 </div>
-                <div class="truncate">
-                    <p class="text-xs font-semibold text-white truncate">{{ auth()->user()->name }}</p>
-                    <div class="flex flex-wrap items-center gap-1 mt-0.5">
-                        <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-medium {{ auth()->user()->isAdmin() ? 'bg-red-500/20 text-red-200 border border-red-500/40' : 'bg-blue-500/20 text-blue-200 border border-blue-500/40' }}">
-                            {{ auth()->user()->role->display_name ?? 'Usuario' }}
-                        </span>
-                        @if(auth()->user()->organizationalUnit)
-                            <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-medium bg-emerald-500/20 text-emerald-200 border border-emerald-500/40 truncate max-w-[130px]" title="{{ auth()->user()->organizationalUnit->name }}">
-                                {{ auth()->user()->organizationalUnit->code }}
-                            </span>
-                        @endif
-                    </div>
-                </div>
+                @if(auth()->user()->organizationalUnit)
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-500/40 truncate max-w-[130px]" title="{{ auth()->user()->organizationalUnit->name }}">
+                        {{ auth()->user()->organizationalUnit->code }}
+                    </span>
+                @else
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-red-500/20 text-red-200 border border-red-500/40">
+                        ADMIN
+                    </span>
+                @endif
             </div>
-
+            
             <form method="POST" action="{{ route('logout') }}" class="ml-2 shrink-0">
                 @csrf
                 <button type="submit" title="Cerrar sesión" aria-label="Cerrar sesión" class="min-h-11 min-w-11 inline-flex items-center justify-center p-2 text-slate-300 hover:text-red-400 hover:bg-white/10 rounded-lg transition-colors cursor-pointer">
@@ -239,12 +235,14 @@
                     <x-icon name="menu" class="w-6 h-6" />
                 </button>
                 <div class="min-w-0">
-                    <p class="ft-topbar-label truncate uppercase font-bold text-xs tracking-wider text-brand">
+                    <p class="ft-topbar-label truncate uppercase font-extrabold text-sm sm:text-base tracking-wide text-brand">
                         {{ auth()->user()->isUnitScoped() ? (auth()->user()->organizationalUnit->name ?? 'FACULTAD DE TECNOLOGÍA') : 'ADMINISTRACIÓN CENTRAL / TECNOLOGÍA UMSA' }}
                     </p>
-                    <p class="ft-topbar-subtitle text-xs text-slate-500 flex items-center gap-2">
-                        <span class="inline-flex items-center px-2.5 py-1 rounded-md bg-slate-100/80 border border-slate-200 text-slate-700 font-semibold"> {{ auth()->user()->role->display_name ?? 'Usuario' }}</span>
-                        <span>- Sistema Oficial de Certificación</span>
+                    <p class="ft-topbar-subtitle text-xs sm:text-sm text-slate-700 font-medium flex items-center gap-2 mt-0.5">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-100 border border-slate-300 text-slate-800 font-bold text-xs">
+                            {{ auth()->user()->role->display_name ?? 'Usuario' }}
+                        </span>
+                        <span class="truncate font-semibold text-slate-800">- {{ auth()->user()->name }}</span>
                     </p>
                 </div>
             </div>

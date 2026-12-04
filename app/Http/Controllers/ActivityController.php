@@ -945,6 +945,22 @@ class ActivityController extends Controller
         $preview = session("activity_roster_preview_{$activity->id}");
         $rows = $request->input('rows') ?? ($preview['rows'] ?? []);
         $unregisteredRows = collect($preview['rows'] ?? $rows)->where('status', 'not_registered')->values()->all();
+        $previewedAmountsByDocument = collect($preview['rows'] ?? [])
+            ->mapWithKeys(function (array $row) use ($importService): array {
+                $documentNumber = $importService->normalizeDocumentNumber((string) ($row['data']['document_number'] ?? ''));
+
+                return $documentNumber === '' ? [] : [$documentNumber => $row['data']['amount_paid'] ?? null];
+            });
+
+        foreach ($rows as $index => $row) {
+            $documentNumber = $importService->normalizeDocumentNumber((string) ($row['data']['document_number'] ?? ''));
+
+            if ($documentNumber !== '' && $previewedAmountsByDocument->has($documentNumber)) {
+                $rows[$index]['data']['amount_paid'] = $previewedAmountsByDocument->get($documentNumber);
+            } else {
+                unset($rows[$index]['data']['amount_paid']);
+            }
+        }
 
         if (empty($rows)) {
             if ($request->wantsJson()) {
@@ -1321,12 +1337,31 @@ class ActivityController extends Controller
                 return back()->with('error', 'La confirmación está bloqueada porque este participante ya tiene un certificado emitido.');
             }
             $confirmed = (bool) $validated['payment_confirmed'];
-            $oldValue = $participant->payment_confirmed;
-            if ($oldValue !== $confirmed) {
-                $participant->update(['payment_confirmed' => $confirmed]);
-                AuditLog::log('participant_payment_confirmation_updated', "Confirmación manual de {$beneficiary->full_name}: ".($confirmed ? 'Completado' : 'Pendiente'), $activity,
-                    ['beneficiary_id' => $beneficiary->id, 'payment_confirmed' => $oldValue],
-                    ['beneficiary_id' => $beneficiary->id, 'payment_confirmed' => $confirmed]);
+            $oldValues = [
+                'beneficiary_id' => $beneficiary->id,
+                'payment_confirmed' => $participant->payment_confirmed,
+                'amount_paid' => $participant->amount_paid,
+            ];
+            $amountPaid = $confirmed
+                ? (($participant->amount_paid === null || (float) $participant->amount_paid < (float) $activity->cost_amount)
+                    ? $activity->cost_amount
+                    : $participant->amount_paid)
+                : null;
+            $newValues = [
+                'payment_confirmed' => $confirmed,
+                'amount_paid' => $amountPaid,
+            ];
+
+            if ($oldValues['payment_confirmed'] !== $confirmed
+                || $oldValues['amount_paid'] !== $amountPaid) {
+                $participant->update($newValues);
+                AuditLog::log(
+                    'participant_payment_confirmation_updated',
+                    "Confirmación manual de {$beneficiary->full_name}: ".($confirmed ? 'Completado' : 'Pendiente'),
+                    $activity,
+                    $oldValues,
+                    ['beneficiary_id' => $beneficiary->id, ...$newValues]
+                );
             }
 
             return redirect()->route('activities.show', $activity)->with('success', 'Confirmación del encargado actualizada: '.($confirmed ? 'Completado.' : 'Pendiente.'));

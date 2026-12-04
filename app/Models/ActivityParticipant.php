@@ -23,6 +23,7 @@ class ActivityParticipant extends Model
         'score',
         'score_label',
         'payment_confirmed',
+        'amount_paid',
     ];
 
     protected function casts(): array
@@ -31,6 +32,7 @@ class ActivityParticipant extends Model
             'score' => 'float',
             'career_eligible' => 'boolean',
             'payment_confirmed' => 'boolean',
+            'amount_paid' => 'decimal:2',
         ];
     }
 

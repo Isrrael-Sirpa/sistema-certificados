@@ -29,8 +29,8 @@ Route::get('/', function () {
 // ==========================================
 Route::prefix('verificar')->group(function () {
     Route::get('/', [VerificationController::class, 'index'])->name('verification.index');
-    Route::post('/buscar', [VerificationController::class, 'search'])->middleware('throttle:30,1,verification-search:')->name('verification.search');
-    Route::get('/{token}', [VerificationController::class, 'show'])->middleware('throttle:60,1,verification-qr:')->name('verification.show');
+    Route::post('/buscar', [VerificationController::class, 'search'])->middleware('throttle:10,1,verification-search:')->name('verification.search');
+    Route::get('/{token}', [VerificationController::class, 'show'])->middleware('throttle:20,1,verification-qr:')->name('verification.show');
 });
 
 // ==========================================
@@ -107,7 +107,7 @@ Route::middleware(['auth', EnsureOrganizationalUnitAccess::class])->group(functi
         ->only(['index', 'store', 'destroy']);
     Route::get('/recursos-institucionales/{asset}/archivo', [InstitutionalAssetController::class, 'file'])->name('assets.file');
 
-    // Módulo de Plantillas y Diseñador (Acceso: Super Admin, Jefe de Carrera y Secretaría)
+    // Plantillas: Administrador Central y usuarios con unidad activa; las mutaciones se limitan a su unidad.
     Route::middleware([EnsureCanManageTemplates::class])->group(function () {
         Route::resource('plantillas', CertificateTemplateController::class)
             ->names('templates')

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -85,6 +86,21 @@ class CertificateTemplate extends Model
         return $query->where('is_default', true);
     }
 
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->isAdmin()) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $query) use ($user): void {
+            $query->whereNull('organizational_unit_id');
+
+            if ($user->organizational_unit_id !== null) {
+                $query->orWhere('organizational_unit_id', $user->organizational_unit_id);
+            }
+        });
+    }
+
     public function scopeForUnit($query, ?int $unitId)
     {
         if ($unitId === null) {
@@ -108,7 +124,9 @@ class CertificateTemplate extends Model
             'name' => $newName,
             'slug' => $newSlug,
             'category' => $this->category,
-            'organizational_unit_id' => $user?->organizational_unit_id ?? $this->organizational_unit_id,
+            'organizational_unit_id' => $user?->isUnitScoped()
+                ? $user->organizational_unit_id
+                : $this->organizational_unit_id,
             'description' => "Copia creada a partir de: {$this->name}",
             'view_path' => $this->view_path,
             'orientation' => $this->orientation,
@@ -143,11 +161,26 @@ class CertificateTemplate extends Model
             return true;
         }
 
-        if ($this->organizational_unit_id === null) {
-            return $user->canManageTemplates();
-        }
+        return $user->organizational_unit_id !== null
+            && $user->isUnitActive()
+            && ($this->organizational_unit_id === null
+                || (int) $this->organizational_unit_id === (int) $user->organizational_unit_id);
+    }
 
-        return (int) $this->organizational_unit_id === (int) $user->organizational_unit_id
-            && ($user->canManageTemplates() || $user->isOperator());
+    public function isVisibleTo(User $user): bool
+    {
+        return $user->isAdmin()
+            || $this->organizational_unit_id === null
+            || ($user->organizational_unit_id !== null
+                && (int) $this->organizational_unit_id === (int) $user->organizational_unit_id);
+    }
+
+    public function canBeManagedBy(User $user): bool
+    {
+        return $user->isAdmin()
+            || ($user->organizational_unit_id !== null
+                && $user->isUnitActive()
+                && $this->organizational_unit_id !== null
+                && (int) $this->organizational_unit_id === (int) $user->organizational_unit_id);
     }
 }

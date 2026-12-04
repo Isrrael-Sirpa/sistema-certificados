@@ -120,6 +120,7 @@ class GeneralSystemAuditFixesTest extends TestCase
             'email' => 'operador.historico@umsa.bo',
             'password' => Hash::make('Secret123!'),
             'role_id' => $operatorRole->id,
+            'organizational_unit_id' => $this->operatorUser->organizational_unit_id,
             'is_active' => true,
         ]);
 
@@ -162,6 +163,7 @@ class GeneralSystemAuditFixesTest extends TestCase
             'email' => 'operador.temp@umsa.bo',
             'password' => Hash::make('Secret123!'),
             'role_id' => $operatorRole->id,
+            'organizational_unit_id' => $this->operatorUser->organizational_unit_id,
             'is_active' => true,
         ]);
 

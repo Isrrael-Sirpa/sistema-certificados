@@ -59,7 +59,10 @@ $thumbnailFont = in_array($thumbnailSchema['font_family'] ?? '', $thumbnailFonts
         @continue(($thumbnailElement['visibility_rule'] ?? 'always') === 'permanent')
         @php
             $thumbnailStyles = is_array($thumbnailElement['styles'] ?? null) ? $thumbnailElement['styles'] : [];
-            $thumbnailFill = ($thumbnailStyles['fill'] ?? '') === 'transparent' ? 'transparent' : $thumbnailColor($thumbnailStyles['fill'] ?? null, $thumbnailPrimary);
+            $thumbnailFillValue = mb_strtolower(trim((string) ($thumbnailStyles['fill'] ?? '')));
+            $thumbnailFill = in_array($thumbnailFillValue, ['transparent', 'none'], true)
+                ? $thumbnailFillValue
+                : $thumbnailColor($thumbnailStyles['fill'] ?? null, '#ffffff');
             $thumbnailType = $thumbnailElement['type'] ?? 'text';
             $thumbnailX = (float) ($thumbnailElement['x'] ?? 0);
             $thumbnailY = (float) ($thumbnailElement['y'] ?? 0);
@@ -101,7 +104,7 @@ $thumbnailFont = in_array($thumbnailSchema['font_family'] ?? '', $thumbnailFonts
                 @if(in_array($thumbnailShape, ['triangle', 'right_triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'chevron', 'arrow_up', 'arrow_down', 'arrow_left', 'arrow_right', 'line_horizontal', 'line_vertical', 'line_diagonal_up', 'line_diagonal_down', 'line_dashed'], true))
                     @include('certificates.templates.shape_svg', [
                         'shapeName' => $thumbnailShape,
-                        'shapeFill' => $thumbnailColor($thumbnailStyles['fill'] ?? null, $thumbnailPrimary),
+                        'shapeFill' => $thumbnailFill,
                         'shapeBorderColor' => $thumbnailColor($thumbnailStyles['border_color'] ?? null, $thumbnailSecondary),
                         'shapeBorderWidth' => max(0, (float) ($thumbnailStyles['border_width'] ?? 0)) * 100 / max(1, (float) ($thumbnailElement['width'] ?? 80) * $thumbnailWidth / 100),
                         'shapeBorderStyle' => $thumbnailStyles['border_style'] ?? 'solid',

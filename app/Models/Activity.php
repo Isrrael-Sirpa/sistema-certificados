@@ -89,7 +89,7 @@ class Activity extends Model
     public function participants(): BelongsToMany
     {
         return $this->belongsToMany(Beneficiary::class, 'activity_participants')
-            ->withPivot(['id', 'role', 'status', 'score', 'score_label', 'career_eligible', 'ineligibility_reason', 'payment_confirmed', 'registration_number_id'])
+            ->withPivot(['id', 'role', 'status', 'score', 'score_label', 'career_eligible', 'ineligibility_reason', 'payment_confirmed', 'amount_paid', 'registration_number_id'])
             ->withTimestamps();
     }
 

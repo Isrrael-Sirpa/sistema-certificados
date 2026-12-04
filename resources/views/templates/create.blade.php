@@ -51,7 +51,14 @@
                         @if(auth()->user()->isAdmin())
                             <div class="sm:col-span-2"><label for="template-unit" class="ft-field-label">Disponibilidad de la plantilla</label><select id="template-unit" name="organizational_unit_id" class="ft-input"><option value="">Institucional · Compartida con todas las unidades</option>@foreach($units as $unit)<option value="{{ $unit->id }}" @selected(old('organizational_unit_id') == $unit->id)>{{ $unit->name }}</option>@endforeach</select><p class="ft-field-help">Puedes crear un diseño compartido o reservarlo para una carrera o departamento.</p></div>
                         @else
-                            <div class="sm:col-span-2 ft-form-note"><strong class="text-brand">Unidad propietaria</strong><p>{{ auth()->user()->organizationalUnit?->name }}. La nueva plantilla quedará disponible para tu unidad.</p></div>
+                            <div class="sm:col-span-2">
+                                <label for="template-unit" class="ft-field-label">Disponibilidad de la plantilla</label>
+                                <select id="template-unit" class="ft-input" disabled aria-disabled="true">
+                                    <option value="{{ auth()->user()->organizational_unit_id }}" selected>{{ auth()->user()->organizationalUnit?->name }} · Solo esta unidad</option>
+                                </select>
+                                <input type="hidden" name="organizational_unit_id" value="{{ auth()->user()->organizational_unit_id }}">
+                                <p class="ft-field-help">La plantilla se guardará únicamente para tu unidad organizacional.</p>
+                            </div>
                         @endif
                     </div>
                 </section>

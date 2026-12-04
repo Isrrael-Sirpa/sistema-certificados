@@ -81,13 +81,17 @@ class ImportErrorSanitizationTest extends TestCase
         $exception = $this->makeDatabaseException();
         $safeMessage = 'No se pudo procesar la emisión de certificados. Inténtelo nuevamente.';
         Log::spy();
-        $this->mock(BeneficiaryImportService::class)
-            ->shouldReceive('executeActivityBulkIssuance')
+        $importService = $this->mock(BeneficiaryImportService::class);
+        $importService->shouldReceive('normalizeDocumentNumber')
+            ->twice()
+            ->with('123456')
+            ->andReturn('123456');
+        $importService->shouldReceive('executeActivityBulkIssuance')
             ->once()
             ->andThrow($exception);
 
         $response = $this->actingAs($admin)
-            ->withSession(["activity_roster_preview_{$activity->id}" => ['rows' => [['status' => 'existing_student']]]])
+            ->withSession(["activity_roster_preview_{$activity->id}" => ['rows' => [['status' => 'existing_student', 'data' => ['document_number' => '123456']]]]])
             ->postJson(route('activities.roster.confirm', $activity), ['issue_date' => '2026-11-26']);
 
         $response->assertUnprocessable()->assertJsonPath('error', $safeMessage);

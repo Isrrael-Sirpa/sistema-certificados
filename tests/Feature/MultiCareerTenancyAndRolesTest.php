@@ -376,7 +376,10 @@ class MultiCareerTenancyAndRolesTest extends TestCase
         $this->assertTrue($certFresh->isValid());
 
         // Verificación pública vía token QR sigue funcionando al 100%
-        $verifyResponse = $this->get(route('verification.show', $certFresh->verification_token));
+        $verifyResponse = $this->get(route('verification.show', [
+            'token' => $certFresh->verification_token,
+            'signature' => $certFresh->verificationSignature(),
+        ]));
         $verifyResponse->assertOk();
         $verifyResponse->assertSee($certFresh->certificate_code);
         $verifyResponse->assertSee('María Histórica');

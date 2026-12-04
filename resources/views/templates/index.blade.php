@@ -117,7 +117,7 @@
                         @endif
                     </div>
                     @if($canManageTemplate)
-                    <details class="border-t border-border pt-3" x-show="viewMode === 'list'">
+                    <details class="border-t border-border pt-3">
                         <summary class="flex min-h-11 items-center justify-between gap-2 text-xs font-semibold text-muted cursor-pointer">Administrar plantilla <span aria-hidden="true"><x-icon name="plus" class="size-4 align-middle" /></span></summary>
                         <div class="flex flex-wrap items-center gap-2 pt-2">
                             <form method="POST" action="{{ route('templates.toggle-status', $tpl) }}">
@@ -141,7 +141,7 @@
                             @endif
                         </div>
                     </details>
-                    @else
+                    @elseif(!$canUseDesigner)
                         <p class="text-xs text-muted" x-show="viewMode === 'list'">Plantilla institucional. Duplícala para personalizarla en tu carrera.</p>
                     @endif
                 </div>

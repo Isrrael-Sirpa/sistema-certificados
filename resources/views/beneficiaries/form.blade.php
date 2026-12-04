@@ -100,7 +100,7 @@
                             @if($isEditing)
                                 <input type="hidden" name="registration_number_id" x-model="registrationNumberId">
                             @endif
-                            <input type="text" id="registration_number" name="registration_number" x-model="registrationNumber" value="{{ old('registration_number', $selectedUnitRegistrationNumber) }}" maxlength="50" class="ft-input font-mono" placeholder="Ej. 00123456" aria-invalid="{{ $errors->has('registration_number') ? 'true' : 'false' }}">
+                            <input type="text" id="registration_number" name="registration_number" x-model="registrationNumber" value="{{ old('registration_number', $selectedUnitRegistrationNumber) }}" maxlength="50" class="ft-input font-mono" placeholder="Ej. 123456" aria-invalid="{{ $errors->has('registration_number') ? 'true' : 'false' }}">
                             @error('registration_number')<p class="ft-field-error">{{ $message }}</p>@enderror
                             <p class="ft-field-help mt-2">El RU se asociará a la unidad seleccionada.</p>
                         </div>
@@ -134,11 +134,7 @@
                         </div>
                     </div>
 
-                    <div class="ft-form-note mt-5">
-                        <strong class="block text-brand mb-1">¿La actividad admite varias carreras?</strong>
-                        <p>Carga la nómina desde la actividad correspondiente. Allí se verifican las carreras habilitadas y las condiciones registradas; quienes no cumplan quedan observados y no reciben un certificado.</p>
-                        <a href="{{ route('activities.index') }}" class="inline-flex min-h-11 items-center mt-2 text-brand font-semibold underline underline-offset-4">Ir a actividades →</a>
-                    </div>
+                    
                 </section>
                 <section class="ft-form-section">
                     <button type="button" @click="detailsOpen = !detailsOpen" :aria-expanded="detailsOpen" aria-controls="beneficiary-extra-fields" class="flex w-full items-center justify-between gap-4 text-left">

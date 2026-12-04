@@ -109,6 +109,48 @@ class CertificateTemplateDesignerTest extends TestCase
         $this->assertGreaterThanOrEqual(4, count($photoTemplates));
     }
 
+    public function test_fill_data_migration_repairs_frames_and_full_canvas_backgrounds_without_changing_other_shapes(): void
+    {
+        $schema = [
+            'elements' => [
+                ['type' => 'shape', 'name' => 'Marco exterior', 'x' => 2, 'y' => 2, 'width' => 96, 'height' => 96, 'styles' => ['fill' => '#000000']],
+                ['type' => 'shape', 'name' => 'Fondo de certificado', 'x' => 0, 'y' => 0, 'width' => 100, 'height' => 100, 'styles' => ['fill' => '#000000']],
+                ['type' => 'shape', 'name' => 'Rectángulo intencional', 'x' => 10, 'y' => 10, 'width' => 30, 'height' => 30, 'styles' => ['fill' => '#000000']],
+            ],
+        ];
+        $template = CertificateTemplate::create([
+            'name' => 'Plantilla para migración de rellenos',
+            'slug' => 'plantilla-migracion-rellenos',
+            'category' => 'test',
+            'view_path' => 'certificates.templates.engine',
+            'orientation' => 'landscape',
+            'configuration' => $schema,
+            'current_version' => 1,
+            'is_active' => true,
+            'is_default' => false,
+        ]);
+        $template->versions()->create([
+            'version_number' => 1,
+            'name' => 'Versión 1.0',
+            'orientation' => 'landscape',
+            'design_schema' => $schema,
+        ]);
+
+        $migrationFiles = glob(database_path('migrations/*_correct_black_fill_in_certificate_template_frames.php'));
+        $this->assertNotFalse($migrationFiles);
+        $this->assertNotEmpty($migrationFiles);
+        $migration = require $migrationFiles[0];
+        $migration->up();
+
+        $template->refresh();
+
+        $this->assertSame(2, $template->current_version);
+        $this->assertSame('transparent', $template->configuration['elements'][0]['styles']['fill']);
+        $this->assertSame('#ffffff', $template->configuration['elements'][1]['styles']['fill']);
+        $this->assertSame('#000000', $template->configuration['elements'][2]['styles']['fill']);
+        $this->assertSame(2, $template->versions()->count());
+    }
+
     public function test_predefined_creation_keeps_its_letter_orientation_and_original_element_positions(): void
     {
         $definition = collect(app(TemplateEngineService::class)->getInitialTemplateDefinitions())->firstWhere('slug', 'institucional-vertical');

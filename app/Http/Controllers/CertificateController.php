@@ -260,6 +260,7 @@ class CertificateController extends Controller
 
     public function downloadPdf(Request $request, Certificate $certificate)
     {
+        abort_if($certificate->isRevoked(), 410, 'Este certificado fue revocado.');
         $this->authorizeCertificatePdfAccess($request, $certificate);
 
         AuditLog::log('certificate_download', "Descarga de PDF para {$certificate->certificate_code}", $certificate);

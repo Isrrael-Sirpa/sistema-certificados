@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Validation\ValidationException;
 
 class User extends Authenticatable
 {
@@ -54,6 +55,22 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'last_login_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (User $user): void {
+            $isAdmin = Role::query()
+                ->whereKey($user->role_id)
+                ->where('name', Role::ADMIN)
+                ->exists();
+
+            if (! $isAdmin && $user->organizational_unit_id === null) {
+                throw ValidationException::withMessages([
+                    'organizational_unit_id' => 'Debe asignar una unidad organizacional a los usuarios que no son Administradores.',
+                ]);
+            }
+        });
     }
 
     public function role(): BelongsTo
@@ -108,7 +125,7 @@ class User extends Authenticatable
 
     public function isUnitScoped(): bool
     {
-        return $this->isJefeCarrera() || $this->isSecretaria() || ($this->isOperator() && ! empty($this->organizational_unit_id));
+        return ! $this->isAdmin();
     }
 
     public function canAccessReports(): bool
@@ -118,14 +135,15 @@ class User extends Authenticatable
 
     public function canAccessOrganizationalUnit(?int $unitId): bool
     {
-        return ! $this->isUnitScoped()
+        return $this->isAdmin()
             || ($this->organizational_unit_id !== null && $unitId !== null
                 && (int) $this->organizational_unit_id === $unitId);
     }
 
     public function canManageTemplates(): bool
     {
-        return $this->isAdmin() || $this->isJefeCarrera() || $this->isSecretaria();
+        return $this->isAdmin()
+            || ($this->organizational_unit_id !== null && $this->isUnitActive());
     }
 
     public function isUnitActive(): bool

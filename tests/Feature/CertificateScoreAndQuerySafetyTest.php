@@ -214,7 +214,10 @@ class CertificateScoreAndQuerySafetyTest extends TestCase
         $certificate = Certificate::sole();
         $this->assertEquals(70, $certificate->snapshot_data['min_passing_score']);
         $this->post(route('activities.certificate-config', $this->activity), ['min_passing_score' => 90])->assertSessionHas('success');
-        $this->get(route('verification.show', $certificate->verification_token))->assertOk()->assertSee('Evaluación Oficial Aprobada');
+        $this->get(route('verification.show', [
+            'token' => $certificate->verification_token,
+            'signature' => $certificate->verificationSignature(),
+        ]))->assertOk()->assertSee('Evaluación Oficial Aprobada');
     }
 
     public function test_service_cannot_issue_scored_certificate_without_grade(): void

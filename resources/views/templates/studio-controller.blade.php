@@ -1606,7 +1606,7 @@ function certificateStudio(config) {
                 opacity,
                 z_index: 2,
                 styles: {
-                    fill: shape.startsWith('line_') ? 'transparent' : (this.schema.primary_color || '#110b51'),
+                    fill: shape.startsWith('line_') ? 'transparent' : '#ffffff',
                     border_color: this.schema.secondary_color || '#efb43c',
                     border_width: shape.startsWith('line_') ? 1.5 : 0,
                     border_style: preset === 'line_dashed' ? 'dashed' : 'solid',

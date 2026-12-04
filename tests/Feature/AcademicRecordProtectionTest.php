@@ -215,7 +215,7 @@ class AcademicRecordProtectionTest extends TestCase
 
     public function test_account_without_unit_cannot_manage_events(): void
     {
-        $this->user->update(['organizational_unit_id' => null]);
+        $this->user->forceFill(['organizational_unit_id' => null])->saveQuietly();
         $this->actingAs($this->user)->get(route('activities.create'))->assertForbidden();
     }
 

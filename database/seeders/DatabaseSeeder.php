@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\Activity;
-use App\Models\Beneficiary;
 use App\Models\CertificateType;
 use App\Models\OrganizationalUnit;
 use App\Models\Role;
@@ -143,37 +142,6 @@ class DatabaseSeeder extends Seeder
     private function seedDemoRecords(): void
     {
         $vicedecanato = OrganizationalUnit::where('code', 'VDECFT')->firstOrFail();
-        $quimica = OrganizationalUnit::where('code', 'QMC')->firstOrFail();
-        $mecanica = OrganizationalUnit::where('code', 'MEI')->firstOrFail();
-
-        Beneficiary::firstOrCreate(
-            ['document_number' => '8493021'],
-            [
-                'document_type' => 'CI',
-                'first_name' => 'Rodrigo',
-                'last_name' => 'Quispe Mamani',
-                'academic_title' => 'Univ.',
-                'email' => 'rodrigo.quispe@estudiante.edu',
-                'phone' => '+591 71234567',
-                'institution_or_department' => $quimica->name,
-                'primary_organizational_unit_id' => $quimica->id,
-            ]
-        );
-
-        Beneficiary::firstOrCreate(
-            ['document_number' => '6192834'],
-            [
-                'document_type' => 'CI',
-                'first_name' => 'María Elena',
-                'last_name' => 'Flores Condori',
-                'academic_title' => 'Lic.',
-                'email' => 'maria.flores@profesional.edu',
-                'phone' => '+591 79876543',
-                'institution_or_department' => $mecanica->name,
-                'primary_organizational_unit_id' => $mecanica->id,
-            ]
-        );
-
         // 7. Actividades de Prueba
         Activity::firstOrCreate(
             ['name' => 'Seminario Internacional de Inteligencia Artificial y Ciencia de Datos'],

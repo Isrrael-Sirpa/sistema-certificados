@@ -37,7 +37,7 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users'],
             'role_id' => ['required', 'exists:roles,id'],
-            'organizational_unit_id' => [Rule::requiredIf(Role::whereKey($request->input('role_id'))->whereIn('name', [Role::JEFE_CARRERA, Role::SECRETARIA])->exists()), 'nullable', 'exists:organizational_units,id'],
+            'organizational_unit_id' => [Rule::requiredIf(Role::whereKey($request->input('role_id'))->where('name', '!=', Role::ADMIN)->exists()), 'nullable', Rule::exists('organizational_units', 'id')->where('is_active', true)],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'is_active' => ['boolean'],
         ]);
@@ -66,7 +66,7 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
             'role_id' => ['required', 'exists:roles,id'],
-            'organizational_unit_id' => [Rule::requiredIf(Role::whereKey($request->input('role_id'))->whereIn('name', [Role::JEFE_CARRERA, Role::SECRETARIA])->exists()), 'nullable', 'exists:organizational_units,id'],
+            'organizational_unit_id' => [Rule::requiredIf(Role::whereKey($request->input('role_id'))->where('name', '!=', Role::ADMIN)->exists()), 'nullable', Rule::exists('organizational_units', 'id')->where('is_active', true)],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
             'is_active' => ['boolean'],
         ]);

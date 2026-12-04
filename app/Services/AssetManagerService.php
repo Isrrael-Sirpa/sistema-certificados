@@ -22,6 +22,15 @@ class AssetManagerService
         $path = $file->storeAs('assets/institutional', $safeName, 'local');
         abort_unless(is_string($path), 500, 'No fue posible almacenar el recurso institucional.');
 
+        if ($extension === 'svg') {
+            $svg = Storage::disk('local')->get($path);
+            $svg = preg_replace('~<\s*(script|foreignObject|image)\b[^>]*>.*?<\s*/\s*\1\s*>|<\s*(script|foreignObject|image)\b[^>]*/\s*>~is', '', $svg) ?? '';
+            $svg = preg_replace_callback('/\s(?:href|xlink:href)\s*=\s*(["\'])(.*?)\1/is', static function (array $match): string {
+                return str_starts_with(trim($match[2]), '#') ? $match[0] : '';
+            }, $svg) ?? '';
+            Storage::disk('local')->put($path, $svg);
+        }
+
         $metadata = $data['metadata'] ?? [];
         $metadata['storage_disk'] = 'local';
 

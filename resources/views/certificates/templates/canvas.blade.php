@@ -130,9 +130,10 @@
             @endphp
             @if(in_array($shapeName, ['triangle', 'right_triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'chevron', 'arrow_up', 'arrow_down', 'arrow_left', 'arrow_right', 'line_horizontal', 'line_vertical', 'line_diagonal_up', 'line_diagonal_down', 'line_dashed'], true))
                 @php
+                    $shapeFill = filled($styles['fill'] ?? null) ? $styles['fill'] : '#ffffff';
                     $shapeSvg = view('certificates.templates.shape_svg', [
                         'shapeName' => $shapeName,
-                        'shapeFill' => $styles['fill'] ?? $primary,
+                        'shapeFill' => $shapeFill,
                         'shapeBorderColor' => $styles['border_color'] ?? $secondary,
                         'shapeBorderWidth' => (float) ($styles['border_width'] ?? 0) * $unit * 100 / max(1, $width * 72 / 25.4),
                         'shapeBorderStyle' => $styles['border_style'] ?? $borderStyle,

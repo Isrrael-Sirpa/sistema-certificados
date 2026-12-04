@@ -209,6 +209,7 @@ class CertificateService
 
             $oldValues = ['status' => $certificate->status, 'revoked_at' => $certificate->revoked_at];
             $certificate->revoke($revokedBy, $reason);
+            app(CertificatePdfCacheService::class)->invalidate($certificate);
             $activity->refreshParticipantEligibility($certificate->beneficiary_id);
 
             AuditLog::log(

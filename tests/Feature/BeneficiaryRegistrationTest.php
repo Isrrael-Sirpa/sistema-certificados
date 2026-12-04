@@ -96,7 +96,7 @@ let input = '';
 process.stdin.on('data', chunk => input += chunk);
 process.stdin.on('end', () => {
     const state = new Function('return (' + input + ')')();
-    state.registrationNumber = '00123456';
+    state.registrationNumber = '123456';
     state.unitId = '2';
     process.stdout.write(state.registrationNumber);
 });
@@ -104,7 +104,7 @@ JS;
         $process = new Process(['node', '-e', $script], base_path(), null, $root->getAttribute('x-data'));
         $process->mustRun();
 
-        $this->assertSame('00123456', $process->getOutput());
+        $this->assertSame('123456', $process->getOutput());
     }
 
     public function test_identity_and_official_unit_are_required_for_manual_registration(): void
@@ -645,7 +645,14 @@ JS;
     public function test_accounts_without_assigned_unit_cannot_register_and_guests_must_sign_in(): void
     {
         $this->get(route('beneficiaries.create'))->assertRedirect(route('login'));
-        $this->actingAs($this->makeUser(Role::JEFE_CARRERA))->get(route('beneficiaries.create'))->assertForbidden();
+        $role = Role::firstOrCreate(['name' => Role::JEFE_CARRERA], ['display_name' => Role::JEFE_CARRERA]);
+        $user = User::factory()->make([
+            'role_id' => $role->id,
+            'organizational_unit_id' => null,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)->get(route('beneficiaries.create'))->assertForbidden();
         $this->post(route('beneficiaries.store'), $this->registrationData())->assertForbidden();
         $this->assertDatabaseCount('beneficiaries', 0);
     }

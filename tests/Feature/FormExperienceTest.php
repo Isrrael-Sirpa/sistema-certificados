@@ -49,7 +49,7 @@ class FormExperienceTest extends TestCase
         $cases = [];
         foreach ([Role::ADMIN, Role::JEFE_CARRERA, Role::SECRETARIA, Role::OPERATOR] as $role) {
             foreach (['users.create', 'settings.index', 'activities.create', 'templates.create'] as $route) {
-                $allowed = $role === Role::ADMIN || $route === 'activities.create' || ($route === 'templates.create' && $role !== Role::OPERATOR);
+                $allowed = $role === Role::ADMIN || $route === 'activities.create' || $route === 'templates.create';
                 $cases[$role.' '.$route] = [$role, $route, $allowed ? 200 : 403];
             }
         }
@@ -152,26 +152,12 @@ class FormExperienceTest extends TestCase
         }
     }
 
-    public function test_general_operator_cannot_assign_organizer_and_specific_career_scope_still_applies(): void
+    public function test_operator_without_unit_is_denied(): void
     {
         $operator = $this->makeUser(Role::OPERATOR);
-        $operator->update(['organizational_unit_id' => null]);
-        $this->actingAs($operator)->get(route('activities.create'))->assertOk()
-            ->assertSee('Operación general')->assertSee('Sin unidad organizadora')->assertDontSee('data-organizer-picker', false);
+        $operator->forceFill(['organizational_unit_id' => null])->saveQuietly();
 
-        $this->post(route('activities.store'), [
-            ...$this->activityFormData(),
-            'organizational_unit_id' => $this->otherUnit->id,
-            'target_audience_mode' => Activity::AUDIENCE_SPECIFIC_UNITS,
-            'allowed_unit_ids' => [$this->unit->id],
-        ])->assertSessionHas('success');
-
-        $activity = Activity::where('name', 'Actividad del formulario')->firstOrFail();
-        $this->assertNull($activity->organizational_unit_id);
-        $this->assertNull($activity->organizer);
-        $this->assertTrue($activity->isCareerAllowed($this->unit->id));
-        $this->assertFalse($activity->isCareerAllowed($this->otherUnit->id));
-        $this->assertFalse($activity->isCareerAllowed(null));
+        $this->actingAs($operator)->get(route('activities.create'))->assertForbidden();
     }
 
     public function test_activity_show_prefers_assigned_unit_name_over_legacy_organizer(): void

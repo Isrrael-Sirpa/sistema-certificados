@@ -126,6 +126,7 @@
         @foreach($searchResults as $result)
             <a href="{{ route('verification.show', [
                 'token' => $result->verification_token,
+                'signature' => $result->verificationSignature(),
                 'method' => 'manual_search'
             ]) }}"
                class="block p-4 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl transition-colors">

@@ -26,7 +26,7 @@ class VerificationController extends Controller
     public function search(Request $request)
     {
         $request->validate([
-            'certificate_code' => ['required', 'string', 'max:255'],
+            'certificate_code' => ['required', 'string', 'min:3', 'max:255'],
         ]);
 
         $search = trim($request->input('certificate_code'));
@@ -35,6 +35,7 @@ class VerificationController extends Controller
         if ($certificate) {
             return redirect()->route('verification.show', [
                 'token' => $certificate->verification_token,
+                'signature' => $certificate->verificationSignature(),
                 'method' => 'manual_code',
             ]);
         }
@@ -63,6 +64,7 @@ class VerificationController extends Controller
         if ($searchResults->count() === 1) {
             return redirect()->route('verification.show', [
                 'token' => $searchResults->first()->verification_token,
+                'signature' => $searchResults->first()->verificationSignature(),
                 'method' => 'manual_search',
             ]);
         }
@@ -77,13 +79,23 @@ class VerificationController extends Controller
      */
     public function show(Request $request, string $token)
     {
-        $certificate = Certificate::publiclyVisible()->with(['beneficiary', 'activity', 'certificateType', 'certificateTemplate'])
+        $signature = $request->query('signature');
+        $expectedSignature = hash_hmac('sha256', $token, (string) config('app.key'));
+
+        if (! is_string($signature) || ! hash_equals($expectedSignature, $signature)) {
+            return response()->view('public.verify-not-found', [
+                'token' => $token,
+                'settings' => $this->getMergedSettings(),
+            ], 404);
+        }
+
+        $certificate = Certificate::with(['beneficiary', 'activity', 'certificateType', 'certificateTemplate'])
             ->where('verification_token', $token)
             ->first();
 
         $settings = $this->getMergedSettings();
 
-        if (! $certificate) {
+        if (! $certificate || ! $certificate->is_public) {
             return response()->view('public.verify-not-found', [
                 'token' => $token,
                 'settings' => $settings,

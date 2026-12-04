@@ -263,7 +263,10 @@ class MultiTypeActivityAndScoreCertificateTest extends TestCase
             'score_label' => '98/100 - Máximo Honor',
         ], $this->user);
 
-        $response = $this->get(route('verification.show', ['token' => $cert->verification_token]));
+        $response = $this->get(route('verification.show', [
+            'token' => $cert->verification_token,
+            'signature' => $cert->verificationSignature(),
+        ]));
 
         $response->assertStatus(200);
         $response->assertSee('Elena Ramos');
@@ -534,7 +537,10 @@ class MultiTypeActivityAndScoreCertificateTest extends TestCase
         ], $this->user);
 
         // Default verification view shows score and type
-        $response = $this->get(route('verification.show', $cert->verification_token));
+        $response = $this->get(route('verification.show', [
+            'token' => $cert->verification_token,
+            'signature' => $cert->verificationSignature(),
+        ]));
         $response->assertStatus(200);
         $response->assertSee('97.5/100 - Distinción Máxima');
         $response->assertSee('Certificado de Aprobación');
@@ -545,7 +551,10 @@ class MultiTypeActivityAndScoreCertificateTest extends TestCase
             ['value' => '0', 'group' => 'verification_portal', 'display_name' => 'Mostrar Score', 'type' => 'boolean']
         );
 
-        $responseNoScore = $this->get(route('verification.show', $cert->verification_token));
+        $responseNoScore = $this->get(route('verification.show', [
+            'token' => $cert->verification_token,
+            'signature' => $cert->verificationSignature(),
+        ]));
         $responseNoScore->assertStatus(200);
         $responseNoScore->assertDontSee('Calificación Académica Acreditada');
 

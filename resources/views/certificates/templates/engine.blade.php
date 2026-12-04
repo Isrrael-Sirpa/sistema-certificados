@@ -428,13 +428,14 @@
                         $shapeBorderStyle = in_array($shapeStyles['border_style'] ?? 'solid', ['solid', 'dashed', 'dotted', 'double', 'none'], true)
                             ? ($shapeStyles['border_style'] ?? 'solid')
                             : 'solid';
+                        $shapeFill = filled($shapeStyles['fill'] ?? null) ? $shapeStyles['fill'] : '#ffffff';
                     @endphp
                     <div style="position: absolute; left: {{ $el['x'] ?? 0 }}%; top: {{ $el['y'] ?? 0 }}%; width: {{ $el['width'] ?? 0 }}%; height: {{ $el['height'] ?? 0 }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 1 }}; transform: rotate({{ $el['rotation'] ?? 0 }}deg);">
                         @if(in_array($shapeName, $shapeSvgNames, true))
                             @php
                                 $shapeSvg = view('certificates.templates.shape_svg', [
                                 'shapeName' => $shapeName,
-                                'shapeFill' => $shapeStyles['fill'] ?? ($schema['primary_color'] ?? '#024966'),
+                                'shapeFill' => $shapeFill,
                                 'shapeBorderColor' => $shapeStyles['border_color'] ?? ($schema['secondary_color'] ?? '#d4af37'),
                                 'shapeBorderWidth' => (float) ($shapeStyles['border_width'] ?? 0),
                                 'shapeBorderStyle' => $shapeBorderStyle,
@@ -443,7 +444,7 @@
                             @endphp
                             <img src="{{ $shapeSvgDataUri }}" style="display:block;width:100%;height:100%;" alt="">
                         @else
-                            <div style="width: 100%; height: 100%; background: {{ $shapeStyles['fill'] ?? ($schema['primary_color'] ?? '#024966') }}; border: {{ (float) ($shapeStyles['border_width'] ?? 0) }}px {{ $shapeBorderStyle }} {{ $shapeStyles['border_color'] ?? ($schema['secondary_color'] ?? '#d4af37') }}; border-radius: {{ in_array($shapeName, ['ellipse', 'circle'], true) ? '50%' : ((float) ($shapeStyles['border_radius'] ?? 0).'px') }};"></div>
+                            <div style="width: 100%; height: 100%; background: {{ $shapeFill }}; border: {{ (float) ($shapeStyles['border_width'] ?? 0) }}px {{ $shapeBorderStyle }} {{ $shapeStyles['border_color'] ?? ($schema['secondary_color'] ?? '#d4af37') }}; border-radius: {{ in_array($shapeName, ['ellipse', 'circle'], true) ? '50%' : ((float) ($shapeStyles['border_radius'] ?? 0).'px') }};"></div>
                         @endif
                     </div>
                 @elseif($el['type'] === 'text')

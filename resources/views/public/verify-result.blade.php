@@ -109,9 +109,9 @@
                     <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Autoridad emisora</span>
                     <span class="mt-0.5 block text-xs font-semibold text-slate-800">{{ $certificate->activity->responsible_authority ?? $settings['authority_name'] ?? 'Ing. Aniceto Velarde Forest (Vicedecano)' }}</span>
                 </div>
-                @if($isRevoked && $certificate->revocation_reason)
+                @if($isRevoked)
                     <div class="py-2.5 text-xs text-red-800 sm:col-span-3">
-                        <span class="font-semibold">Motivo de revocación:</span> {{ $certificate->revocation_reason }}
+                        <span class="font-semibold">Este certificado fue revocado.</span>
                         @if($certificate->revoked_at)
                             <span class="text-red-700">· {{ \Carbon\Carbon::parse($certificate->revoked_at)->translatedFormat('d/m/Y') }}</span>
                         @endif

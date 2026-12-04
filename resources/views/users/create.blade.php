@@ -13,7 +13,7 @@
     personEmail: @js(old('email', '')),
     password: '', confirmation: '', showPassword: false, submitting: false,
     get selectedRole() { return this.roles[this.roleId] || null; },
-    get requiresUnit() { return ['jefe_carrera', 'secretaria'].includes(this.selectedRole?.name); }
+    get requiresUnit() { return this.selectedRole !== null && this.selectedRole.name !== 'admin'; }
 }">
     <header class="ft-form-hero">
         <div>
@@ -66,6 +66,7 @@
                                 @endforeach
                             </select>
                             @error('organizational_unit_id')<p class="ft-field-error">{{ $message }}</p>@enderror
+                            <p x-show="requiresUnit && !unitId" x-cloak class="ft-field-help mt-2" aria-live="polite">Selecciona una unidad organizacional activa; es obligatoria para este rol.</p>
                         </div>
                     </div>
                     <div class="ft-form-note mt-5" aria-live="polite">

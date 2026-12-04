@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\CssSafe;
 use Carbon\Carbon;
 
 class TemplateEngineService
@@ -1083,11 +1084,18 @@ class TemplateEngineService
 
     public function normalizeSchema(array $schema, string $orientation = 'landscape', ?string $paperFormat = null): array
     {
+        $schema = $this->sanitizeSchemaCss($schema);
+
         // Si ya cuenta con el árbol de elementos configurables, validar y asegurar propiedades de página
         if (isset($schema['elements']) && is_array($schema['elements'])) {
             foreach ($schema['elements'] as &$el) {
                 if (! isset($el['styles']) || ! is_array($el['styles'])) {
                     $el['styles'] = [];
+                }
+                if (in_array($el['type'] ?? '', ['shape', 'band', 'rectangle', 'ellipse'], true)
+                    && ! array_key_exists('fill', $el['styles'])
+                    && ! array_key_exists('fill', $el)) {
+                    $el['styles']['fill'] = '#ffffff';
                 }
                 if (isset($el['font_size'])) {
                     $el['styles']['font_size'] ??= (float) $el['font_size'];
@@ -1143,6 +1151,48 @@ class TemplateEngineService
         $converted = $this->convertFlatSchemaToElements($schema, $orientation, $paperFormat);
 
         return $this->normalizeSchema($converted, $orientation, $paperFormat);
+    }
+
+    /**
+     * @param  array<mixed>  $schema
+     * @return array<mixed>
+     */
+    private function sanitizeSchemaCss(array $schema): array
+    {
+        foreach ($schema as $key => $value) {
+            if (is_array($value)) {
+                $schema[$key] = $this->sanitizeSchemaCss($value);
+
+                continue;
+            }
+
+            if ($key === 'fill') {
+                $fill = is_string($value) ? mb_strtolower(trim($value)) : '';
+                $schema[$key] = in_array($fill, ['transparent', 'none'], true)
+                    ? $fill
+                    : CssSafe::color($value, '#ffffff');
+            } elseif (in_array($key, ['primary_color', 'secondary_color', 'accent_color', 'text_color', 'background_color', 'border_primary_color', 'border_secondary_color', 'color', 'border_color', 'border_bottom_color', 'signature_line_color', 'background'], true)) {
+                $schema[$key] = CssSafe::color($value);
+            } elseif ($key === 'font_family') {
+                $schema[$key] = CssSafe::font($value);
+            } elseif (in_array($key, ['x', 'y', 'width', 'height', 'font_size', 'min_font_size', 'line_height', 'letter_spacing', 'border_width', 'border_radius', 'signature_line_width', 'signature_line_thickness', 'signature_name_size', 'signature_title_size', 'opacity', 'rotation', 'z_index'], true)) {
+                $schema[$key] = CssSafe::num($value, -1000, 1000);
+            } elseif ($key === 'font_weight') {
+                $schema[$key] = in_array($value, ['normal', 'bold', 400, 500, 600, 700, 800, 900], true) ? $value : 'normal';
+            } elseif ($key === 'font_style') {
+                $schema[$key] = in_array($value, ['normal', 'italic', 'oblique'], true) ? $value : 'normal';
+            } elseif ($key === 'text_align') {
+                $schema[$key] = in_array($value, ['left', 'center', 'right', 'justify'], true) ? $value : 'center';
+            } elseif ($key === 'text_transform') {
+                $schema[$key] = in_array($value, ['none', 'uppercase', 'lowercase', 'capitalize'], true) ? $value : 'none';
+            } elseif ($key === 'object_fit') {
+                $schema[$key] = in_array($value, ['contain', 'cover', 'fill', 'none', 'scale-down'], true) ? $value : 'contain';
+            } elseif ($key === 'border_style') {
+                $schema[$key] = in_array($value, ['none', 'solid', 'dashed', 'dotted', 'double'], true) ? $value : 'solid';
+            }
+        }
+
+        return $schema;
     }
 
     /**

@@ -135,19 +135,20 @@
                         @if(in_array($el['type'], ['shape', 'band', 'rectangle', 'ellipse'], true))
                             @php
                                 $shapeName = $el['shape'] ?? $el['type'];
+                                $shapeFill = filled($previewStyles['fill'] ?? null) ? $previewStyles['fill'] : '#ffffff';
                             @endphp
                             @if(in_array($shapeName, ['triangle', 'right_triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'chevron', 'arrow_up', 'arrow_down', 'arrow_left', 'arrow_right', 'line_horizontal', 'line_vertical', 'line_diagonal_up', 'line_diagonal_down', 'line_dashed'], true))
                                 <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 1 }}; transform: rotate({{ $el['rotation'] ?? 0 }}deg);">
                                     @include('certificates.templates.shape_svg', [
                                         'shapeName' => $shapeName,
-                                        'shapeFill' => $previewStyles['fill'] ?? ($schema['primary_color'] ?? '#024966'),
+                                        'shapeFill' => $shapeFill,
                                         'shapeBorderColor' => $previewStyles['border_color'] ?? ($schema['secondary_color'] ?? '#d4af37'),
                                         'shapeBorderWidth' => $previewStyles['border_width'] ?? 0,
                                         'shapeBorderStyle' => $previewStyles['border_style'] ?? 'solid',
                                     ])
                                 </div>
                             @else
-                                <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 1 }}; transform: rotate({{ $el['rotation'] ?? 0 }}deg); background: {{ $previewStyles['fill'] ?? ($schema['primary_color'] ?? '#024966') }}; border: {{ $previewStyles['border_width'] ?? 0 }}px {{ in_array($previewStyles['border_style'] ?? 'solid', ['solid', 'dashed', 'dotted', 'double', 'none'], true) ? ($previewStyles['border_style'] ?? 'solid') : 'solid' }} {{ $previewStyles['border_color'] ?? ($schema['secondary_color'] ?? '#d4af37') }}; border-radius: {{ in_array($shapeName, ['ellipse', 'circle'], true) ? '50%' : (($previewStyles['border_radius'] ?? 0).'px') }};"></div>
+                                <div style="position: absolute; left: {{ $el['x'] }}%; top: {{ $el['y'] }}%; width: {{ $el['width'] }}%; height: {{ $el['height'] }}%; z-index: {{ $el['z_index'] ?? 10 }}; opacity: {{ $el['opacity'] ?? 1 }}; transform: rotate({{ $el['rotation'] ?? 0 }}deg); background: {{ $shapeFill }}; border: {{ $previewStyles['border_width'] ?? 0 }}px {{ in_array($previewStyles['border_style'] ?? 'solid', ['solid', 'dashed', 'dotted', 'double', 'none'], true) ? ($previewStyles['border_style'] ?? 'solid') : 'solid' }} {{ $previewStyles['border_color'] ?? ($schema['secondary_color'] ?? '#d4af37') }}; border-radius: {{ in_array($shapeName, ['ellipse', 'circle'], true) ? '50%' : (($previewStyles['border_radius'] ?? 0).'px') }};"></div>
                             @endif
                         @elseif($el['type'] === 'watermark')
                             @if(($el['watermark_type'] ?? '') === 'image' && $previewAssetUrl !== '')

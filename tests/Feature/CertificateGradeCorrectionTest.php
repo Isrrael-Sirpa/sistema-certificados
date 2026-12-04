@@ -97,7 +97,10 @@ class CertificateGradeCorrectionTest extends TestCase
         $this->assertSame(85.0, $certificate->fresh()->score);
         $this->assertTrue($certificate->fresh()->isRevoked());
         $this->assertSame($case['admin']->id, $certificate->fresh()->revoked_by_user_id);
-        $this->get(route('verification.show', $certificate->verification_token))->assertOk()->assertSee('REVOCADO');
+        $this->get(route('verification.show', [
+            'token' => $certificate->verification_token,
+            'signature' => $certificate->verificationSignature(),
+        ]))->assertOk()->assertSee('REVOCADO');
     }
 
     public function test_importing_another_certificate_type_cannot_replace_a_live_grade(): void

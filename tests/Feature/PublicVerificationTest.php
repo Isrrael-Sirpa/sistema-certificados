@@ -46,7 +46,7 @@ class PublicVerificationTest extends TestCase
             'issue_date' => now()->toDateString(),
         ], $user);
 
-        $response = $this->get('/verificar/'.$certificate->verification_token);
+        $response = $this->get($certificate->verification_url);
         $response->assertStatus(200);
         $response->assertSee('Certificado Oficial Válido');
         $response->assertSee('VIGENTE');
@@ -76,7 +76,15 @@ class PublicVerificationTest extends TestCase
             'certificate_type_id' => $type->id,
         ], User::firstOrFail());
 
-        $response = $this->get(route('verification.show', $certificate->verification_token))->assertOk();
+        $this->get(route('verification.show', [
+            'token' => $certificate->verification_token,
+            'signature' => str_repeat('0', 64),
+        ]))->assertNotFound();
+
+        $response = $this->get(route('verification.show', [
+            'token' => $certificate->verification_token,
+            'signature' => $certificate->verificationSignature(),
+        ]))->assertOk();
 
         $response->assertSee('VIGENTE · PERMANENTE');
         $response->assertSee('Vigencia institucional:');
@@ -192,7 +200,7 @@ class PublicVerificationTest extends TestCase
             'issue_date' => '2020-01-01',
         ], $user);
 
-        $response = $this->get('/verificar/'.$certificate->verification_token);
+        $response = $this->get($certificate->verification_url);
         $response->assertStatus(200);
         $response->assertSee('Certificado Expirado');
         $response->assertSee('EXPIRADO');
@@ -216,12 +224,12 @@ class PublicVerificationTest extends TestCase
 
         $service->revokeCertificate($certificate, $user, 'Certificado duplicado por error');
 
-        $response = $this->get('/verificar/'.$certificate->verification_token);
+        $response = $this->get($certificate->verification_url);
         $response->assertStatus(200);
         $response->assertSee('Certificado Revocado / Anulado');
         $response->assertSee('REVOCADO');
-        $response->assertSee('Certificado duplicado por error');
-        $response->assertSee('Motivo de revocación:');
+        $response->assertDontSee('Certificado duplicado por error');
+        $response->assertDontSee('Motivo de revocación:');
     }
 
     public function test_manual_code_search_redirects_to_verification(): void
@@ -242,7 +250,11 @@ class PublicVerificationTest extends TestCase
             'certificate_code' => $certificate->certificate_code,
         ]);
 
-        $response->assertRedirect('/verificar/'.$certificate->verification_token.'?method=manual_code');
+        $response->assertRedirect(route('verification.show', [
+            'token' => $certificate->verification_token,
+            'signature' => $certificate->verificationSignature(),
+            'method' => 'manual_code',
+        ]));
     }
 
     public function test_non_existent_token_returns_404_view(): void
@@ -262,7 +274,11 @@ class PublicVerificationTest extends TestCase
         $certificate = $this->issueSearchCertificate($beneficiary);
 
         $this->post(route('verification.search'), ['certificate_code' => 'gómez ANA'])
-            ->assertRedirect(route('verification.show', ['token' => $certificate->verification_token, 'method' => 'manual_search']));
+            ->assertRedirect(route('verification.show', [
+                'token' => $certificate->verification_token,
+                'signature' => $certificate->verificationSignature(),
+                'method' => 'manual_search',
+            ]));
         $this->post(route('verification.search'), ['certificate_code' => 'Ana ApellidoAusente'])
             ->assertRedirect()->assertSessionHas('error');
     }
@@ -282,8 +298,8 @@ class PublicVerificationTest extends TestCase
         $this->assertArrayNotHasKey('snapshot_data', $results->first()->getAttributes());
     }
 
-    #[TestWith(['%'])]
-    #[TestWith(['_'])]
+    #[TestWith(['ab%'])]
+    #[TestWith(['ab_'])]
     #[TestWith(['%Ana%'])]
     public function test_name_search_treats_sql_wildcards_as_literal_text(string $search): void
     {
@@ -302,7 +318,11 @@ class PublicVerificationTest extends TestCase
         $certificate = $this->issueSearchCertificate($beneficiary);
 
         $this->post(route('verification.search'), ['certificate_code' => 'Ana_100%!'])
-            ->assertRedirect(route('verification.show', ['token' => $certificate->verification_token, 'method' => 'manual_search']));
+            ->assertRedirect(route('verification.show', [
+                'token' => $certificate->verification_token,
+                'signature' => $certificate->verificationSignature(),
+                'method' => 'manual_search',
+            ]));
     }
 
     #[TestWith(['manual_search', 'manual_search'])]
@@ -311,7 +331,11 @@ class PublicVerificationTest extends TestCase
     public function test_verification_only_records_supported_methods(mixed $method, string $expected): void
     {
         $certificate = $this->issueSearchCertificate(Beneficiary::firstOrFail());
-        $this->get(route('verification.show', ['token' => $certificate->verification_token, 'method' => $method]))
+        $this->get(route('verification.show', [
+            'token' => $certificate->verification_token,
+            'signature' => $certificate->verificationSignature(),
+            'method' => $method,
+        ]))
             ->assertOk();
         $this->assertDatabaseHas('certificate_verifications', [
             'certificate_id' => $certificate->id,

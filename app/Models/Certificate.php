@@ -263,9 +263,14 @@ class Certificate extends Model
         return $this->calculated_status === self::STATUS_VIGENTE;
     }
 
+    public function verificationSignature(): string
+    {
+        return hash_hmac('sha256', (string) $this->verification_token, (string) config('app.key'));
+    }
+
     public function getVerificationUrlAttribute(): string
     {
-        return url('/verificar/'.$this->verification_token);
+        return rtrim((string) config('app.url'), '/').'/verificar/'.$this->verification_token.'?signature='.$this->verificationSignature();
     }
 
     public function revoke(User $user, string $reason): bool

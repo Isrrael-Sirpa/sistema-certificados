@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Activity;
+use App\Models\ActivityParticipant;
 use App\Models\AuditLog;
 use App\Models\Beneficiary;
 use App\Models\CertificateTemplate;
@@ -178,13 +179,35 @@ class ActivityCostConfirmationTest extends TestCase
         $actor = $this->makeUser($role, $this->unit);
         $route = route('activities.participants.payment', [$activity, $student]);
         $this->actingAs($actor)->patch($route, ['payment_confirmed' => '1'])->assertSessionHas('success');
-        $this->assertDatabaseHas('activity_participants', ['activity_id' => $activity->id, 'beneficiary_id' => $student->id, 'payment_confirmed' => true]);
+        $this->assertDatabaseHas('activity_participants', ['activity_id' => $activity->id, 'beneficiary_id' => $student->id, 'payment_confirmed' => true, 'amount_paid' => '50.00']);
         $log = AuditLog::where('action', 'participant_payment_confirmation_updated')->firstOrFail();
         $this->assertSame($actor->id, $log->user_id);
         $this->assertFalse($log->old_values['payment_confirmed']);
         $this->assertTrue($log->new_values['payment_confirmed']);
         $this->patch($route, ['payment_confirmed' => '0'])->assertSessionHas('success');
-        $this->assertDatabaseHas('activity_participants', ['beneficiary_id' => $student->id, 'payment_confirmed' => false]);
+        $this->assertDatabaseHas('activity_participants', ['beneficiary_id' => $student->id, 'payment_confirmed' => false, 'amount_paid' => null]);
+    }
+
+    public function test_manual_confirmation_preserves_amount_already_above_activity_cost(): void
+    {
+        $activity = $this->makeActivity();
+        $student = $this->makeParticipant($activity, '950005');
+        ActivityParticipant::where('activity_id', $activity->id)->where('beneficiary_id', $student->id)->update(['amount_paid' => '75.00']);
+
+        $this->actingAs($this->user)->patch(route('activities.participants.payment', [$activity, $student]), ['payment_confirmed' => true])->assertSessionHas('success');
+
+        $this->assertDatabaseHas('activity_participants', ['beneficiary_id' => $student->id, 'payment_confirmed' => true, 'amount_paid' => '75.00']);
+    }
+
+    public function test_manual_confirmation_raises_partial_amount_to_activity_cost(): void
+    {
+        $activity = $this->makeActivity();
+        $student = $this->makeParticipant($activity, '950006');
+        ActivityParticipant::where('activity_id', $activity->id)->where('beneficiary_id', $student->id)->update(['amount_paid' => '20.00']);
+
+        $this->actingAs($this->user)->patch(route('activities.participants.payment', [$activity, $student]), ['payment_confirmed' => true])->assertSessionHas('success');
+
+        $this->assertDatabaseHas('activity_participants', ['beneficiary_id' => $student->id, 'payment_confirmed' => true, 'amount_paid' => '50.00']);
     }
 
     public function test_foreign_units_and_unregistered_participants_cannot_change_confirmation(): void
@@ -264,11 +287,118 @@ class ActivityCostConfirmationTest extends TestCase
         $this->assertDatabaseMissing('beneficiaries', ['document_number' => '950031']);
     }
 
+    public static function fullPaymentAmounts(): array
+    {
+        return [
+            'COSTO with currency prefix' => ['COSTO', 'Bs 50', '50.00'],
+            'MONTO decimal point' => ['MONTO', '50.00', '50.00'],
+            'ABONO decimal comma' => ['ABONO', '50,50', '50.50'],
+            'MONTO_PAGADO overpayment' => ['MONTO_PAGADO', '75', '75.00'],
+        ];
+    }
+
+    #[DataProvider('fullPaymentAmounts')]
+    public function test_xlsx_full_payment_confirms_participant_and_allows_certificate_issuance(string $amountHeader, string $amount, string $expectedAmount): void
+    {
+        $activity = $this->makeActivity();
+        $student = $this->makeParticipant($activity, '950070');
+        $file = $this->createRosterXlsx(
+            ['CI', 'NOMBRES', 'APELLIDOS', 'CARRERA', 'NOTA', $amountHeader],
+            [[$student->document_number, $student->first_name, $student->last_name, 'QUI', '85', $amount]]
+        );
+
+        try {
+            $this->actingAs($this->user)
+                ->post(route('activities.roster.enroll', $activity), ['file' => $file])
+                ->assertSessionHas('success');
+        } finally {
+            if (file_exists($file->getRealPath())) {
+                unlink($file->getRealPath());
+            }
+        }
+
+        $this->assertDatabaseHas('activity_participants', [
+            'activity_id' => $activity->id,
+            'beneficiary_id' => $student->id,
+            'payment_confirmed' => true,
+            'amount_paid' => $expectedAmount,
+        ]);
+        $this->post(route('certificates.store'), $this->certificateData($activity, $student))->assertSessionHas('success');
+        $this->assertDatabaseHas('certificates', ['activity_id' => $activity->id, 'beneficiary_id' => $student->id]);
+    }
+
+    public function test_xlsx_partial_payment_is_shown_in_preview_and_blocks_certificate_issuance(): void
+    {
+        $activity = $this->makeActivity();
+        $student = $this->makeParticipant($activity, '950071');
+        $file = $this->createRosterXlsx(
+            ['CI', 'NOMBRES', 'APELLIDOS', 'CARRERA', 'NOTA', 'COSTO'],
+            [[$student->document_number, $student->first_name, $student->last_name, 'QUI', '85', '25']]
+        );
+
+        try {
+            $this->actingAs($this->user)
+                ->postJson(route('activities.roster.preview', $activity), ['file' => $file])
+                ->assertOk()
+                ->assertJsonPath('rows.0.payment_confirmed', false)
+                ->assertJsonPath('rows.0.amount_paid', '25.00')
+                ->assertJsonPath('rows.0.message', 'Se registrará en la nómina como pendiente. Abonó Bs 25.00 / 50.00.');
+            $this->postJson(route('activities.roster.confirm', $activity), ['issue_date' => now()->toDateString()])
+                ->assertOk()
+                ->assertJsonPath('result.payment_pending_count', 1)
+                ->assertJsonPath('result.issued_count', 0);
+        } finally {
+            if (file_exists($file->getRealPath())) {
+                unlink($file->getRealPath());
+            }
+        }
+
+        $this->assertDatabaseHas('activity_participants', [
+            'activity_id' => $activity->id,
+            'beneficiary_id' => $student->id,
+            'payment_confirmed' => false,
+            'amount_paid' => '25.00',
+        ]);
+        $this->get(route('activities.show', $activity))->assertOk()->assertSee('Abonó Bs 25.00 / 50.00');
+        $this->actingAs($this->user)->post(route('certificates.store'), $this->certificateData($activity, $student))->assertSessionHasErrors('payment_confirmed');
+        $this->assertDatabaseCount('certificates', 0);
+    }
+
+    public function test_reimport_without_cost_or_with_zero_preserves_existing_payment_amount_and_status(): void
+    {
+        $activity = $this->makeActivity();
+        $student = $this->makeParticipant($activity, '950072');
+        ActivityParticipant::where('activity_id', $activity->id)->where('beneficiary_id', $student->id)->update(['amount_paid' => '20.00']);
+
+        foreach ([
+            [['CI', 'NOMBRES', 'APELLIDOS', 'CARRERA', 'NOTA'], [$student->document_number, $student->first_name, $student->last_name, 'QUI', '85']],
+            [['CI', 'NOMBRES', 'APELLIDOS', 'CARRERA', 'NOTA', 'COSTO'], [$student->document_number, $student->first_name, $student->last_name, 'QUI', '85', '']],
+            [['CI', 'NOMBRES', 'APELLIDOS', 'CARRERA', 'NOTA', 'COSTO'], [$student->document_number, $student->first_name, $student->last_name, 'QUI', '85', '0']],
+        ] as [$headers, $row]) {
+            $file = $this->createRosterXlsx($headers, [$row]);
+
+            try {
+                $this->actingAs($this->user)->post(route('activities.roster.enroll', $activity), ['file' => $file])->assertSessionHas('success');
+            } finally {
+                if (file_exists($file->getRealPath())) {
+                    unlink($file->getRealPath());
+                }
+            }
+
+            $this->assertDatabaseHas('activity_participants', [
+                'activity_id' => $activity->id,
+                'beneficiary_id' => $student->id,
+                'payment_confirmed' => false,
+                'amount_paid' => '20.00',
+            ]);
+        }
+    }
+
     public function test_excel_confirmation_enrolls_pending_without_issuing_and_cannot_inject_confirmation(): void
     {
         $activity = $this->makeActivity();
         $student = Beneficiary::create(['document_type' => 'CI', 'document_number' => '950040', 'first_name' => 'Rosa', 'last_name' => 'Prueba', 'primary_organizational_unit_id' => $this->unit->id]);
-        $row = ['status' => 'existing_student', 'data' => ['document_number' => '950040', 'first_name' => 'Rosa', 'last_name' => 'Prueba', 'institution_or_department' => 'QUI', 'score' => 90, 'payment_confirmed' => true]];
+        $row = ['status' => 'existing_student', 'data' => ['document_number' => '950040', 'first_name' => 'Rosa', 'last_name' => 'Prueba', 'institution_or_department' => 'QUI', 'score' => 90, 'payment_confirmed' => true, 'amount_paid' => 50]];
         $this->actingAs($this->user)->postJson(route('activities.roster.confirm', $activity), ['rows' => [$row], 'issue_date' => now()->toDateString()])->assertOk()->assertJsonPath('result.issued_count', 0)->assertJsonPath('result.payment_pending_count', 1);
         $this->assertDatabaseHas('activity_participants', ['beneficiary_id' => $student->id, 'payment_confirmed' => false]);
         $this->assertDatabaseCount('certificates', 0);
@@ -389,6 +519,42 @@ JS;
         $activity->participants()->attach($student, ['role' => 'Participante', 'status' => 'inscrito', 'score' => $score, 'career_eligible' => $activity->isCareerAllowed($unit->id), 'payment_confirmed' => $confirmed]);
 
         return $student;
+    }
+
+    /**
+     * @param  list<string>  $headers
+     * @param  list<list<string>>  $rows
+     */
+    private function createRosterXlsx(array $headers, array $rows): UploadedFile
+    {
+        if (! class_exists(\PharData::class)) {
+            $this->markTestSkipped('La extensión Phar de PHP no está instalada en este entorno.');
+        }
+
+        $temporaryPath = tempnam(sys_get_temp_dir(), 'activity-payment-');
+        $path = $temporaryPath.'.xlsx';
+        unlink($temporaryPath);
+        $archive = new \PharData($path, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS, null, \Phar::ZIP);
+        $xmlRows = [];
+
+        foreach ([$headers, ...$rows] as $rowIndex => $cells) {
+            $rowNumber = $rowIndex + 1;
+            $xmlCells = '';
+            foreach ($cells as $columnIndex => $value) {
+                $column = chr(ord('A') + $columnIndex);
+                $escapedValue = htmlspecialchars($value, ENT_XML1 | ENT_COMPAT, 'UTF-8');
+                $xmlCells .= '<c r="'.$column.$rowNumber.'" t="inlineStr"><is><t>'.$escapedValue.'</t></is></c>';
+            }
+            $xmlRows[] = '<row r="'.$rowNumber.'">'.$xmlCells.'</row>';
+        }
+
+        $archive->addFromString(
+            'xl/worksheets/sheet1.xml',
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'.implode('', $xmlRows).'</sheetData></worksheet>'
+        );
+        unset($archive);
+
+        return new UploadedFile($path, 'nomina.xlsx', 'application/octet-stream', null, true);
     }
 
     /** @return array<string, int|float|string> */

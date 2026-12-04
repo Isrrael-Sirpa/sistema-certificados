@@ -67,8 +67,12 @@ class TemplateEnginePresetLayerTest extends TestCase
             $this->assertSame(round(($pageHeight - 2 * $inset) / $pageHeight * 100, 4), $outer['height'], $definition['slug']);
             $this->assertSame($definition['configuration']['secondary_color'], $outer['styles']['border_color'], $definition['slug']);
             $this->assertSame($expected['style'] === 'double' ? 1.4 : 1.1, $outer['styles']['border_width'], $definition['slug']);
-            $this->assertSame(2, $outer['z_index'], $definition['slug']);
+            $this->assertSame('transparent', $outer['styles']['fill'], $definition['slug']);
+            $this->assertEquals(2, $outer['z_index'], $definition['slug']);
             $this->assertSame(in_array($expected['style'], ['double', 'elegant', 'honor'], true), $innerFrames !== [], $definition['slug']);
+            foreach ($innerFrames as $innerFrame) {
+                $this->assertSame('transparent', $innerFrame['styles']['fill'], $definition['slug']);
+            }
             $this->assertSame(.035, $watermarks[0]['opacity'], $definition['slug']);
             $this->assertSame('assets/institutional/marca_agua_ft.svg', $watermarks[0]['asset_path'], $definition['slug']);
 
@@ -84,6 +88,25 @@ class TemplateEnginePresetLayerTest extends TestCase
 
             $this->assertSame($expected['style'] === 'speaker' ? 'DejaVu Sans' : 'DejaVu Serif', $configuration['font_family'], $definition['slug']);
         }
+    }
+
+    public function test_shape_fills_default_to_white_without_overwriting_explicit_transparency_or_color(): void
+    {
+        $configuration = app(TemplateEngineService::class)->normalizeSchema([
+            'elements' => [
+                ['type' => 'shape', 'shape' => 'rectangle', 'styles' => []],
+                ['type' => 'shape', 'shape' => 'rectangle', 'styles' => ['fill' => '']],
+                ['type' => 'shape', 'shape' => 'rectangle', 'styles' => ['fill' => 'transparent']],
+                ['type' => 'shape', 'shape' => 'rectangle', 'styles' => ['fill' => 'none']],
+                ['type' => 'shape', 'shape' => 'rectangle', 'styles' => ['fill' => '#000000']],
+            ],
+        ]);
+
+        $this->assertSame('#ffffff', $configuration['elements'][0]['styles']['fill']);
+        $this->assertSame('#ffffff', $configuration['elements'][1]['styles']['fill']);
+        $this->assertSame('transparent', $configuration['elements'][2]['styles']['fill']);
+        $this->assertSame('none', $configuration['elements'][3]['styles']['fill']);
+        $this->assertSame('#000000', $configuration['elements'][4]['styles']['fill']);
     }
 
     public function test_original_preset_backgrounds_and_frames_render_in_preview_and_pdf(): void

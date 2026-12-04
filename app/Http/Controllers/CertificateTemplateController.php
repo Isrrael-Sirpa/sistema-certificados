@@ -17,6 +17,7 @@ use App\Services\QRCodeService;
 use App\Services\TemplateEngineService;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -35,15 +36,13 @@ class CertificateTemplateController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        $query = CertificateTemplate::select([
+        $query = CertificateTemplate::visibleTo($user)->select([
             'id', 'name', 'slug', 'category', 'organizational_unit_id', 'description', 'updated_at',
             'orientation', 'view_path', 'background_image', 'configuration', 'current_version',
             'is_active', 'is_default', 'created_by_user_id',
         ])->with(['createdBy', 'organizationalUnit'])->withCount('certificates');
 
-        if ($user->isUnitScoped()) {
-            $query->forUnit($user->organizational_unit_id);
-        } elseif ($request->filled('unit_id')) {
+        if ($user->isAdmin() && $request->filled('unit_id')) {
             $query->where('organizational_unit_id', $request->input('unit_id'));
         }
 
@@ -82,8 +81,8 @@ class CertificateTemplateController extends Controller
     {
         $categories = ['institucional', 'seminario', 'capacitacion', 'reconocimiento', 'disertante', 'aprobacion', 'academica'];
         $initialTemplates = $this->templateEngine->getInitialTemplateDefinitions();
-        $existingTemplates = CertificateTemplate::active()->select('id', 'name', 'category', 'orientation', 'configuration', 'current_version', 'organizational_unit_id')
-            ->when($request->user()->isUnitScoped(), fn ($query) => $query->forUnit($request->user()->organizational_unit_id))
+        $existingTemplates = CertificateTemplate::visibleTo($request->user())->active()
+            ->select('id', 'name', 'category', 'orientation', 'configuration', 'current_version', 'organizational_unit_id')
             ->orderBy('name')->get();
         $units = OrganizationalUnit::active()->orderBy('name')->get();
 
@@ -174,23 +173,31 @@ class CertificateTemplateController extends Controller
         return redirect()->route('templates.designer', $template)->with('success', "Plantilla '{$template->name}' creada exitosamente. Ahora puede personalizar cada elemento visual.");
     }
 
+    public function update(Request $request, CertificateTemplate $template): RedirectResponse
+    {
+        abort_unless($template->canBeManagedBy($request->user()), 403, 'No tiene autorización para editar esta plantilla.');
+
+        $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:150'],
+            'category' => ['sometimes', 'required', 'string', 'max:60'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:255'],
+        ]);
+
+        if ($validated !== []) {
+            $template->update($validated);
+            AuditLog::log('template_updated', "Datos de la plantilla '{$template->name}' actualizados.", $template);
+        }
+
+        return redirect()->route('templates.designer', $template)
+            ->with('success', 'Datos de la plantilla actualizados.');
+    }
+
     /**
      * Interfaz del Diseñador Visual de Certificados
      */
     public function designer(Request $request, CertificateTemplate $template): View
     {
-        if ($request->user()->isOperator()) {
-            abort_unless(
-                $template->organizational_unit_id !== null
-                    && (int) $template->organizational_unit_id === (int) $request->user()->organizational_unit_id,
-                403,
-                'Solo puede usar el Diseñador con plantillas de su unidad.',
-            );
-        }
-
-        if ($request->user()->isUnitScoped() && $template->organizational_unit_id && $template->organizational_unit_id !== $request->user()->organizational_unit_id) {
-            abort(403, 'No tiene autorización para acceder al diseñador de una plantilla de otra carrera o unidad.');
-        }
+        abort_unless($template->canBeManagedBy($request->user()), 403, 'Solo puede diseñar plantillas de su unidad.');
 
         $template->load('organizationalUnit');
         $availableAssets = InstitutionalAsset::visibleTo($request->user())->active();
@@ -229,23 +236,7 @@ class CertificateTemplateController extends Controller
      */
     public function updateDesigner(Request $request, CertificateTemplate $template)
     {
-        if ($request->user()->isOperator()) {
-            abort_unless(
-                $template->organizational_unit_id !== null
-                    && (int) $template->organizational_unit_id === (int) $request->user()->organizational_unit_id,
-                403,
-                'Solo puede guardar cambios en plantillas de su unidad.',
-            );
-        }
-
-        if ($request->user()->isUnitScoped()) {
-            if ($template->organizational_unit_id === null) {
-                return back()->with('error', 'Las plantillas centrales de la Facultad solo pueden ser editadas por el Administrador Central. Por favor utilice la opción "Duplicar" para adaptar esta plantilla a su carrera.');
-            }
-            if ($template->organizational_unit_id !== $request->user()->organizational_unit_id) {
-                abort(403, 'No tiene autorización para modificar plantillas de otra carrera o unidad.');
-            }
-        }
+        abort_unless($template->canBeManagedBy($request->user()), 403, 'No tiene autorización para editar esta plantilla.');
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:150'],
@@ -282,6 +273,8 @@ class CertificateTemplateController extends Controller
         } elseif (! empty($validated['schema'])) {
             $schema = $validated['schema'];
         }
+
+        $schema = $this->removeClientAssetBase64($schema);
 
         $paperFormat = $validated['paper_format'] ?? ($schema['page']['paper_format'] ?? $template->configuration['page']['paper_format'] ?? 'a4');
         $schema = $this->templateEngine->normalizeSchema($schema, $validated['orientation'], $paperFormat);
@@ -383,6 +376,23 @@ class CertificateTemplateController extends Controller
     }
 
     /**
+     * @param  array<mixed>  $schema
+     * @return array<mixed>
+     */
+    private function removeClientAssetBase64(array $schema): array
+    {
+        foreach ($schema as $key => $value) {
+            if ($key === 'asset_base64') {
+                unset($schema[$key]);
+            } elseif (is_array($value)) {
+                $schema[$key] = $this->removeClientAssetBase64($value);
+            }
+        }
+
+        return $schema;
+    }
+
+    /**
      * Creates a stable optimistic-concurrency token from the editable template state.
      */
     private function designerRevision(CertificateTemplate $template): string
@@ -445,9 +455,7 @@ class CertificateTemplateController extends Controller
      */
     public function toggleStatus(Request $request, CertificateTemplate $template)
     {
-        if ($request->user()->isUnitScoped() && ($template->organizational_unit_id === null || $template->organizational_unit_id !== $request->user()->organizational_unit_id)) {
-            abort(403, 'No tiene autorización para modificar el estado de esta plantilla.');
-        }
+        abort_unless($template->canBeManagedBy($request->user()), 403, 'No tiene autorización para modificar el estado de esta plantilla.');
 
         $template->is_active = ! $template->is_active;
         $template->save();
@@ -488,9 +496,7 @@ class CertificateTemplateController extends Controller
      */
     public function destroy(Request $request, CertificateTemplate $template)
     {
-        if ($request->user()->isUnitScoped() && ($template->organizational_unit_id === null || $template->organizational_unit_id !== $request->user()->organizational_unit_id)) {
-            abort(403, 'No tiene autorización para eliminar esta plantilla.');
-        }
+        abort_unless($template->canBeManagedBy($request->user()), 403, 'No tiene autorización para eliminar esta plantilla.');
 
         if ($template->certificates()->count() > 0) {
             return back()->with('error', "No se puede eliminar la plantilla '{$template->name}' porque ya existen certificados institucionales emitidos con ella. Para no utilizarla en el futuro, puede desactivarla.");
@@ -507,16 +513,20 @@ class CertificateTemplateController extends Controller
     /**
      * Redirige la visualización REST de plantilla al Diseñador Visual
      */
-    public function show(CertificateTemplate $template)
+    public function show(Request $request, CertificateTemplate $template): RedirectResponse
     {
+        abort_unless($template->canBeManagedBy($request->user()), 403, 'No tiene autorización para abrir esta plantilla en el diseñador.');
+
         return redirect()->route('templates.designer', $template);
     }
 
     /**
      * Redirige la edición REST de plantilla al Diseñador Visual
      */
-    public function edit(CertificateTemplate $template)
+    public function edit(Request $request, CertificateTemplate $template): RedirectResponse
     {
+        abort_unless($template->canBeManagedBy($request->user()), 403, 'No tiene autorización para editar esta plantilla.');
+
         return redirect()->route('templates.designer', $template);
     }
 
@@ -525,6 +535,8 @@ class CertificateTemplateController extends Controller
      */
     public function previewPdf(Request $request, CertificateTemplate $template): Response
     {
+        abort_unless($template->isVisibleTo($request->user()), 403, 'No tiene autorización para ver esta plantilla.');
+
         $rules = [
             'certificate_type_id' => ['nullable', 'integer', 'exists:certificate_types,id'],
             'score' => ['nullable', 'numeric', 'between:0,100'],
@@ -650,6 +662,8 @@ class CertificateTemplateController extends Controller
      */
     public function livePreview(Request $request, CertificateTemplate $template)
     {
+        abort_unless($template->canBeManagedBy($request->user()), 403, 'No tiene autorización para previsualizar esta plantilla.');
+
         $schema = $request->input('schema') ? json_decode($request->input('schema'), true) : ($template->configuration ?? []);
         $orientation = $request->input('orientation', $template->orientation ?? 'landscape');
         $paperFormat = $request->input('paper_format', $schema['page']['paper_format'] ?? $template->configuration['page']['paper_format'] ?? 'a4');

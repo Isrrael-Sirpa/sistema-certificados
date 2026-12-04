@@ -41,19 +41,21 @@ class InstitutionalAssetPermissionsTest extends TestCase
         $secretary = $this->userInUnit(Role::SECRETARIA, $this->aeronautica);
         $otherUnitSecretary = $this->userInUnit(Role::SECRETARIA, $this->mecanica);
         $asset = $this->createUnitAsset($director, $this->aeronautica, 'Recurso de Aeronáutica');
+        $sameUnitTemplate = $this->createUnitTemplate($this->aeronautica);
+        $otherUnitTemplate = $this->createUnitTemplate($this->mecanica);
 
         $sameUnitLibrary = $this->actingAs($secretary)->get(route('assets.index'));
         $sameUnitLibrary->assertOk()->assertSee($asset->name);
         $sameUnitLibrary->assertDontSee('action="'.route('assets.destroy', $asset).'"', false);
         $this->get(route('assets.file', $asset))->assertOk();
-        $sameUnitDesigner = $this->get(route('templates.designer', CertificateTemplate::firstOrFail()));
+        $sameUnitDesigner = $this->get(route('templates.designer', $sameUnitTemplate));
         $sameUnitDesigner->assertOk();
         $this->assertTrue($sameUnitDesigner->viewData('allAssets')->contains('id', $asset->id));
 
         $otherUnitLibrary = $this->actingAs($otherUnitSecretary)->get(route('assets.index'));
         $otherUnitLibrary->assertOk()->assertDontSee($asset->name);
         $this->get(route('assets.file', $asset))->assertNotFound();
-        $otherUnitDesigner = $this->get(route('templates.designer', CertificateTemplate::firstOrFail()));
+        $otherUnitDesigner = $this->get(route('templates.designer', $otherUnitTemplate));
         $otherUnitDesigner->assertOk();
         $this->assertFalse($otherUnitDesigner->viewData('allAssets')->contains('id', $asset->id));
     }
@@ -104,7 +106,7 @@ class InstitutionalAssetPermissionsTest extends TestCase
 
         $this->get(route('templates.designer', CertificateTemplate::whereNull('organizational_unit_id')->firstOrFail()))
             ->assertForbidden();
-        $this->get(route('templates.create'))->assertForbidden();
+        $this->get(route('templates.create'))->assertOk();
 
         $otherUnitSecretary = $this->userInUnit(Role::SECRETARIA, $this->mecanica);
         $this->actingAs($otherUnitSecretary)->get(route('assets.file', $asset))->assertNotFound();
@@ -187,6 +189,20 @@ class InstitutionalAssetPermissionsTest extends TestCase
         return User::factory()->create([
             'role_id' => $role->id,
             'organizational_unit_id' => $unit->id,
+        ]);
+    }
+
+    private function createUnitTemplate(OrganizationalUnit $unit): CertificateTemplate
+    {
+        return CertificateTemplate::create([
+            'name' => 'Plantilla privada '.$unit->code,
+            'slug' => 'plantilla-privada-'.$unit->code,
+            'category' => 'institucional',
+            'orientation' => 'landscape',
+            'organizational_unit_id' => $unit->id,
+            'configuration' => ['elements' => []],
+            'current_version' => 1,
+            'is_active' => true,
         ]);
     }
 

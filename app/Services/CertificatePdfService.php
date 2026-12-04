@@ -203,7 +203,6 @@ class CertificatePdfService
             'stamp_base64' => $stampBase64,
         ]);
 
-        $pdf->setOption('isRemoteEnabled', true);
         $pdf->setOption('isHtml5ParserEnabled', true);
         $pdf->setOption('defaultFont', $schema['font_family'] ?? 'Helvetica');
 

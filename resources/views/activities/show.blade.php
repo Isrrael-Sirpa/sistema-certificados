@@ -464,7 +464,15 @@
                             </td>@endif
                             @if($activity->requires_payment)
                                 <td class="px-5 py-3 min-w-48">
-                                    <span class="inline-flex rounded-md px-2.5 py-1 text-xs font-semibold {{ $part->pivot->payment_confirmed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $part->pivot->payment_confirmed ? 'Completado' : 'Pendiente' }}</span>
+                                    @if($part->pivot->payment_confirmed)
+                                        <span class="inline-flex rounded-md px-2.5 py-1 text-xs font-semibold bg-emerald-100 text-emerald-800">Completado</span>
+                                    @elseif((float) $part->pivot->amount_paid > 0)
+                                        <span class="inline-flex rounded-md px-2.5 py-1 text-xs font-semibold bg-amber-100 text-amber-800">
+                                            Pendiente (Abonó Bs {{ number_format((float) $part->pivot->amount_paid, 2) }} / {{ number_format((float) $activity->cost_amount, 2) }})
+                                        </span>
+                                    @else
+                                        <span class="inline-flex rounded-md px-2.5 py-1 text-xs font-semibold bg-amber-100 text-amber-800">Pendiente</span>
+                                    @endif
                                     @if(! $isCertified)
                                         <form method="POST" action="{{ route('activities.participants.payment', [$activity, $part]) }}" class="mt-2" onsubmit="return confirm('¿Confirmas cambiar el estado de este participante a {{ $part->pivot->payment_confirmed ? 'Pendiente' : 'Completado' }} según el registro del encargado?')">
                                             @csrf
@@ -713,6 +721,7 @@
                     <ul class="text-[11px] text-emerald-800 space-y-1 list-disc pl-4">
                         <li><strong>Datos Personales:</strong> Detecta columnas <code>CI</code>, <code>Nombre Completo</code> (o <code>Nombres</code> y <code>Apellidos</code>), <code>Correo</code>, <code>Carrera</code> y <code>RU</code> (opcional).</li>
                         @if($hasScoreType)<li><strong>Calificaciones y Notas:</strong> Detecta automáticamente columnas <code>NOTA</code>, <code>PUNTAJE</code>, <code>CALIFICACION</code>, <code>MENCION</code> y las asocia al participante.</li>@endif
+                        @if($activity->requires_payment)<li><strong>Pagos:</strong> Detecta <code>COSTO</code>, <code>MONTO</code>, <code>ABONO</code> o <code>MONTO_PAGADO</code> para registrar el importe recibido.</li>@endif
                         <li><strong>Inscripción segura:</strong> Requiere que el participante ya esté registrado en el padrón general.</li>
                     </ul>
                     <a href="{{ route('beneficiaries.template.download') }}" class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 underline hover:text-emerald-700">

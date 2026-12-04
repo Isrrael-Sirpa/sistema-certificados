@@ -12,7 +12,21 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->trustHosts(at: static function (): array {
+            $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+
+            return is_string($appHost) && $appHost !== ''
+                ? ['^'.preg_quote($appHost, '/').'$']
+                : [];
+        }, subdomains: false);
+
+        $trustedProxies = env('TRUSTED_PROXIES');
+        if (is_string($trustedProxies)) {
+            $trustedProxies = array_values(array_filter(array_map('trim', explode(',', $trustedProxies))));
+        }
+        if (is_array($trustedProxies) && $trustedProxies !== [] && ! in_array('*', $trustedProxies, true)) {
+            $middleware->trustProxies(at: $trustedProxies);
+        }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

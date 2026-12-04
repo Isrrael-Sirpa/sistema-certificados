@@ -4,7 +4,13 @@
 @section('page-subtitle', 'Actualización de datos, permisos y acceso institucional')
 
 @section('content')
-<div class="ft-form-page">
+<div class="ft-form-page" x-data="{
+    roles: @js($roles->keyBy('id')->map->only(['name'])),
+    roleId: @js((string) old('role_id', $user->role_id)),
+    unitId: @js((string) old('organizational_unit_id', $user->organizational_unit_id)),
+    get selectedRole() { return this.roles[this.roleId] || null; },
+    get requiresUnit() { return this.selectedRole !== null && this.selectedRole.name !== 'admin'; }
+}">
     <header class="ft-form-hero">
         <div class="min-w-0">
             <span class="ft-form-kicker">Administración de accesos</span>
@@ -49,7 +55,7 @@
                     <div class="grid gap-5 sm:grid-cols-2">
                         <div>
                             <label for="role_id" class="ft-field-label">Rol del usuario <span class="text-action">*</span></label>
-                            <select name="role_id" id="role_id" required class="ft-input"
+                            <select name="role_id" id="role_id" x-model="roleId" required class="ft-input"
                                     @error('role_id') aria-invalid="true" aria-describedby="edit-user-role-error" @enderror>
                                 @foreach($roles as $role)
                                     <option value="{{ $role->id }}" @selected(old('role_id', $user->role_id) == $role->id)>{{ $role->display_name }}</option>
@@ -58,16 +64,17 @@
                             @error('role_id')<p id="edit-user-role-error" class="ft-field-error">{{ $message }}</p>@enderror
                         </div>
                         <div>
-                            <label for="organizational_unit_id" class="ft-field-label">Carrera o departamento</label>
-                            <select name="organizational_unit_id" id="organizational_unit_id" class="ft-input"
+                            <label for="organizational_unit_id" class="ft-field-label">Carrera o departamento <span x-show="requiresUnit" class="text-action" aria-hidden="true">*</span></label>
+                            <select name="organizational_unit_id" id="organizational_unit_id" x-model="unitId" :required="requiresUnit" class="ft-input"
                                     aria-describedby="edit-user-unit-help{{ $errors->has('organizational_unit_id') ? ' edit-user-unit-error' : '' }}"
                                     @error('organizational_unit_id') aria-invalid="true" @enderror>
-                                <option value="">Sin unidad específica</option>
+                                <option value="" x-text="requiresUnit ? 'Selecciona la unidad que gestionará' : 'Sin unidad específica'">Sin unidad específica</option>
                                 @foreach($units as $unit)
-                                    <option value="{{ $unit->id }}" @selected(old('organizational_unit_id', $user->organizational_unit_id) == $unit->id)>{{ $unit->name }} ({{ $unit->type_label }})</option>
+                                    <option value="{{ $unit->id }}" @selected(old('organizational_unit_id', $user->organizational_unit_id) == $unit->id)>{{ $unit->name }} ({{ $unit->type_label }}){{ $unit->is_active ? '' : ' - Inactiva' }}</option>
                                 @endforeach
                             </select>
-                            <p id="edit-user-unit-help" class="ft-field-help">La asignación de una unidad es obligatoria para jefaturas de carrera y secretarías.</p>
+                            <p id="edit-user-unit-help" class="ft-field-help">Si el rol no es Administrador Central, se debe asignar una unidad organizacional activa.</p>
+                            <p x-show="requiresUnit && !unitId" x-cloak class="ft-field-help mt-2" aria-live="polite">Selecciona una unidad organizacional activa; es obligatoria para este rol.</p>
                             @error('organizational_unit_id')<p id="edit-user-unit-error" class="ft-field-error">{{ $message }}</p>@enderror
                         </div>
                     </div>
