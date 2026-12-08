@@ -14,11 +14,13 @@
             <p class="mt-1 text-sm text-white/80">Consulta autenticidad, controla la vigencia y gestiona la visibilidad en el portal público</p>
         </div>
 
-        <a href="{{ route('reports.index') }}"
-           class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-medium text-white backdrop-blur-xs transition-all hover:bg-white/20">
-            <x-icon name="chart-no-axes-column-increasing" class="size-4 text-accent" />
-            <span>Reportes y Estadísticas</span>
-        </a>
+        @if(auth()->user()->canAccessReports())
+            <a href="{{ route('reports.index') }}"
+               class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-medium text-white backdrop-blur-xs transition-all hover:bg-white/20">
+                <x-icon name="chart-no-axes-column-increasing" class="size-4 text-accent" />
+                <span>Reportes y Estadísticas</span>
+            </a>
+        @endif
     </section>
 
     <!-- Filtros en una sola línea -->
@@ -179,11 +181,13 @@
 
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 @if($cert->isRevoked())
-                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                                        <span class="size-1.5 rounded-full bg-red-500"></span>
                                         REVOCADO
                                     </span>
                                 @elseif($cert->isExpired())
-                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                        <span class="size-1.5 rounded-full bg-amber-500"></span>
                                         EXPIRADO
                                     </span>
                                 @else
@@ -197,9 +201,13 @@
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 <div class="flex items-center gap-2">
                                     @if($cert->is_public)
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">Visible</span>
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            <span class="size-1.5 rounded-full bg-emerald-500"></span>Visible
+                                        </span>
                                     @else
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">Oculto</span>
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-50 text-slate-600 border border-slate-200">
+                                            <span class="size-1.5 rounded-full bg-slate-400"></span>Oculto
+                                        </span>
                                     @endif
 
                                     <form method="POST" action="{{ route('certificates.portal-visibility.update', $cert) }}">

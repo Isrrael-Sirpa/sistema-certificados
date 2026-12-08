@@ -27,6 +27,7 @@
             <div class="relative lg:col-span-4">
                 <input type="text" name="search" value="{{ request('search') }}"
                        placeholder="Buscar por nombre o lugar..."
+                       aria-label="Buscar por nombre o lugar..."
                        class="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-brand/20">
                 <span class="absolute left-3 top-2.5 text-slate-400 text-xs">
                     <x-icon name="search" class="size-4 align-middle" />
@@ -34,7 +35,7 @@
             </div>
 
             <div class="lg:col-span-2">
-                <select name="activity_type" class="w-full py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-brand/20">
+                <select name="activity_type" aria-label="Tipo de actividad" class="w-full py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-brand/20">
                     <option value="">Todos los Tipos</option>
                     <option value="Curso" {{ request('activity_type') === 'Curso' ? 'selected' : '' }}>Curso</option>
                     <option value="Taller" {{ request('activity_type') === 'Taller' ? 'selected' : '' }}>Taller</option>
@@ -45,7 +46,7 @@
             </div>
 
             <div class="lg:col-span-2">
-                <select name="status" class="w-full py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-brand/20">
+                <select name="status" aria-label="Estado" class="w-full py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-brand/20">
                     <option value="">Todos los Estados</option>
                     <option value="activa" {{ request('status') === 'activa' ? 'selected' : '' }}>Activas</option>
                     <option value="finalizada" {{ request('status') === 'finalizada' ? 'selected' : '' }}>Finalizadas</option>
@@ -55,7 +56,7 @@
 
             @if(auth()->user()->isAdmin())
                 <div class="lg:col-span-3">
-                    <select name="unit_id" class="w-full py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-brand/20">
+                    <select name="unit_id" aria-label="Carrera / Unidad" class="w-full py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-brand/20">
                         <option value="">Todas las Carreras / Unidades</option>
                         @foreach($units as $u)
                             <option value="{{ $u->id }}" {{ request('unit_id') == $u->id ? 'selected' : '' }}>

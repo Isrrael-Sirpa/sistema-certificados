@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Certificate;
 use App\Models\CertificateVerification;
 use App\Models\Setting;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 
 class VerificationController extends Controller
 {
@@ -25,53 +25,49 @@ class VerificationController extends Controller
      */
     public function search(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'certificate_code' => ['required', 'string', 'min:3', 'max:255'],
+            'holder_document' => ['required', 'string', 'max:255'],
         ]);
 
-        $search = trim($request->input('certificate_code'));
-        $certificate = Certificate::publiclyVisible()->where('certificate_code', strtoupper($search))->first();
+        $normalizedCode = strtoupper(preg_replace('/\s+/u', '', $validated['certificate_code']) ?? '');
+        $normalizeDocument = static fn (string $document): string => mb_strtolower(preg_replace('/[\s-]+/u', '', $document) ?? '');
+        $normalizedDocument = $normalizeDocument($validated['holder_document']);
+        $errorMessage = 'No se encontró un certificado válido con los datos proporcionados.';
 
-        if ($certificate) {
-            return redirect()->route('verification.show', [
-                'token' => $certificate->verification_token,
-                'signature' => $certificate->verificationSignature(),
-                'method' => 'manual_code',
-            ]);
+        if ($normalizedCode === '' || $normalizedDocument === '') {
+            return back()->withInput($request->only('certificate_code'))
+                ->with('error', $errorMessage);
         }
 
-        $terms = preg_split('/\s+/', mb_strtolower($search), -1, PREG_SPLIT_NO_EMPTY);
-        $searchResults = Certificate::publiclyVisible()->forListing()->with('beneficiary')
-            ->whereHas('beneficiary', function (Builder $query) use ($terms): void {
-                foreach ($terms as $term) {
-                    $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
+        $rateLimitKey = 'verify-code:'.$normalizedCode;
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+            abort(429);
+        }
+        RateLimiter::hit($rateLimitKey, 3600);
 
-                    $query->where(function (Builder $subQuery) use ($like): void {
-                        $subQuery->whereRaw("LOWER(first_name) LIKE ? ESCAPE '!'", [$like])
-                            ->orWhereRaw("LOWER(last_name) LIKE ? ESCAPE '!'", [$like]);
-                    });
-                }
-            })
-            ->orderBy('id')
-            ->limit(30)
-            ->get();
+        $certificate = Certificate::publiclyVisible()
+            ->with('beneficiary')
+            ->where('certificate_code', $normalizedCode)
+            ->first();
 
-        if ($searchResults->isEmpty()) {
-            return back()->withInput()
-                ->with('error', "No se encontraron certificados para '{$search}'. Verifique los datos ingresados.");
+        if (
+            ! $certificate
+            || ! $certificate->is_public
+            || ! hash_equals(
+                $normalizeDocument((string) ($certificate->beneficiary?->document_number ?? '')),
+                $normalizedDocument
+            )
+        ) {
+            return back()->withInput($request->only('certificate_code'))
+                ->with('error', $errorMessage);
         }
 
-        if ($searchResults->count() === 1) {
-            return redirect()->route('verification.show', [
-                'token' => $searchResults->first()->verification_token,
-                'signature' => $searchResults->first()->verificationSignature(),
-                'method' => 'manual_search',
-            ]);
-        }
-
-        $settings = $this->getMergedSettings();
-
-        return view('public.verify-search', compact('settings', 'searchResults'));
+        return redirect()->route('verification.show', [
+            'token' => $certificate->verification_token,
+            'signature' => $certificate->verificationSignature(),
+            'method' => 'manual_code',
+        ]);
     }
 
     /**

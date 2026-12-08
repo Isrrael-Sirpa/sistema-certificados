@@ -100,13 +100,14 @@
                        autocomplete="new-password"
                        class="ft-input pr-10"
                        placeholder="Mínimo 8 caracteres"
-                       aria-invalid="{{ $errors->has('password') ? 'true' : 'false' }}">
+                       aria-invalid="{{ $errors->has('password') ? 'true' : 'false' }}"
+                       @error('password') aria-describedby="create-user-password-error" @enderror>
 
                 <button type="button"
                         @click="showPassword = !showPassword"
                         :aria-pressed="showPassword"
                         :aria-label="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
-                        class="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-700 focus:outline-hidden">
+                        class="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1">
                     <span x-show="!showPassword">
                         <x-icon name="eye" class="size-4" />
                     </span>
@@ -115,7 +116,7 @@
                     </span>
                 </button>
             </div>
-            @error('password')<p class="ft-field-error">{{ $message }}</p>@enderror
+            @error('password')<p id="create-user-password-error" class="ft-field-error">{{ $message }}</p>@enderror
         </div>
 
         {{-- Confirmar contraseña --}}

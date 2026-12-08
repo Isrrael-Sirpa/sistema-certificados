@@ -31,11 +31,13 @@
                 <div class="flex flex-wrap items-center gap-2.5">
                     <span class="ft-eyebrow text-accent">Documento Certificado</span>
                     @if($certificate->isRevoked())
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-100 border border-red-300/30">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-100 border border-red-300/30">
+                            <span class="size-1.5 rounded-full bg-red-300"></span>
                             REVOCADO
                         </span>
                     @elseif($certificate->isExpired())
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-100 border border-amber-300/30">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-100 border border-amber-300/30">
+                            <span class="size-1.5 rounded-full bg-amber-300"></span>
                             EXPIRADO
                         </span>
                     @else
@@ -323,9 +325,13 @@
                 <div class="flex items-center justify-between">
                     <h4 class="text-xs font-bold text-brand uppercase tracking-wider">Portal Público</h4>
                     @if($certificate->is_public)
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Visible</span>
+                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span class="size-1.5 rounded-full bg-emerald-500"></span>Visible
+                        </span>
                     @else
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">Oculto</span>
+                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-50 text-slate-600 border border-slate-200">
+                            <span class="size-1.5 rounded-full bg-slate-400"></span>Oculto
+                        </span>
                     @endif
                 </div>
 

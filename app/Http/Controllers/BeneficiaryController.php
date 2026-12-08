@@ -169,12 +169,17 @@ class BeneficiaryController extends Controller
                     ->when($user->isUnitScoped(), fn ($registrationNumbers) => $registrationNumbers
                         ->where('organizational_unit_id', $user->organizational_unit_id));
             },
-            'certificates' => function ($q) {
-                $q->forListing()->with(['activity.allowedUnits', 'activity.organizationalUnit', 'certificateType', 'certificateTemplate:id,name', 'organizationalUnit'])
+            'certificates' => function ($q) use ($user) {
+                $q->forListing()
+                    ->when($user->isUnitScoped(), fn ($certificates) => $certificates
+                        ->where('organizational_unit_id', $user->organizational_unit_id))
+                    ->with(['activity.allowedUnits', 'activity.organizationalUnit', 'certificateType', 'certificateTemplate:id,name', 'organizationalUnit'])
                     ->latest('issue_date')->latest('id');
             },
-            'activities' => function ($q) {
-                $q->with(['organizationalUnit', 'allowedUnits'])->latest('start_date');
+            'activities' => function ($q) use ($user) {
+                $q->when($user->isUnitScoped(), fn ($activities) => $activities
+                        ->where('organizational_unit_id', $user->organizational_unit_id))
+                    ->with(['organizationalUnit', 'allowedUnits'])->latest('start_date');
             },
         ];
 

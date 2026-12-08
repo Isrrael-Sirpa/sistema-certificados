@@ -102,7 +102,7 @@
                     @endif
                 </div>
 
-                <h1 class="text-2xl font-bold text-brand leading-tight">{{ $activity->name }}</h1>
+                <h2 class="text-2xl font-bold text-brand leading-tight">{{ $activity->name }}</h2>
 
                 @if(filled($activity->description))
                     <p class="mt-2 text-sm leading-relaxed text-slate-600">{{ $activity->description }}</p>
@@ -713,7 +713,7 @@
         <div class="ft-form-dialog w-full max-w-xl space-y-5 p-4 sm:p-6" @click.away="enrollExcelModal = false">
             <div class="ft-dialog-heading">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center text-xl font-bold">
+                    <div class="w-10 h-10 rounded-xl bg-brand-soft text-brand flex items-center justify-center text-xl font-bold">
                         <x-icon name="folder-open" class="size-4 align-middle" />
                     </div>
                     <div>

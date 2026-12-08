@@ -20,9 +20,9 @@
                 <x-icon name="bar-chart-3" class="size-3.5" />
                 <span>Consolidado Institucional</span>
             </div>
-            <h1 class="text-2xl sm:text-[26px] font-bold tracking-tight text-white">
+            <h2 class="text-2xl sm:text-[26px] font-bold tracking-tight text-white">
                 Reportes y Estadísticas
-            </h1>
+            </h2>
             <p class="text-xs sm:text-sm text-white/75 flex flex-wrap items-center gap-2">
                 <span>Periodo consultado:</span>
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white/10 text-white font-mono text-xs border border-white/15">
@@ -50,20 +50,20 @@
         <form method="GET" action="{{ route('reports.index') }}" class="ft-form-filter grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
 
             <div class="lg:col-span-2">
-                <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Desde</label>
-                <input type="date" name="start_date" value="{{ $startDate }}"
+                <label for="report-start-date" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Desde</label>
+                <input id="report-start-date" type="date" name="start_date" value="{{ $startDate }}"
                        class="w-full py-2 px-3 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand/20 focus:border-brand">
             </div>
 
             <div class="lg:col-span-2">
-                <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Hasta</label>
-                <input type="date" name="end_date" value="{{ $endDate }}"
+                <label for="report-end-date" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Hasta</label>
+                <input id="report-end-date" type="date" name="end_date" value="{{ $endDate }}"
                        class="w-full py-2 px-3 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand/20 focus:border-brand">
             </div>
 
             <div class="{{ auth()->user()->isAdmin() ? 'lg:col-span-2' : 'lg:col-span-3' }}">
-                <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Actividad</label>
-                <select name="activity_id"
+                <label for="report-activity" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Actividad</label>
+                <select id="report-activity" name="activity_id"
                         class="w-full py-2 px-3 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand/20 focus:border-brand">
                     <option value="">Todas las actividades</option>
                     @foreach($activities as $act)
@@ -73,8 +73,8 @@
             </div>
 
             <div class="{{ auth()->user()->isAdmin() ? 'lg:col-span-2' : 'lg:col-span-3' }}">
-                <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Tipo</label>
-                <select name="certificate_type_id"
+                <label for="report-certificate-type" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Tipo</label>
+                <select id="report-certificate-type" name="certificate_type_id"
                         class="w-full py-2 px-3 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand/20 focus:border-brand">
                     <option value="">Todos los tipos</option>
                     @foreach($types as $tp)
@@ -85,8 +85,8 @@
 
             @if(auth()->user()->isAdmin())
                 <div class="lg:col-span-2">
-                    <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Carrera / Unidad</label>
-                    <select name="unit_id"
+                    <label for="report-unit" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Carrera / Unidad</label>
+                    <select id="report-unit" name="unit_id"
                             class="w-full py-2 px-3 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand/20 focus:border-brand">
                         <option value="">Todas las Unidades</option>
                         @foreach($units as $u)
@@ -214,7 +214,7 @@
             <span class="text-[11px] text-slate-400 hidden sm:inline">Generado el {{ now()->format('d/m/Y H:i') }}</span>
         </div>
 
-        <div class="overflow-x-auto">
+        <div x-data="tableOverflowHint()" class="overflow-x-auto" :style="hasPendingScroll ? 'box-shadow: inset -12px 0 12px -10px rgba(15,23,42,.32)' : ''" tabindex="0" role="region" aria-label="Tabla de certificados del reporte">
             <table id="report-data-table" class="w-full text-left text-xs">
                 <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] font-bold tracking-wider border-b border-slate-200/70">
                     <tr>

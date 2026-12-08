@@ -29,6 +29,9 @@ class PublicVerificationTest extends TestCase
         $response = $this->get('/verificar');
         $response->assertStatus(200);
         $response->assertSee('Verificación de Certificados Académicos');
+        $response->assertSee('Código del Certificado');
+        $response->assertSee('Número de Documento / CI del Titular');
+        $response->assertDontSee('Certificados encontrados');
     }
 
     public function test_public_qr_verification_shows_valid_certificate(): void
@@ -99,10 +102,15 @@ class PublicVerificationTest extends TestCase
         $certificate->update(['is_public' => false]);
 
         $this->get(route('verification.show', $certificate->verification_token))->assertNotFound();
-        $this->post(route('verification.search'), ['certificate_code' => $certificate->certificate_code])
-            ->assertRedirect()->assertSessionHas('error');
-        $this->post(route('verification.search'), ['certificate_code' => 'Nombre Oculto Exclusivo'])
-            ->assertRedirect()->assertSessionHas('error');
+        $genericError = 'No se encontró un certificado válido con los datos proporcionados.';
+        $this->post(route('verification.search'), [
+            'certificate_code' => $certificate->certificate_code,
+            'holder_document' => $certificate->beneficiary->document_number,
+        ])->assertRedirect()->assertSessionHas('error', $genericError);
+        $this->post(route('verification.search'), [
+            'certificate_code' => 'Nombre Oculto Exclusivo',
+            'holder_document' => $certificate->beneficiary->document_number,
+        ])->assertRedirect()->assertSessionHas('error', $genericError);
         $this->actingAs(User::whereHas('role', fn ($query) => $query->where('name', Role::ADMIN))->firstOrFail())
             ->get(route('certificates.index'))
             ->assertOk()
@@ -236,6 +244,7 @@ class PublicVerificationTest extends TestCase
     {
         $user = User::first();
         $beneficiary = Beneficiary::first();
+        $beneficiary->update(['document_number' => 'AB-12 34']);
         $activity = Activity::first();
         $type = CertificateType::where('code', 'asistencia')->firstOrFail();
 
@@ -247,7 +256,8 @@ class PublicVerificationTest extends TestCase
         ], $user);
 
         $response = $this->post('/verificar/buscar', [
-            'certificate_code' => $certificate->certificate_code,
+            'certificate_code' => strtolower($certificate->certificate_code),
+            'holder_document' => 'ab 123-4',
         ]);
 
         $response->assertRedirect(route('verification.show', [
@@ -267,62 +277,38 @@ class PublicVerificationTest extends TestCase
         $response->assertSee('Código o identificador consultado');
     }
 
-    public function test_name_search_requires_every_term_and_opens_a_unique_match(): void
+    public function test_manual_search_rejects_names_with_the_generic_error(): void
     {
         $beneficiary = Beneficiary::firstOrFail();
         $beneficiary->update(['first_name' => 'Ana', 'last_name' => 'Gómez']);
-        $certificate = $this->issueSearchCertificate($beneficiary);
-
-        $this->post(route('verification.search'), ['certificate_code' => 'gómez ANA'])
-            ->assertRedirect(route('verification.show', [
-                'token' => $certificate->verification_token,
-                'signature' => $certificate->verificationSignature(),
-                'method' => 'manual_search',
-            ]));
-        $this->post(route('verification.search'), ['certificate_code' => 'Ana ApellidoAusente'])
-            ->assertRedirect()->assertSessionHas('error');
-    }
-
-    public function test_name_search_lists_multiple_certificates_without_loading_their_snapshots(): void
-    {
-        $beneficiaries = Beneficiary::orderBy('id')->limit(2)->get();
-        foreach ($beneficiaries as $index => $beneficiary) {
-            $beneficiary->update(['first_name' => 'Ana', 'last_name' => 'Titular '.($index + 1)]);
-            $this->issueSearchCertificate($beneficiary);
-        }
-
-        $response = $this->post(route('verification.search'), ['certificate_code' => 'Ana']);
-        $response->assertOk()->assertSee('Ana Titular 1')->assertSee('Ana Titular 2');
-        $results = $response->viewData('searchResults');
-        $this->assertCount(2, $results);
-        $this->assertArrayNotHasKey('snapshot_data', $results->first()->getAttributes());
-    }
-
-    #[TestWith(['ab%'])]
-    #[TestWith(['ab_'])]
-    #[TestWith(['%Ana%'])]
-    public function test_name_search_treats_sql_wildcards_as_literal_text(string $search): void
-    {
-        $beneficiary = Beneficiary::firstOrFail();
-        $beneficiary->update(['first_name' => 'Ana', 'last_name' => 'Prueba']);
         $this->issueSearchCertificate($beneficiary);
 
-        $this->post(route('verification.search'), ['certificate_code' => $search])
-            ->assertRedirect()->assertSessionHas('error');
+        $this->post(route('verification.search'), [
+            'certificate_code' => 'Gómez Ana',
+            'holder_document' => $beneficiary->document_number,
+        ])->assertRedirect()
+            ->assertSessionHas('error', 'No se encontró un certificado válido con los datos proporcionados.')
+            ->assertSessionHas('_old_input', ['certificate_code' => 'Gómez Ana']);
     }
 
-    public function test_name_search_can_find_names_containing_literal_wildcards(): void
+    public function test_manual_search_returns_the_same_generic_error_for_unknown_codes_and_document_mismatches(): void
     {
-        $beneficiary = Beneficiary::firstOrFail();
-        $beneficiary->update(['first_name' => 'Ana_100%!', 'last_name' => 'Prueba']);
-        $certificate = $this->issueSearchCertificate($beneficiary);
+        $certificate = $this->issueSearchCertificate(Beneficiary::firstOrFail());
+        $genericError = 'No se encontró un certificado válido con los datos proporcionados.';
 
-        $this->post(route('verification.search'), ['certificate_code' => 'Ana_100%!'])
-            ->assertRedirect(route('verification.show', [
-                'token' => $certificate->verification_token,
-                'signature' => $certificate->verificationSignature(),
-                'method' => 'manual_search',
-            ]));
+        $this->post(route('verification.search'), [
+            'certificate_code' => $certificate->certificate_code,
+            'holder_document' => 'documento-incorrecto',
+        ])->assertRedirect()
+            ->assertSessionHas('error', $genericError)
+            ->assertSessionHas('_old_input', ['certificate_code' => $certificate->certificate_code]);
+
+        $this->post(route('verification.search'), [
+            'certificate_code' => 'CERT-2026-999999',
+            'holder_document' => $certificate->beneficiary->document_number,
+        ])->assertRedirect()
+            ->assertSessionHas('error', $genericError)
+            ->assertSessionHas('_old_input', ['certificate_code' => 'CERT-2026-999999']);
     }
 
     #[TestWith(['manual_search', 'manual_search'])]

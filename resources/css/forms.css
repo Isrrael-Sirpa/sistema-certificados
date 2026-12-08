@@ -15,9 +15,10 @@
         border: 1px solid rgb(255 255 255 / 12%);
         border-radius: 24px;
         background:
-            radial-gradient(circle at 90% 18%, rgb(239 180 60 / 16%) 0%, transparent 45%),
-            linear-gradient(125deg, var(--color-brand-deep) 0%, var(--color-brand) 62%, #3a0c32 88%, #520d2c 100%);
-        box-shadow: 0 14px 34px -12px rgb(17 11 81 / 32%);
+            radial-gradient(circle at 92% 15%, rgb(239 180 60 / 14%) 0%, transparent 42%),
+            radial-gradient(circle at 100% 85%, rgb(149 13 31 / 42%) 0%, transparent 55%),
+            linear-gradient(125deg, var(--color-brand-deep) 0%, var(--color-brand) 68%, #260d42 100%);
+        box-shadow: 0 14px 34px -12px rgb(17 11 81 / 30%);
     }
     
     .ft-form-hero h2 { margin-top: 10px; color: white; font-size: clamp(22px, 2.1vw, 30px); font-weight: 750; line-height: 1.2; letter-spacing: -.035em; }
@@ -44,10 +45,10 @@
     .ft-summary-row dt { color: var(--color-muted); font-size: 12px; }
     .ft-summary-row dd { color: var(--color-ink); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
     .ft-form-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-top: 24px; padding: 20px 24px; border: 1px solid var(--color-border); border-radius: 16px; background: white; }
-    .ft-form-primary { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 22px; border-radius: 12px; background: var(--color-action); color: white; font-size: 13px; font-weight: 700; }
+    .ft-form-primary { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 22px; border-radius: 12px; background: var(--color-action); color: white; font-size: 13px; font-weight: 700; transition: background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease; }
     .ft-form-primary:hover { background: var(--color-action-hover); }
     .ft-form-primary:disabled { opacity: .55; cursor: wait; }
-    .ft-form-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px; border: 1px solid var(--color-border); border-radius: 12px; background: white; color: var(--color-brand); font-size: 13px; font-weight: 650; }
+    .ft-form-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px; border: 1px solid var(--color-border); border-radius: 12px; background: white; color: var(--color-brand); font-size: 13px; font-weight: 650; transition: background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease; }
     .ft-form-secondary:hover { background: var(--color-brand-soft); }
     .ft-form-filter { padding: 14px; border-radius: 14px; background: linear-gradient(145deg, var(--color-brand-soft), white 78%); }
     .ft-form-filter :where(input, select, button[type='submit']) { min-height: 44px; font-size: 13px; }
@@ -68,7 +69,7 @@
     .ft-choice-preview > .ft-template-thumbnail { max-width: 230px; max-height: 145px; width: auto; height: 100%; }
     .ft-choice-preview > .ft-template-thumbnail[style*='297 / 210'] { width: 100%; height: auto; }
     .ft-settings-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px; background: white; border: 1px solid var(--color-border); border-radius: 18px; margin-bottom: 24px; }
-    .ft-settings-tabs > button { min-height: 68px; padding: 16px; border: 1px solid transparent; border-radius: 12px; text-align: left; font-size: 13px; font-weight: 650; }
+    .ft-settings-tabs > button { min-height: 68px; padding: 16px; border: 1px solid transparent; border-radius: 12px; text-align: left; font-size: 13px; font-weight: 650; transition: background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease; }
     .ft-settings-page :where(form) { gap: 20px; }
     .ft-settings-page :where(form label) { font-size: 13px; }
     .ft-settings-page :where(form h4) { font-size: 13px; letter-spacing: .06em; padding-bottom: 12px; }

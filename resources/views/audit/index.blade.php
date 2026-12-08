@@ -10,8 +10,8 @@
     <div class="ft-panel bg-white rounded-2xl p-5 shadow-xs border border-slate-200/80">
         <form method="GET" action="{{ route('audit.index') }}" class="ft-form-filter grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div>
-                <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Acción</label>
-                <select name="action" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg">
+                <label for="audit-action" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Acción</label>
+                <select id="audit-action" name="action" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg">
                     <option value="">Todas las Acciones</option>
                     @foreach($actions as $action)
                         <option value="{{ $action['value'] }}" {{ request('action') === $action['value'] ? 'selected' : '' }}>{{ $action['label'] }}</option>
@@ -20,8 +20,8 @@
             </div>
 
             <div>
-                <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Usuario</label>
-                <select name="user_id" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg">
+                <label for="audit-user" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Usuario</label>
+                <select id="audit-user" name="user_id" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg">
                     <option value="">Todos los Usuarios</option>
                     @foreach($users as $u)
                         <option value="{{ $u->id }}" {{ request('user_id') == $u->id ? 'selected' : '' }}>{{ $u->name }}</option>
@@ -30,8 +30,8 @@
             </div>
 
             <div>
-                <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Fecha</label>
-                <input type="date" name="date" value="{{ request('date') }}" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg">
+                <label for="audit-date" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Fecha</label>
+                <input id="audit-date" type="date" name="date" value="{{ request('date') }}" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg">
             </div>
 
             <div>
@@ -54,7 +54,7 @@
 
     <!-- Audit Table -->
     <div class="ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-        <div class="overflow-x-auto">
+        <div x-data="tableOverflowHint()" class="overflow-x-auto" :style="hasPendingScroll ? 'box-shadow: inset -12px 0 12px -10px rgba(15,23,42,.32)' : ''" tabindex="0" role="region" aria-label="Tabla de auditoría">
             <table class="w-full text-left text-xs">
                 <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-100">
                     <tr>

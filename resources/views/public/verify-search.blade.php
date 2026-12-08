@@ -65,10 +65,10 @@
                         @click="openScannerModal()"
                         class="ft-scan-button w-full py-4 px-4 sm:px-6 bg-gradient-to-r from-brand via-brand to-brand-deep hover:from-brand-deep hover:to-brand-deep text-white text-sm font-bold rounded-2xl shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-3 cursor-pointer border border-brand/20 active:scale-98 group">
                     <div class="w-9 h-9 shrink-0 rounded-xl bg-white/10 flex items-center justify-center group-hover:scale-110 transition-transform shadow-xs">
-                        <x-icon name="camera" class="w-5 h-5 text-indigo-200" />
+                        <x-icon name="camera" class="w-5 h-5 text-accent" />
                     </div>
                     <span class="text-sm sm:text-base">Escanear código QR <span class="hidden sm:inline">con cámara</span></span>
-                    <span class="hidden sm:inline ml-1 text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Cámara / Móvil</span>
+                    <span class="hidden sm:inline ml-1 text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-md bg-accent/20 text-accent border border-accent/30">Cámara / Móvil</span>
                 </button>
             </div>
 
@@ -85,7 +85,7 @@
 
                 <div>
                     <label for="certificate_code" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                        Código o nombre del titular
+                        Código del Certificado
                     </label>
                     <div class="relative rounded-2xl shadow-xs">
                         <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
@@ -98,8 +98,23 @@
                     </div>
                     <p class="text-xs text-slate-500 mt-2 flex items-center gap-1.5">
                         <x-icon name="info" class="w-4 h-4 text-sky-600 shrink-0" />
-                        <span>Ingrese el código del certificado o el nombre y/o apellido de su titular.</span>
+                        <span>Ingrese el código que aparece en el certificado.</span>
                     </p>
+                </div>
+
+                <div>
+                    <label for="holder_document" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                        Número de Documento / CI del Titular
+                    </label>
+                    <div class="relative rounded-2xl shadow-xs">
+                        <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
+                            <x-icon name="id-card" class="h-6 w-6 text-brand-hover" />
+                        </div>
+                        <input type="text" name="holder_document" id="holder_document"
+                               value="{{ old('holder_document') }}" required
+                               class="block w-full pl-12 pr-4 py-3.5 text-base sm:text-lg font-mono tracking-wider border-2 border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand focus:border-brand placeholder-slate-400 transition-colors"
+                               placeholder="Ej: 1234567">
+                    </div>
                 </div>
 
                 <div class="pt-2">
@@ -111,50 +126,6 @@
                 </div>
             </form>
 
-            @if(isset($searchResults) && $searchResults->isNotEmpty())
-    <div class="mt-6 space-y-3">
-        <div>
-            <h3 class="text-sm font-bold text-slate-800">
-                Certificados encontrados
-            </h3>
-            <p class="text-xs text-slate-500 mt-1">
-                Se encontraron {{ $searchResults->count() }} coincidencias.
-                Seleccione el certificado que desea verificar.
-            </p>
-        </div>
-
-        @foreach($searchResults as $result)
-            <a href="{{ route('verification.show', [
-                'token' => $result->verification_token,
-                'signature' => $result->verificationSignature(),
-                'method' => 'manual_search'
-            ]) }}"
-               class="block p-4 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl transition-colors">
-
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <div>
-                        <p class="text-sm font-bold text-slate-800">
-                            {{ $result->beneficiary?->full_name ?? 'Titular no disponible' }}
-                        </p>
-
-                        <p class="text-xs text-slate-500 mt-1">
-                            Código: {{ $result->certificate_code }}
-                        </p>
-                    </div>
-
-                    <span class="inline-flex items-center justify-center gap-2 text-xs font-bold text-brand">
-                        Ver certificado
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round"
-                                  stroke-width="2" d="M9 5l7 7-7 7"></path>
-                        </svg>
-                    </span>
-                </div>
-            </a>
-        @endforeach
-    </div>
-@endif
-
             <!-- Tarjetas Informativas Inferiores (Configurables) -->
             @php
                 $showQrCard = ($settings['portal_verify_show_qr_card'] ?? '1') == '1';
@@ -165,7 +136,7 @@
             @if($showQrCard || $showValCard || $showTypesCard)
                 <div class="mt-8 pt-8 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-500">
                     @if($showQrCard)
-                        <div @click="openScannerModal()" class="flex items-start gap-3.5 p-4 bg-slate-50 hover:bg-slate-100/80 rounded-2xl border border-slate-200/80 cursor-pointer transition-all group">
+                        <button type="button" @click="openScannerModal()" class="flex w-full items-start gap-3.5 p-4 bg-slate-50 hover:bg-slate-100/80 rounded-2xl border border-slate-200/80 cursor-pointer transition-all group text-left focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:outline-none">
                             <div class="w-10 h-10 rounded-xl bg-brand-soft text-brand group-hover:bg-brand group-hover:text-white flex items-center justify-center shrink-0 border border-brand/10 transition-colors">
                                 <x-icon name="qr-code" class="w-5 h-5" />
                             </div>
@@ -174,8 +145,8 @@
                                     {{ $settings['portal_verify_qr_card_title'] ?? 'Escaneo QR Instantáneo' }}
                                 </span>
                                 {{ $settings['portal_verify_qr_card_desc'] ?? 'Escanee con la cámara de su dispositivo móvil o computadora para validación directa e inmediata sin teclear.' }}
-                            </div>
                         </div>
+                        </button>
                     @endif
 
                     @if($showValCard)
@@ -194,7 +165,7 @@
 
                     @if($showTypesCard)
                         <div class="flex items-start gap-3.5 p-4 bg-slate-50 rounded-2xl border border-slate-200/80 sm:col-span-2">
-                            <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center shrink-0 border border-purple-100 font-bold text-lg">
+                            <div class="w-10 h-10 rounded-xl bg-brand-soft text-brand flex items-center justify-center shrink-0 border border-brand/10 font-bold text-lg">
                                 <x-icon name="graduation-cap" class="size-4 align-middle" />
                             </div>
                             <div>
@@ -231,11 +202,11 @@
             <div class="p-5 bg-gradient-to-r from-brand to-brand-deep text-white flex items-center justify-between">
                 <div class="flex items-center gap-3">
                     <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center border border-white/20">
-                        <x-icon name="qr-code" class="w-5 h-5 text-indigo-200" />
+                        <x-icon name="qr-code" class="w-5 h-5 text-accent" />
                     </div>
                     <div>
                         <h3 class="text-sm font-bold text-white">Lector QR de Certificados</h3>
-                        <p class="text-[11px] text-indigo-100">Enfoque el código QR impreso en el documento</p>
+                        <p class="text-[11px] text-accent">Enfoque el código QR impreso en el documento</p>
                     </div>
                 </div>
 

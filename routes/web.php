@@ -29,7 +29,7 @@ Route::get('/', function () {
 // ==========================================
 Route::prefix('verificar')->group(function () {
     Route::get('/', [VerificationController::class, 'index'])->name('verification.index');
-    Route::post('/buscar', [VerificationController::class, 'search'])->middleware('throttle:10,1,verification-search:')->name('verification.search');
+    Route::post('/buscar', [VerificationController::class, 'search'])->middleware('throttle:verification-search')->name('verification.search');
     Route::get('/{token}', [VerificationController::class, 'show'])->middleware('throttle:20,1,verification-qr:')->name('verification.show');
 });
 

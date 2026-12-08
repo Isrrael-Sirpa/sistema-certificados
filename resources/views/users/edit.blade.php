@@ -117,7 +117,7 @@
                                         @click="showPassword = !showPassword"
                                         :aria-pressed="showPassword"
                                         :aria-label="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
-                                        class="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-700 focus:outline-hidden cursor-pointer">
+                                        class="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 cursor-pointer">
                                     <span x-show="!showPassword">
                                         <x-icon name="eye" class="size-4" />
                                     </span>

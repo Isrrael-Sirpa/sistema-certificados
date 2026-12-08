@@ -142,13 +142,19 @@
 
     </div>
 
-    <!-- Portafolio Académico 360° -->
+    <!-- Portafolio Académico 360 -->
     <div class="ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden w-full">
         <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
             <div>
-                <h4 class="text-sm font-bold text-brand uppercase tracking-wider">Portafolio Académico 360° (Historial Unificado)</h4>
+                <h4 class="text-sm font-bold text-brand uppercase tracking-wider">
+                    {{ auth()->user()->isAdmin() ? 'Portafolio Académico 360° (Historial Unificado)' : 'Historial de Certificados Emitidos por tu Unidad' }}
+                </h4>
                 <p class="text-xs text-slate-500 mt-0.5">
-                    <strong class="text-slate-800">{{ $beneficiary->certificates->count() }}</strong> certificado(s) emitidos tanto por su carrera como por la Facultad u otras unidades
+                    @if(auth()->user()->isAdmin())
+                        <strong class="text-slate-800">{{ $beneficiary->certificates->count() }}</strong> certificado(s) emitidos tanto por su carrera como por la Facultad u otras unidades
+                    @else
+                        <strong class="text-slate-800">{{ $beneficiary->certificates->count() }}</strong> certificado(s) emitidos por tu unidad organizacional
+                    @endif
                 </p>
             </div>
         </div>
@@ -189,7 +195,7 @@
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 @if($isOwnCareer)
                                     <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                        <x-icon name="check-circle-2" class="size-3.5" /> Propia Carrera ({{ $cert->organizationalUnit->code ?? 'CARRERA' }})
+                                        <x-icon name="check-circle-2" class="size-3.5" /> Propia ({{ $cert->organizationalUnit->code ?? 'CARRERA' }})
                                     </span>
                                 @elseif($isFacultyWide)
                                     <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-bold bg-brand-soft text-brand border border-brand/15">
