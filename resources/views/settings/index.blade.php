@@ -37,8 +37,8 @@
         if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }
 }" @keydown.escape.window="if (newTypeModal || editTypeModal) closeType()" x-effect="document.body.style.overflow = (newTypeModal || editTypeModal) ? 'hidden' : ''">
-    <header class="ft-form-hero">
-        <div><span class="ft-form-kicker">Administración central</span><h2>Una identidad, en todo el sistema.</h2><p>Personaliza el portal público, mantén actualizadas las autoridades y define las políticas de cada certificado.</p></div>
+    <header class="ft-hero relative overflow-hidden mb-6 flex flex-wrap items-center justify-between gap-6 rounded-3xl p-6 sm:p-8 text-white">
+        <div><span class="ft-form-kicker">Administración central</span><h2 class="text-white">Una identidad, en todo el sistema.</h2><p class="text-white/80">Personaliza el portal público, mantén actualizadas las autoridades y define las políticas de cada certificado.</p></div>
         <a href="{{ route('verification.index') }}" target="_blank" rel="noopener noreferrer" class="ft-form-back">Abrir portal público ↗</a>
     </header>
 
@@ -55,17 +55,17 @@
     <!-- TAB 1: PERSONALIZACIÓN DEL PORTAL PÚBLICO (/verificar) -->
     <div x-show="activeTab === 'portal'" x-cloak class="space-y-6">
         <div class="ft-panel bg-white rounded-3xl shadow-xs border border-slate-200/80 overflow-hidden">
-            <div class="p-6 bg-gradient-to-r from-brand via-brand to-brand-deep text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="ft-hero flex flex-col gap-4 p-6 text-white sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <div class="flex items-center gap-2">
-                        <span class="text-[10px] font-extrabold uppercase tracking-widest text-red-200 bg-red-900/40 px-2.5 py-1 rounded-md border border-red-500/30">MÓDULO DE VERIFICACIÓN</span>
-                        <span class="text-xs text-indigo-100">Ruta pública: <strong>/verificar</strong></span>
+                        <span class="rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-widest text-accent">MÓDULO DE VERIFICACIÓN</span>
+                        <span class="text-xs text-white/75">Ruta pública: <strong>/verificar</strong></span>
                     </div>
                     <h3 class="text-lg font-bold text-white mt-1">Personalización de la Pantalla de Verificación y Escáner QR</h3>
-                    <p class="text-xs text-slate-300 mt-0.5">Configure los textos, logotipos institucionales y tarjetas visibles para estudiantes y público general.</p>
+                    <p class="mt-0.5 text-xs text-white/80">Configure los textos, logotipos institucionales y tarjetas visibles para estudiantes y público general.</p>
                 </div>
-                <a href="{{ route('verification.index') }}" target="_blank" class="inline-flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-xl border border-white/20 backdrop-blur-xs transition-all shadow-xs shrink-0">
-                    <x-icon name="external-link" class="w-4 h-4 text-indigo-200" />
+                <a href="{{ route('verification.index') }}" target="_blank" class="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-medium text-white backdrop-blur-xs transition-all hover:bg-white/20">
+                    <x-icon name="external-link" class="w-4 h-4 text-white/80" />
                     <span>Ver Portal Público en vivo</span>
                 </a>
             </div>
@@ -337,9 +337,9 @@
     <!-- TAB 2: AUTORIDADES Y VICEDECANATO -->
     <div x-show="activeTab === 'institutional'" x-cloak class="space-y-6">
         <div class="ft-panel bg-white rounded-3xl shadow-xs border border-slate-200/80 overflow-hidden">
-            <div class="p-6 bg-brand text-white">
+            <div class="ft-hero p-6 text-white">
                 <h3 class="text-base font-bold">Parámetros Institucionales y Autoridades</h3>
-                <p class="text-xs text-slate-300 mt-0.5">Estos datos se reflejan automáticamente en los certificados impresos y descargados en PDF</p>
+                <p class="mt-0.5 text-xs text-white/80">Estos datos se reflejan automáticamente en los certificados impresos y descargados en PDF</p>
             </div>
 
             <form method="POST" action="{{ route('settings.update') }}" class="p-6 sm:p-8 space-y-6">
@@ -439,18 +439,19 @@
 
         <!-- Sección Principal: Catálogo y Políticas de Tipos de Certificado -->
         <div class="ft-panel bg-white rounded-3xl shadow-xs border border-slate-200/80 overflow-hidden">
-            <div class="p-6 bg-brand text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="ft-hero flex flex-col gap-4 p-6 text-white sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h3 class="text-base font-bold flex items-center gap-2">
                         <span>Tipos Oficiales de Certificado Institucional</span>
                         <span class="bg-white/20 text-white text-xs px-2.5 py-1 rounded-md font-mono">{{ $types->count() }} registrados</span>
                     </h3>
-                    <p class="text-xs text-slate-300 mt-0.5">Defina las políticas de validez (vitalicia o temporal), escalas de calificación y apariencia de cada mérito.</p>
+                    <p class="mt-0.5 text-xs text-white/80">Defina las políticas de validez (vitalicia o temporal), escalas de calificación y apariencia de cada mérito.</p>
                 </div>
                 <button type="button"
                         @click="openNewType($event.currentTarget)"
-                        class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 shrink-0">
-                    <span>+ Nuevo Tipo de Certificado</span>
+                        class="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-medium text-white backdrop-blur-xs transition-all hover:bg-white/20">
+                    <x-icon name="plus" class="size-4 text-white/80" />
+                    <span>Nuevo Tipo de Certificado</span>
                 </button>
             </div>
 
@@ -515,7 +516,7 @@
                                     <form method="POST" action="{{ route('settings.certificate-types.toggle', $tp) }}">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="text-[11px] font-semibold {{ $tp->is_active ? 'text-amber-700 hover:underline' : 'text-emerald-700 hover:underline' }}">
+                                        <button type="submit" class="text-[11px] font-semibold text-brand hover:text-brand-hover hover:underline">
                                             {{ $tp->is_active ? 'Desactivar' : 'Activar' }}
                                         </button>
                                     </form>
@@ -629,7 +630,7 @@
         <div class="ft-panel bg-white rounded-3xl shadow-2xl max-w-xl w-full p-6 space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto" @click.away="closeType()">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center text-xl font-bold">
+                    <div class="w-10 h-10 rounded-xl bg-brand-soft text-brand flex items-center justify-center text-xl font-bold">
                         <x-icon name="sparkles" class="size-4 align-middle" />
                     </div>
                     <div>
@@ -733,7 +734,7 @@
                     <button type="button" @click="closeType()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900">
                         Cancelar
                     </button>
-                    <button type="submit" class="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all">
+                    <button type="submit" class="px-5 py-2.5 bg-action hover:bg-action-hover text-white text-xs font-bold rounded-xl shadow-xs transition-all">
                         Crear Tipo de Certificado
                     </button>
                 </div>
@@ -748,7 +749,7 @@
         <div class="ft-panel bg-white rounded-3xl shadow-2xl max-w-xl w-full p-6 space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto" @click.away="closeType()">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center text-xl font-bold">
+                    <div class="w-10 h-10 rounded-xl bg-brand-soft text-brand flex items-center justify-center text-xl font-bold">
                         <x-icon name="settings" class="size-4 align-middle" />
                     </div>
                     <div>

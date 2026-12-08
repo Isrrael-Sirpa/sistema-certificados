@@ -156,7 +156,7 @@ class ActivityAuditLoggingTest extends TestCase
         $this->assertDatabaseCount('certificates', 0);
     }
 
-    public function test_roster_import_keeps_a_bulk_summary_and_one_certificate_log_per_issued_certificate(): void
+    public function test_roster_import_keeps_a_bulk_summary_without_individual_certificate_logs(): void
     {
         $this->actingAs($this->user);
         $rows = [
@@ -178,7 +178,7 @@ class ActivityAuditLoggingTest extends TestCase
 
         $bulkLog = AuditLog::where('action', 'activity_bulk_certified')->sole();
 
-        $this->assertSame(2, AuditLog::where('action', 'certificate_issued')->count());
+        $this->assertSame(0, AuditLog::where('action', 'certificate_issued')->count());
         $this->assertSame(2, $bulkLog->new_values['issued_count']);
         $this->assertSame(BeneficiaryImportService::AUDIT_SOURCE_ROSTER_IMPORT_ISSUANCE, $bulkLog->new_values['source']);
     }
@@ -201,7 +201,7 @@ class ActivityAuditLoggingTest extends TestCase
 
         $this->assertSame(BeneficiaryImportService::AUDIT_SOURCE_SELECTED_PARTICIPANTS, $bulkLog->new_values['source']);
         $this->assertSame(1, $bulkLog->new_values['issued_count']);
-        $this->assertSame(1, AuditLog::where('action', 'certificate_issued')->count());
+        $this->assertSame(0, AuditLog::where('action', 'certificate_issued')->count());
     }
 
     public function test_selected_participant_operation_keeps_a_summary_when_every_certificate_is_a_duplicate(): void
@@ -229,7 +229,7 @@ class ActivityAuditLoggingTest extends TestCase
         $this->assertSame(1, $bulkLogs[0]->new_values['issued_count']);
         $this->assertSame(0, $bulkLogs[1]->new_values['issued_count']);
         $this->assertSame(1, $bulkLogs[1]->new_values['duplicate_count']);
-        $this->assertSame(1, AuditLog::where('action', 'certificate_issued')->count());
+        $this->assertSame(0, AuditLog::where('action', 'certificate_issued')->count());
     }
 
     public function test_activity_roster_issuance_records_its_origin_and_bulk_summary(): void
@@ -253,7 +253,26 @@ class ActivityAuditLoggingTest extends TestCase
             'activity_id' => $this->activity->id,
             'beneficiary_id' => $beneficiary->id,
         ]);
-        $this->assertSame(1, AuditLog::where('action', 'certificate_issued')->count());
+        $this->assertSame(0, AuditLog::where('action', 'certificate_issued')->count());
+    }
+
+    public function test_individual_certificate_issuance_records_a_certificate_audit_log(): void
+    {
+        $beneficiary = $this->createParticipant('920012');
+        $this->actingAs($this->user);
+
+        $certificate = app(CertificateService::class)->issueCertificate([
+            'beneficiary_id' => $beneficiary->id,
+            'activity_id' => $this->activity->id,
+            'certificate_type_id' => $this->certificateType->id,
+            'certificate_template_id' => $this->template->id,
+            'issue_date' => now()->toDateString(),
+        ], $this->user);
+
+        $auditLog = AuditLog::where('action', 'certificate_issued')->sole();
+
+        $this->assertSame($certificate->id, $auditLog->entity_id);
+        $this->assertSame($this->user->id, $auditLog->user_id);
     }
 
     private function createParticipant(string $documentNumber): Beneficiary

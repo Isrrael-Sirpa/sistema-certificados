@@ -118,20 +118,43 @@ class InstitutionalAssetPermissionsTest extends TestCase
         $this->assertDatabaseMissing('institutional_assets', ['id' => $asset->id]);
     }
 
-    public function test_only_the_uploader_can_delete_a_unit_asset_and_superadmin_owns_global_assets(): void
+    public function test_unit_asset_deletion_remains_restricted_while_superadmin_can_delete_across_units(): void
     {
         Storage::fake('public');
         $director = $this->userInUnit(Role::JEFE_CARRERA, $this->aeronautica);
         $secretary = $this->userInUnit(Role::SECRETARIA, $this->aeronautica);
         $unitAsset = $this->createUnitAsset($director, $this->aeronautica, 'Marco compartido');
+        $otherUnitSecretary = $this->userInUnit(Role::SECRETARIA, $this->mecanica);
 
         $this->actingAs($secretary)->get(route('assets.index'))
             ->assertOk()
             ->assertDontSee('action="'.route('assets.destroy', $unitAsset).'"', false);
         $this->delete(route('assets.destroy', $unitAsset))->assertForbidden();
-        $this->actingAs($this->adminUser)->delete(route('assets.destroy', $unitAsset))->assertForbidden();
+        $this->actingAs($otherUnitSecretary)->delete(route('assets.destroy', $unitAsset))->assertNotFound();
+
+        $mandatoryAsset = $this->createUnitAsset($director, $this->aeronautica, 'Recurso obligatorio de unidad');
+        $mandatoryAsset->is_mandatory = true;
+        $mandatoryAsset->save();
+        $this->actingAs($director)->delete(route('assets.destroy', $mandatoryAsset))
+            ->assertRedirect()
+            ->assertSessionHas('error');
+        Storage::disk('public')->assertExists($mandatoryAsset->file_path);
+        $this->assertModelExists($mandatoryAsset);
+
         $this->actingAs($director)->delete(route('assets.destroy', $unitAsset))->assertRedirect();
         $this->assertDatabaseMissing('institutional_assets', ['id' => $unitAsset->id]);
+
+        $crossUnitAsset = $this->createUnitAsset($director, $this->aeronautica, 'Recurso de unidad para Super Admin');
+        $this->actingAs($this->adminUser)->get(route('assets.index'))
+            ->assertOk()
+            ->assertSee('action="'.route('assets.destroy', $crossUnitAsset).'"', false);
+        Storage::disk('public')->assertExists($crossUnitAsset->file_path);
+
+        $this->delete(route('assets.destroy', $crossUnitAsset))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        Storage::disk('public')->assertMissing($crossUnitAsset->file_path);
+        $this->assertDatabaseMissing('institutional_assets', ['id' => $crossUnitAsset->id]);
 
         $this->actingAs($this->adminUser)->post(route('assets.store'), [
             'name' => 'Marco global UMSA',

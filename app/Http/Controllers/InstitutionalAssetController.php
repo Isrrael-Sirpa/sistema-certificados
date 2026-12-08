@@ -124,11 +124,11 @@ class InstitutionalAssetController extends Controller
             404,
         );
 
-        if ($asset->is_mandatory) {
+        if ($asset->is_mandatory && ! auth()->user()->isSuperAdmin()) {
             return back()->with('error', "No se puede eliminar el recurso '{$asset->name}' porque está marcado como obligatorio para la institución.");
         }
 
-        abort_unless($asset->canBeDeletedBy($request->user()), 403);
+        abort_unless($asset->canBeDeletedBy(auth()->user()), 403);
 
         $name = $asset->name;
         $filePath = $asset->file_path;

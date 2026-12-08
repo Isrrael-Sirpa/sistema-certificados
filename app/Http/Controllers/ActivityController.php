@@ -813,7 +813,7 @@ class ActivityController extends Controller
                 'issue_date' => $validated['issue_date'],
                 'score' => $pivotScore,
                 'score_label' => $pivotScoreLabel,
-            ], $request->user());
+            ], $request->user(), recordAudit: false);
 
             $count++;
         }

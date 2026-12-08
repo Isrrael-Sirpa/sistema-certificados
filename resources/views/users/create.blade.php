@@ -76,29 +76,94 @@
                     </div>
                 </section>
 
-                <section class="ft-form-section">
-                    <div class="ft-section-heading"><span class="ft-section-number">03</span><div><h3>Seguridad de la cuenta</h3><p>Define una contraseña de al menos ocho caracteres.</p></div></div>
-                    <div class="grid gap-5 sm:grid-cols-2">
-                        <div>
-                            <label for="password" class="ft-field-label">Contraseña <span class="text-action">*</span></label>
-                            <input id="password" name="password" type="password" :type="showPassword ? 'text' : 'password'" x-model="password" required minlength="8" autocomplete="new-password" class="ft-input" placeholder="Mínimo 8 caracteres" aria-invalid="{{ $errors->has('password') ? 'true' : 'false' }}">
-                            @error('password')<p class="ft-field-error">{{ $message }}</p>@enderror
-                        </div>
-                        <div>
-                            <label for="password_confirmation" class="ft-field-label">Confirmar contraseña <span class="text-action">*</span></label>
-                            <input id="password_confirmation" x-ref="confirmation" name="password_confirmation" type="password" :type="showPassword ? 'text' : 'password'" x-model="confirmation" required minlength="8" autocomplete="new-password" class="ft-input" placeholder="Repite la contraseña">
-                        </div>
-                    </div>
-                    <div class="flex flex-wrap items-center justify-between gap-3 mt-4">
-                        <button type="button" @click="showPassword = !showPassword" :aria-pressed="showPassword" class="text-xs font-semibold text-brand underline underline-offset-4" x-text="showPassword ? 'Ocultar contraseñas' : 'Mostrar contraseñas'">Mostrar contraseñas</button>
-                        <p x-show="confirmation.length > 0" x-cloak class="text-xs inline-flex items-center gap-1" :class="password === confirmation ? 'text-emerald-700' : 'text-action'" aria-live="polite"><x-icon name="check" x-show="password === confirmation" class="size-4" /><span x-text="password === confirmation ? 'Las contraseñas coinciden' : 'Las contraseñas no coinciden'"></span></p>
-                    </div>
-                    <label class="ft-form-note mt-6 flex items-start gap-3 cursor-pointer">
-                        <input type="hidden" name="is_active" value="0">
-                        <input type="checkbox" name="is_active" value="1" @checked(old('is_active', '1') == '1') class="mt-1 rounded border-border text-brand">
-                        <span><strong class="block text-ink">Habilitar acceso al crear la cuenta</strong>Si lo desmarcas, la cuenta se guardará inactiva hasta que la habilites.</span>
-                    </label>
-                </section>
+<section class="ft-form-section" x-data="{ showConfirmPassword: false }">
+    <div class="ft-section-heading">
+        <span class="ft-section-number">03</span>
+        <div>
+            <h3>Seguridad de la cuenta</h3>
+            <p>Define una contraseña de al menos ocho caracteres.</p>
+        </div>
+    </div>
+
+    <div class="grid gap-5 sm:grid-cols-2">
+        {{-- Contraseña --}}
+        <div>
+            <label for="password" class="ft-field-label">Contraseña <span class="text-action">*</span></label>
+            <div class="relative">
+                <input id="password"
+                       name="password"
+                       type="password"
+                       :type="showPassword ? 'text' : 'password'"
+                       x-model="password"
+                       required
+                       minlength="8"
+                       autocomplete="new-password"
+                       class="ft-input pr-10"
+                       placeholder="Mínimo 8 caracteres"
+                       aria-invalid="{{ $errors->has('password') ? 'true' : 'false' }}">
+
+                <button type="button"
+                        @click="showPassword = !showPassword"
+                        :aria-pressed="showPassword"
+                        :aria-label="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                        class="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-700 focus:outline-hidden">
+                    <span x-show="!showPassword">
+                        <x-icon name="eye" class="size-4" />
+                    </span>
+                    <span x-show="showPassword" x-cloak>
+                        <x-icon name="eye-off" class="size-4" />
+                    </span>
+                </button>
+            </div>
+            @error('password')<p class="ft-field-error">{{ $message }}</p>@enderror
+        </div>
+
+        {{-- Confirmar contraseña --}}
+        <div>
+            <label for="password_confirmation" class="ft-field-label">Confirmar contraseña <span class="text-action">*</span></label>
+            <div class="relative">
+                <input id="password_confirmation"
+                       x-ref="confirmation"
+                       name="password_confirmation"
+                       type="password"
+                       :type="showConfirmPassword ? 'text' : 'password'"
+                       x-model="confirmation"
+                       required
+                       minlength="8"
+                       autocomplete="new-password"
+                       class="ft-input pr-10"
+                       placeholder="Repite la contraseña">
+
+                <button type="button"
+                        @click="showConfirmPassword = !showConfirmPassword"
+                        :aria-pressed="showConfirmPassword"
+                        :aria-label="showConfirmPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                        class="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-700 focus:outline-hidden">
+                    <span x-show="!showConfirmPassword">
+                        <x-icon name="eye" class="size-4" />
+                    </span>
+                    <span x-show="showConfirmPassword" x-cloak>
+                        <x-icon name="eye-off" class="size-4" />
+                    </span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {{-- Indicador de coincidencia (solo aparece al escribir la confirmación) --}}
+    <div x-show="confirmation.length > 0" x-cloak class="mt-3">
+        <p class="text-xs inline-flex items-center gap-1" :class="password === confirmation ? 'text-emerald-700' : 'text-action'" aria-live="polite">
+            <x-icon name="check" x-show="password === confirmation" class="size-4" />
+            <span x-text="password === confirmation ? 'Las contraseñas coinciden' : 'Las contraseñas no coinciden'"></span>
+        </p>
+    </div>
+
+    <label class="ft-form-note mt-6 flex items-start gap-3 cursor-pointer">
+        <input type="hidden" name="is_active" value="0">
+        <input type="checkbox" name="is_active" value="1" @checked(old('is_active', '1') == '1') class="mt-1 rounded border-border text-brand">
+        <span><strong class="block text-ink">Habilitar acceso al crear la cuenta</strong>Si lo desmarcas, la cuenta se guardará inactiva hasta que la habilites.</span>
+    </label>
+</section>
             </div>
 
             <aside class="ft-form-aside">

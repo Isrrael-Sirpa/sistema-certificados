@@ -1,11 +1,30 @@
 @layer components {
     .ft-form-page { max-width: 1240px; margin-inline: auto; }
-    .ft-form-hero { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; padding: 30px 32px; margin-bottom: 24px; color: white; border-radius: 24px; background: radial-gradient(ellipse at 95% 0%, rgb(149 13 31 / 38%), transparent 58%), var(--color-brand-deep); }
-    .ft-form-hero h2 { margin-top: 10px; font-size: clamp(22px, 2.1vw, 30px); font-weight: 750; line-height: 1.2; letter-spacing: -.035em; }
-    .ft-form-hero p { max-width: 66ch; margin-top: 10px; color: #d4d0ea; font-size: 14px; line-height: 1.7; }
-    .ft-form-kicker { color: #f4c762; font-size: 11px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
-    .ft-form-back { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px; border: 1px solid rgb(255 255 255 / 25%); border-radius: 12px; color: white; font-size: 13px; font-weight: 600; }
-    .ft-form-back:hover { background: rgb(255 255 255 / 10%); }
+    
+    .ft-form-hero {
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 30px 32px;
+        margin-bottom: 24px;
+        color: white;
+        border: 1px solid rgb(255 255 255 / 12%);
+        border-radius: 24px;
+        background:
+            radial-gradient(circle at 90% 18%, rgb(239 180 60 / 16%) 0%, transparent 45%),
+            linear-gradient(125deg, var(--color-brand-deep) 0%, var(--color-brand) 62%, #3a0c32 88%, #520d2c 100%);
+        box-shadow: 0 14px 34px -12px rgb(17 11 81 / 32%);
+    }
+    
+    .ft-form-hero h2 { margin-top: 10px; color: white; font-size: clamp(22px, 2.1vw, 30px); font-weight: 750; line-height: 1.2; letter-spacing: -.035em; }
+    .ft-form-hero p { max-width: 66ch; margin-top: 10px; color: rgb(255 255 255 / 80%); font-size: 14px; line-height: 1.7; }
+    .ft-form-kicker { color: var(--color-accent); font-size: 11px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
+    .ft-form-back { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px; border: 1px solid rgb(255 255 255 / 15%); border-radius: 12px; color: white; background: rgb(255 255 255 / 10%); backdrop-filter: blur(4px); font-size: 13px; font-weight: 600; }
+    .ft-form-back:hover { background: rgb(255 255 255 / 20%); }
     .ft-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
     .ft-form-section { padding: 26px; border: 1px solid var(--color-border); border-radius: 20px; background: white; box-shadow: var(--shadow-panel); }
     .ft-form-section + .ft-form-section { margin-top: 20px; }
@@ -42,7 +61,7 @@
     .ft-form-dialog :where(input:not([type='hidden'], [type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), select, button[type='submit']) { min-height: 44px; font-size: 14px; }
     .ft-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding-top: 16px; border-top: 1px solid var(--color-border); }
     .ft-template-choice { position: relative; display: block; padding: 14px; border: 1px solid var(--color-border); border-radius: 16px; background: white; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
-    .ft-template-choice:hover { border-color: var(--color-brand); }
+    .ft-template-choice:hover { border-color: var(--color-accent); box-shadow: 0 0 0 2px rgb(239 180 60 / 25%); }
     .ft-template-choice.is-selected { border-color: var(--color-brand); box-shadow: 0 0 0 2px rgb(17 11 81 / 12%); background: #faf9fd; }
     .ft-template-choice:focus-within { outline: 3px solid var(--color-accent); outline-offset: 3px; }
     .ft-choice-preview { display: grid; place-items: center; min-height: 150px; height: 170px; overflow: hidden; border-radius: 10px; background: var(--color-surface-muted); padding: 12px; margin-bottom: 14px; }

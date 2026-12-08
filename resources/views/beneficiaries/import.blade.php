@@ -7,7 +7,7 @@
 <div class="max-w-6xl mx-auto space-y-6">
 
     <!-- Top Guidance & Template Card -->
-    <div class="bg-gradient-to-r from-brand via-brand to-brand-deep rounded-3xl p-6 sm:p-7 text-white shadow-xl border border-white/10 relative overflow-hidden">
+    <div class="ft-hero relative overflow-hidden rounded-3xl p-6 sm:p-7 text-white">
         <div class="absolute -right-8 -bottom-10 opacity-10 pointer-events-none">
             <img src="{{ asset('assets/institutional/logo_ft_umsa.svg') }}" class="w-64 h-64 object-contain" alt="">
         </div>
@@ -15,19 +15,19 @@
         <div class="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
             <div class="space-y-2 max-w-2xl">
                 <div class="flex items-center gap-2">
-                    <span class="text-[10px] font-extrabold uppercase tracking-widest text-red-200 bg-red-900/40 px-2.5 py-1 rounded-md border border-red-500/30">
+                    <span class="text-[10px] font-extrabold uppercase tracking-widest text-accent bg-white/10 px-2.5 py-1 rounded-md border border-white/20">
                         Padrón General - Tecnología
                     </span>
-                    <span class="text-xs text-indigo-100 font-medium">Procesamiento inteligente sin formato estricto</span>
+                    <span class="text-xs text-white/75 font-medium">Procesamiento inteligente sin formato estricto</span>
                 </div>
                 <h2 class="text-xl sm:text-2xl font-black tracking-tight text-white">
                     Importación Automatizada de Participantes
                 </h2>
-                <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">
-                    Suba cualquier archivo Excel (<span class="font-mono text-amber-300 font-semibold">.xlsx</span>) o CSV (<span class="font-mono text-amber-300 font-semibold">.csv</span>). El sistema identificará de manera automática las columnas correspondientes por sinónimos comunes (<span class="italic">CI, Carnet, Nombres, Apellidos, Carrera, etc.</span>).
+                <p class="text-xs sm:text-sm text-white/80 leading-relaxed">
+                    Suba cualquier archivo Excel (<span class="font-mono text-accent font-semibold">.xlsx</span>) o CSV (<span class="font-mono text-accent font-semibold">.csv</span>). El sistema identificará de manera automática las columnas correspondientes por sinónimos comunes (<span class="italic">CI, Carnet, Nombres, Apellidos, Carrera, etc.</span>).
                 </p>
 
-                <div class="pt-2 flex flex-wrap items-center gap-2 text-[11px] text-sky-100">
+                <div class="pt-2 flex flex-wrap items-center gap-2 text-[11px] text-white/80">
                     <span class="font-bold text-white">Campos Obligatorios:</span>
                     <span class="bg-white/10 px-2 py-0.5 rounded-md border border-white/20">CI</span>
                     <span class="bg-white/10 px-2 py-0.5 rounded-md border border-white/20">Nombres</span>
@@ -42,8 +42,8 @@
 
             <div class="shrink-0 flex flex-col sm:flex-row md:flex-col gap-2.5">
                 <a href="{{ route('beneficiaries.template.download') }}"
-                   class="inline-flex items-center justify-center gap-2 px-4 py-3 bg-white text-brand hover:bg-slate-100 text-xs font-bold rounded-2xl shadow-lg transition-all transform hover:-translate-y-0.5 cursor-pointer">
-                    <x-icon name="upload" class="w-4 h-4 text-emerald-600" />
+                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-medium text-white backdrop-blur-xs transition-all hover:bg-white/20 cursor-pointer">
+                    <x-icon name="download" class="w-4 h-4 text-white/80" />
                     <span>Descargar Plantilla Oficial (.csv)</span>
                 </a>
                 <a href="{{ route('beneficiaries.index') }}"
@@ -94,7 +94,7 @@
                                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
 
                         <div class="space-y-3 pointer-events-none">
-                            <div class="w-16 h-16 mx-auto rounded-2xl bg-sky-100 text-brand flex items-center justify-center shadow-inner">
+                            <div class="w-16 h-16 mx-auto rounded-2xl bg-brand-soft text-brand flex items-center justify-center">
                                 <x-icon name="cloud-upload" class="w-8 h-8" />
                             </div>
 
@@ -134,7 +134,7 @@
                                 class="px-8 py-3.5 text-white text-xs font-bold rounded-2xl transition-all inline-flex items-center gap-2">
                             <template x-if="!isSubmitting">
                                 <div class="flex items-center gap-2">
-                                    <x-icon name="list-checks" class="w-4 h-4 text-indigo-200" />
+                                    <x-icon name="list-checks" class="w-4 h-4 text-white/80" />
                                     <span>Analizar y Previsualizar Registros &rarr;</span>
                                 </div>
                             </template>
@@ -158,42 +158,42 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
                 <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 flex items-center justify-between">
                     <div>
-                        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Filas</span>
-                        <span class="text-2xl font-black text-slate-800">{{ $preview['summary']['total'] ?? 0 }}</span>
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Total Filas</span>
+                        <span class="text-2xl font-black text-brand">{{ $preview['summary']['total'] ?? 0 }}</span>
                     </div>
                     <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center font-bold"><x-icon name="clipboard-list" class="size-4 align-middle" /></div>
                 </div>
 
-                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-emerald-200/80 bg-emerald-50/20 flex items-center justify-between">
+                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 flex items-center justify-between">
                     <div>
-                        <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">Nuevos</span>
-                        <span class="text-2xl font-black text-emerald-700">{{ $preview['summary']['new_count'] ?? 0 }}</span>
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Nuevos</span>
+                        <span class="text-2xl font-black text-brand">{{ $preview['summary']['new_count'] ?? 0 }}</span>
                     </div>
-                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold"><x-icon name="check-circle-2" class="size-4 align-middle" /></div>
+                    <div class="w-10 h-10 rounded-xl bg-brand-soft text-emerald-700 flex items-center justify-center font-bold"><x-icon name="check-circle-2" class="size-4 align-middle" /></div>
                 </div>
 
-                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 bg-sky-50/20 flex items-center justify-between">
+                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 flex items-center justify-between">
                     <div>
-                        <span class="text-[11px] font-bold text-sky-700 uppercase tracking-wider block">Se complementarán</span>
-                        <span class="text-2xl font-black text-sky-700">{{ $preview['summary']['complemented_count'] ?? 0 }}</span>
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Se complementarán</span>
+                        <span class="text-2xl font-black text-brand">{{ $preview['summary']['complemented_count'] ?? 0 }}</span>
                     </div>
-                    <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-bold"><x-icon name="user-round-pen" class="size-4 align-middle" /></div>
+                    <div class="w-10 h-10 rounded-xl bg-brand-soft text-brand flex items-center justify-center font-bold"><x-icon name="user-round-pen" class="size-4 align-middle" /></div>
                 </div>
 
-                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 bg-slate-50/20 flex items-center justify-between">
+                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 flex items-center justify-between">
                     <div>
-                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider block">Ya registrados, sin cambios</span>
-                        <span class="text-2xl font-black text-slate-700">{{ $preview['summary']['already_registered_count'] ?? 0 }}</span>
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Ya registrados, sin cambios</span>
+                        <span class="text-2xl font-black text-brand">{{ $preview['summary']['already_registered_count'] ?? 0 }}</span>
                     </div>
                     <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center font-bold"><x-icon name="circle-check" class="size-4 align-middle" /></div>
                 </div>
 
-                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-amber-200/80 bg-amber-50/20 flex items-center justify-between">
+                <div class="ft-panel bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 flex items-center justify-between">
                     <div>
-                        <span class="text-[11px] font-bold text-amber-700 uppercase tracking-wider block">Observados</span>
-                        <span class="text-2xl font-black text-amber-700">{{ $preview['summary']['observed_count'] ?? 0 }}</span>
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Observados</span>
+                        <span class="text-2xl font-black text-brand">{{ $preview['summary']['observed_count'] ?? 0 }}</span>
                     </div>
-                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold"><x-icon name="triangle-alert" class="size-4 align-middle" /></div>
+                    <div class="w-10 h-10 rounded-xl bg-brand-soft text-amber-700 flex items-center justify-center font-bold"><x-icon name="triangle-alert" class="size-4 align-middle" /></div>
                 </div>
             </div>
 

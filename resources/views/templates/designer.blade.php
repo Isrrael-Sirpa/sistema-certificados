@@ -89,7 +89,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                 <x-icon name="file-text" /><span x-text="isGeneratingPdf ? 'Generando PDF…' : 'Ver PDF'"></span>
             </button>
             <div class="ft-studio-save-group" x-data="{ saveMenuOpen: false }" @click.outside="saveMenuOpen = false" @keydown.escape.stop="saveMenuOpen = false">
-                <button id="studio-version-trigger" type="button" @click="saveMenuOpen = !saveMenuOpen" :disabled="isSaving || isAutoSaving || isRestoringDraft || isConflict" :aria-expanded="saveMenuOpen" aria-label="Opciones de versión" class="ft-studio-save-more">
+                <button id="studio-version-trigger" type="button" @click="saveMenuOpen = !saveMenuOpen" :disabled="isSaving || isAutoSaving || isRestoringDraft || isConflict" :aria-expanded="saveMenuOpen" aria-label="Opciones de versión" class="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
                     <span>Versión</span><x-icon name="chevron-down" />
                 </button>
                 <div x-cloak x-show="saveMenuOpen" class="ft-studio-save-menu">
@@ -99,6 +99,14 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                     </button>
                 </div>
             </div>
+            <button type="button"
+                    @click="refreshDirtyState(); isDirty && !isConflict && !isRestoringDraft && scheduleAutoSave(0)"
+                    :disabled="!isDirty || isAutoSaving || isRestoringDraft || isConflict"
+                    class="ft-studio-save rounded-xl"
+                    :aria-label="isAutoSaving ? 'Guardando…' : (saveStatus === 'saved' && !isDirty ? 'Guardado' : 'Guardar')">
+                <x-icon name="save" class="size-4" />
+                <span x-text="isAutoSaving || saveStatus === 'saving' || saveStatus === 'syncing' ? 'Guardando…' : (saveStatus === 'saved' && !isDirty ? 'Guardado' : 'Guardar')"></span>
+            </button>
         </div>
     </header>
 
@@ -121,17 +129,28 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
             <button type="button" @click="setZoom(zoom + 10)" :disabled="zoom >= 200" class="ft-studio-icon-button" aria-label="Acercar" title="Acercar"><x-icon name="zoom-in" /></button>
             <button type="button" @click="fitCanvas()" class="ft-studio-button" :class="autoFit && 'is-active'" title="Encajar el certificado completo en el espacio disponible">Encajar</button>
             <span class="ft-studio-divider"></span>
-            <button type="button" @click="showGrid = !showGrid" :aria-pressed="showGrid" :class="showGrid && 'is-active'" class="ft-studio-button" title="Mostrar guías de alineación">Guías</button>
+            <button type="button" @click="showGrid = !showGrid" :aria-pressed="showGrid" :class="showGrid && 'is-active'" class="ft-studio-button" title="Activar o desactivar la cuadrícula de referencia del lienzo">Guías</button>
         </div>
         <div class="ft-studio-tool-group ft-studio-toolbar-end">
             <button type="button" @click="snapEnabled = !snapEnabled" :aria-pressed="snapEnabled" :class="snapEnabled && 'is-active'" class="ft-studio-button" title="Activar o desactivar ajuste magnético">Ajuste magnético</button>
-            <button type="button" @click="autoAdaptLayout()" class="ft-studio-button ft-studio-auto-layout" title="Redistribuir los elementos desbloqueados; puedes deshacer este ajuste">Autoajustar</button>
+            <button type="button" @click="confirmAutoAdaptLayout()" class="ft-studio-button ft-studio-auto-layout" title="Redistribuir los elementos agregados y desbloqueados; puedes deshacer este ajuste">Autoajustar</button>
             <button type="button" @click="toggleRightPanel()" :aria-expanded="isDesktop ? rightPanelOpen : activePanel === 'inspector'" aria-controls="studio-inspector" class="ft-studio-button" :class="(isDesktop ? rightPanelOpen : activePanel === 'inspector') && 'is-active'">
                 <x-icon name="sliders-horizontal" /><span>Propiedades</span>
             </button>
         </div>
     </div>
-    <div x-cloak x-show="previewNotice" class="ft-studio-notice" role="status">
+    <div x-cloak x-show="isConflict" class="ft-studio-notice" role="alert">
+        <p x-text="previewNotice || 'Hay cambios locales y del servidor que necesitan resolverse.'"></p>
+        <div class="flex flex-wrap gap-2">
+            <button type="button" @click="useServerVersion()" :disabled="isResolvingConflict" class="ft-studio-button">
+                <span x-text="isResolvingConflict ? 'Cargando…' : 'Usar versión del servidor'"></span>
+            </button>
+            <button type="button" @click="keepLocalDraft()" :disabled="isResolvingConflict || !conflictRevision" class="ft-studio-button ft-studio-save">
+                <span x-text="isResolvingConflict ? 'Rebasando…' : 'Mantener mi borrador'"></span>
+            </button>
+        </div>
+    </div>
+    <div x-cloak x-show="previewNotice && !isConflict" class="ft-studio-notice" role="status">
         <p x-text="previewNotice"></p>
         <button type="button" @click="previewNotice = ''" aria-label="Cerrar aviso"><x-icon name="x" class="size-4 align-middle" /></button>
     </div>
@@ -155,7 +174,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
 
     <div class="ft-studio-body">
         <button x-cloak x-show="!isDesktop && activePanel !== 'canvas'" @click="activePanel = 'canvas'" type="button" class="ft-studio-panel-overlay" aria-label="Cerrar panel y volver al lienzo"></button>
-        <aside id="studio-tools" aria-label="Recursos de diseño" class="ft-studio-panel ft-studio-tools"
+        <aside id="studio-tools" aria-label="Recursos de diseño" class="ft-studio-panel ft-studio-tools [&_label]:text-xs [&_button]:text-xs [&_input]:text-sm [&_select]:text-sm [&_textarea]:text-sm"
                :class="{ 'is-open': leftPanelOpen, 'is-mobile-open': activePanel === 'tools' }">
             <div class="ft-studio-panel-heading"><span>Recursos de diseño</span><button type="button" @click="toggleLeftPanel()" aria-label="Cerrar recursos"><x-icon name="x" class="size-4 align-middle" /></button></div>
 
@@ -351,10 +370,9 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                         </div>
                     </section>
 
-                    <!-- Quick Sample Toggle -->
-                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                        <h3 class="text-[11px] font-bold text-brand">Configurar muestra</h3>
-                        <p class="text-[10px] text-slate-500">Los datos del participante y las políticas de cada tipo se prueban desde la pestaña Datos.</p>
+                    <div class="pt-1">
+                        <h3 class="sr-only">Configurar muestra</h3>
+                        <p class="sr-only">Los datos del participante y las políticas de cada tipo se prueban desde la pestaña Datos.</p>
                         <button type="button" @click="leftTab = 'data'" class="text-xs font-semibold text-brand">Configurar muestra →</button>
                     </div>
 
@@ -651,7 +669,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                             <!-- 4. SIGNATURE ELEMENT -->
                             <template x-if="isSignatureType(el.type)">
                                 <div x-show="el.manual_signature" class="flex h-full w-full flex-col justify-center overflow-visible text-center pointer-events-none">
-                                    <div class="mx-auto my-1 border-t" :style="{width: (el.styles?.signature_line_width || 88) + '%', borderColor: el.styles?.signature_line_color || schema.primary_color || '#024966', borderTopWidth: ((el.styles?.signature_line_thickness || 0.7) * 4 / 3) + 'px'}"></div>
+                                    <div class="mx-auto my-1 border-t" :style="{width: (el.styles?.signature_line_width || 88) + '%', borderColor: el.styles?.signature_line_color || schema.primary_color || '#024966', borderTopWidth: signatureLineWidthPx(el.styles?.signature_line_thickness ?? 0.7) + 'px'}"></div>
                                     <p class="w-full break-words whitespace-normal font-bold leading-tight text-slate-900" :style="{fontSize: (el.styles?.signature_name_size || 11.5) + 'px'}" x-text="el.content || 'Nombre de la autoridad'"></p>
                                     <p class="w-full break-words whitespace-normal leading-tight text-slate-600" :style="{fontSize: (el.styles?.signature_title_size || 9.5) + 'px'}" x-text="el.subtitle || 'Cargo de la autoridad'"></p>
                                 </div>
@@ -661,7 +679,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                             <img :src="resolveAssetUrl(el)" class="max-h-full max-w-[80%] object-contain" alt="Firma">
                                         </template>
                                     </div>
-                                <div class="my-0.5 shrink-0 border-t border-slate-700" :style="{width: (el.styles?.signature_line_width || 88) + '%'}"></div>
+                                <div class="my-0.5 shrink-0 border-t border-slate-700" :style="{width: (el.styles?.signature_line_width || 88) + '%', borderTopWidth: signatureLineWidthPx(0.7) + 'px'}"></div>
                                     <p class="break-words whitespace-normal font-bold text-slate-900 leading-tight w-full" :style="{fontSize: (el.styles?.font_size || 11.5) + 'px'}" x-text="el.authority_name || el.content || el.name || 'Autoridad firmante'"></p>
                                     <p class="break-words whitespace-normal text-[9.5px] text-slate-600 leading-tight w-full" x-text="el.authority_title || el.subtitle || el.position || ''"></p>
                                     <p class="text-[8px] text-slate-500 leading-tight w-full" x-text="el.institution || 'Facultad de Tecnología - UMSA'"></p>
@@ -693,7 +711,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
             </div>
         </section>
 
-        <aside id="studio-inspector" aria-label="Propiedades del diseño" class="ft-studio-panel ft-studio-inspector"
+        <aside id="studio-inspector" aria-label="Propiedades del diseño" class="ft-studio-panel ft-studio-inspector [&_label]:text-xs [&_button]:text-xs [&_input]:text-sm [&_select]:text-sm [&_textarea]:text-sm"
                :class="{ 'is-open': rightPanelOpen, 'is-mobile-open': activePanel === 'inspector' }">
 
             <!-- Right Inspector Header -->
@@ -836,7 +854,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                                 <div id="studio-control-6" x-ref="tokenEditor" role="textbox" aria-label="Contenido de texto" aria-multiline="true"
                                      contenteditable="true" spellcheck="true" x-init="renderTokenEditor()" x-effect="renderTokenEditor()"
                                      @input="syncTokenEditor()" @beforeinput="protectTemplateTokens($event)"
-                                     class="min-h-32 max-h-[32rem] resize-y overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm leading-relaxed outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"></div>
+                                     class="min-h-32 max-h-[32rem] resize-y overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm leading-relaxed"></div>
                                 <p class="text-[10px] text-slate-500">Edita el texto con normalidad. Las etiquetas violetas son variables protegidas.</p>
                                 <template x-if="containsAcademicHours(selectedElement)">
                                     <label class="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] font-medium text-amber-950">
@@ -859,7 +877,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
                             <section class="rounded-xl border border-violet-200 bg-violet-50/50 p-3 space-y-2" aria-label="Propiedades de firma manuscrita">
                                 <span class="block text-[10px] font-bold uppercase tracking-wider text-violet-900">Firma manuscrita</span>
                                 <label class="block text-[10px] text-slate-600">Nombre de la autoridad
-                                    <input type="text" x-model="selectedElement.content" @input="markDirty(); scheduleSignatureBlockFit()" maxlength="180" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                                    <input type="text" x-ref="signatureAuthorityNameInput" x-model="selectedElement.content" @input="markDirty(); scheduleSignatureBlockFit()" maxlength="180" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
                                 </label>
                                 <label class="block text-[10px] text-slate-600">Cargo de la autoridad
                                     <input type="text" x-model="selectedElement.subtitle" @input="markDirty(); scheduleSignatureBlockFit()" maxlength="180" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
@@ -1113,8 +1131,7 @@ window.__CERTIFICATE_STUDIO_CONFIG = {
 
                             <div>
                                 <label for="studio-reference-margin" class="block text-[10px] text-slate-500 mb-0.5">Margen de referencia (mm)</label>
-                                <input id="studio-reference-margin" type="number" min="2" step="0.5" :max="Math.min(pageWidthMm, pageHeightMm) / 4" :value="referenceMarginMm" @input="updateReferenceMarginMm($event.target.value)" class="w-full py-1.5 px-2 text-xs border border-slate-300 rounded bg-white">
-                                <p class="mt-1 text-[10px] leading-relaxed text-slate-500">Autoajustar reserva este espacio en los cuatro lados del papel.</p>
+                                <input id="studio-reference-margin" type="number" min="2" step="0.5" :max="Math.min(pageWidthMm, pageHeightMm) / 4" :value="referenceMarginMm" @input="updateReferenceMarginMm($event.target.value)" title="Autoajustar reserva este espacio en los cuatro lados del papel." class="w-full py-1.5 px-2 text-xs border border-slate-300 rounded bg-white">
                             </div>
 
                             <div>

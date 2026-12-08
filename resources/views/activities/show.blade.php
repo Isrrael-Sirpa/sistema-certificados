@@ -79,121 +79,117 @@
 
     <!-- Activity Header Card -->
     <div class="ft-panel bg-white rounded-2xl p-6 shadow-xs border border-slate-200/80">
-        <div class="flex flex-col lg:flex-row justify-between gap-6">
+        <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
             <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2 mb-3">
-                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-brand/10 text-brand border border-brand/20">
-                        {{ $activity->activity_type }}
-                    </span>
-
-                    @if($activity->certificateType)
-                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider"
-                              style="background-color: {{ $activity->certificateType->badge_color ?? '#3b82f6' }}20; color: {{ $activity->certificateType->badge_color ?? '#1e40af' }};">
-                            <x-icon name="scroll-text" class="size-4" />
-                            <span>{{ $activity->certificateType->name }}</span>
-                        </span>
-                    @endif
-
-                    @php
-                        $isPerm = ($config?->validity_mode ?? ($activity->certificateType?->validity_mode ?? 'permanent')) === 'permanent';
-                    @endphp
-                    @if($isPerm)
-                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700">
-                            <x-icon name="infinity" class="size-4 align-middle" /> VIGENCIA VITALICIA
-                        </span>
-                    @else
-                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700">
-                            <x-icon name="hourglass" class="size-4 align-middle" /> VALIDEZ: {{ $config?->validity_years ?? ($activity->certificateType?->default_validity_years ?? 3) }} AÑOS
-                        </span>
-                    @endif
+                <!-- Cabecera limpia: Tipo • Certificado + Único Badge de Estado -->
+                <div class="flex flex-wrap items-center gap-2 mb-2.5">
+                    <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider">
+                        <span class="text-action">{{ $activity->activity_type }}</span>
+                        @if($activity->certificateType)
+                            <span class="text-slate-300">•</span>
+                            <span class="text-slate-600">{{ $activity->certificateType->name }}</span>
+                        @endif
+                    </div>
 
                     @if($activity->status === 'activa')
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">
                             ACTIVA
                         </span>
                     @else
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700">
                             {{ strtoupper($activity->status) }}
-                        </span>
-                    @endif
-
-                    @if($activity->certificateType?->has_score)
-                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700">
-                            <x-icon name="chart-no-axes-column-increasing" class="size-4 align-middle" /> CALIFICACIONES ACTIVAS
                         </span>
                     @endif
                 </div>
 
                 <h1 class="text-2xl font-bold text-brand leading-tight">{{ $activity->name }}</h1>
-                <p class="mt-2 text-sm leading-relaxed text-slate-600">{{ $activity->description ?? 'Sin descripción.' }}</p>
+
+                @if(filled($activity->description))
+                    <p class="mt-2 text-sm leading-relaxed text-slate-600">{{ $activity->description }}</p>
+                @endif
             </div>
 
-            <div class="flex flex-wrap items-start gap-2 lg:w-64 lg:shrink-0 lg:flex-col">
+            <!-- Barra unificada de acciones -->
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <a href="{{ route('activities.certificate-preview', $activity) }}"
+                   class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-brand transition-all hover:bg-slate-50">
+                    <x-icon name="eye" class="size-4 text-slate-500" />
+                    <span>Vista previa del certificado</span>
+                </a>
+
+                <a href="{{ route('activities.edit', $activity) }}"
+                   class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:bg-brand-deep"
+                   title="Editar datos de la actividad">
+                    <x-icon name="pencil" class="size-4" />
+                    <span>Editar Actividad</span>
+                </a>
+
                 @if($activity->certificates->whereNull('revoked_at')->count() > 0)
                     <a href="{{ route('activities.download-zip', $activity) }}"
-                       class="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5"
+                       class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50"
                        title="Descargar todos los certificados vigentes en archivo comprimido ZIP">
-                        <span><x-icon name="package" class="size-4 align-middle" /> Descargar ZIP</span>
+                        <x-icon name="package" class="size-4 text-slate-500" />
+                        <span>Descargar ZIP</span>
                     </a>
                 @endif
-
             </div>
         </div>
 
-        <div class="mt-3 grid grid-cols-1 md:grid-cols-3 gap-x-3 gap-y-1.5">
-            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600">
-                <strong>Costo:</strong> {{ $activity->requires_payment ? 'Actividad con costo fijo: ' : '' }}{{ $activity->formatted_cost }}
+        <!-- Metadatos integrados -->
+        @php
+            $isPerm = ($config?->validity_mode ?? ($activity->certificateType?->validity_mode ?? 'permanent')) === 'permanent';
+        @endphp
+        <div class="mt-5 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600 flex items-center gap-2">
+                <x-icon name="calendar-days" class="size-4 text-slate-400 shrink-0" />
+                <span><strong>Fechas:</strong> {{ $activity->formatted_date_range }}</span>
             </div>
-            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600">
-                <x-icon name="calendar-days" class="size-4 align-middle text-slate-400" />
-                <strong>Fechas:</strong> {{ $activity->formatted_date_range }}
+
+            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600 flex items-center gap-2">
+                <x-icon name="clock-3" class="size-4 text-slate-400 shrink-0" />
+                <span><strong>Carga:</strong> {{ $activity->academic_hours }} horas académicas</span>
             </div>
-            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600">
-                <x-icon name="clock-3" class="size-4 align-middle text-slate-400" />
-                <strong>Carga:</strong> {{ $activity->academic_hours }} horas académicas
+
+            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600 flex items-center gap-2">
+                <x-icon name="map-pin" class="size-4 text-slate-400 shrink-0" />
+                <span class="truncate"><strong>Lugar:</strong> {{ $activity->location ?? 'No especificado' }}</span>
             </div>
-            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600">
-                <x-icon name="map-pin" class="size-4 align-middle text-slate-400" />
-                <strong>Lugar:</strong> {{ $activity->location ?? 'No especificado' }}
+
+            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600 flex items-center gap-2">
+                <x-icon name="building-2" class="size-4 text-slate-400 shrink-0" />
+                <span class="truncate"><strong>Unidad:</strong> {{ $activity->organizationalUnit?->name ?? $activity->organizer ?? 'Vicedecanato' }}</span>
             </div>
-            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600">
-                <x-icon name="building-2" class="size-4 align-middle text-slate-400" />
-                <strong>Unidad:</strong> {{ $activity->organizationalUnit?->name ?? $activity->organizer ?? 'Vicedecanato' }}
+
+            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600 flex items-center gap-2">
+                <x-icon name="{{ $isPerm ? 'infinity' : 'hourglass' }}" class="size-4 text-slate-400 shrink-0" />
+                <span><strong>Vigencia:</strong> {{ $isPerm ? 'Vitalicia' : ($config?->validity_years ?? ($activity->certificateType?->default_validity_years ?? 3)) . ' años' }}</span>
             </div>
+
+            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600 flex items-center gap-2">
+                <x-icon name="wallet" class="size-4 text-slate-400 shrink-0" />
+                <span><strong>Costo:</strong> {{ $activity->formatted_cost }}</span>
+            </div>
+
             @if($activity->resolution_number)
-                <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600">
-                    <x-icon name="scroll-text" class="size-4 align-middle text-slate-400" />
-                    <strong>Resolución:</strong> {{ $activity->resolution_number }}
+                <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600 flex items-center gap-2">
+                    <x-icon name="scroll-text" class="size-4 text-slate-400 shrink-0" />
+                    <span class="truncate"><strong>Resolución:</strong> {{ $activity->resolution_number }}</span>
                 </div>
             @endif
-            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600"
+
+            <div class="rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600 flex items-center gap-2"
                  @if($activity->target_audience_mode === 'specific_units') title="{{ $activity->allowedUnits->pluck('name')->join(', ') }}" @endif>
                 @if($activity->target_audience_mode === 'all_faculty')
-                    <x-icon name="globe-2" class="size-4 align-middle text-slate-400" />
-                    <strong>Alcance:</strong> TODA LA FACULTAD (9 CARRERAS)
+                    <x-icon name="globe-2" class="size-4 text-slate-400 shrink-0" />
+                    <span><strong>Alcance:</strong> Toda la Facultad (9 carreras)</span>
                 @elseif($activity->target_audience_mode === 'specific_units')
-                    <x-icon name="users-round" class="size-4 align-middle text-slate-400" />
-                    <strong>Alcance:</strong> {{ $activity->allowedUnits->count() }} CARRERAS AUTORIZADAS
+                    <x-icon name="users-round" class="size-4 text-slate-400 shrink-0" />
+                    <span><strong>Alcance:</strong> {{ $activity->allowedUnits->count() }} carreras autorizadas</span>
                 @else
-                    <x-icon name="lock-keyhole" class="size-4 align-middle text-slate-400" />
-                    <strong>Alcance:</strong> SOLO {{ $activity->organizationalUnit->code ?? 'PROPIA CARRERA' }}
+                    <x-icon name="lock-keyhole" class="size-4 text-slate-400 shrink-0" />
+                    <span><strong>Alcance:</strong> Solo {{ $activity->organizationalUnit->code ?? 'propia carrera' }}</span>
                 @endif
             </div>
-        </div>
-
-        <div class="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3">
-            <a href="{{ route('activities.edit', $activity) }}"
-               class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-brand-deep"
-               title="Editar datos de la actividad">
-                <x-icon name="pencil" class="size-4 align-middle" />
-                <span>Editar Actividad</span>
-            </a>
-
-            <a href="{{ route('activities.certificate-preview', $activity) }}"
-               class="inline-flex items-center justify-center gap-2 rounded-xl border border-accent bg-accent px-4 py-2.5 text-xs font-semibold text-brand-deep transition-all hover:bg-accent/90">
-                <x-icon name="eye" class="size-4 align-middle" />
-                <span>Vista previa del certificado</span>
-            </a>
         </div>
     </div>
 
@@ -232,105 +228,134 @@
 
     <!-- Activity Participants Roster Section -->
     <div class="ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-        <div class="rounded-t-2xl bg-brand text-white p-5 sm:p-6 shadow-sm space-y-4">
-            @if($minPassingScore !== null)
-                <div class="flex flex-wrap items-center gap-3">
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-white">NOTA MÍNIMA DE APROBACIÓN</h3>
-                    <span class="inline-flex items-center gap-2 rounded-md bg-amber-400/20 border border-amber-300/30 px-2.5 py-1 text-sm font-semibold text-amber-100">
-                        En la actividad: <strong>{{ $minPassingScore }} puntos</strong>
-                    </span>
-                </div>
-            @endif
+        <!-- Encabezado Institucional Compacto -->
+        <div class="ft-hero rounded-t-2xl p-5 sm:p-6 text-white">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <!-- Izquierda: Título + Reglas activas según el tipo de actividad -->
+                <div class="space-y-2.5">
+                    <div>
+                        <p class="ft-eyebrow text-accent mb-1">Control Académico y Emisión</p>
+                        <h3 class="text-base sm:text-lg font-bold text-white">Nómina y Reglas de Aprobación</h3>
+                    </div>
 
-            @if($activity->requires_payment)
-                <div>
-    <h3 class="text-xs font-bold uppercase tracking-wider text-white">
-        Confirmación manual del encargado: {{ $activity->formatted_cost }}
-        <span class="ml-1.5 font-normal normal-case tracking-normal text-accent">- Marcar Completado solo con pago íntegro; los abonos parciales quedan pendientes. La emisión también valida carrera y nota.</span>
-    </h3>
-</div>
-            @endif
+                    <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                        @if($minPassingScore !== null)
+                            <span class="inline-flex items-center gap-1.5 rounded-lg bg-amber-400/20 border border-amber-300/30 px-3 py-1 text-amber-100">
+                                <span>Nota mínima de aprobación:</span>
+                                <strong class="text-white">{{ $minPassingScore }} puntos</strong>
+                            </span>
+                        @endif
 
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-white/15">
-                <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                    <span class="rounded-md bg-amber-300/20 border border-amber-200/30 px-2.5 py-1 text-amber-100">{{ $paymentPendingCount }} pendientes</span>
-                    <span class="rounded-md bg-emerald-300/20 border border-emerald-200/30 px-2.5 py-1 text-emerald-100">{{ $paymentCompletedCount }} completados</span>
+                        @if($activity->requires_payment)
+                            <span class="rounded-lg bg-amber-300/20 border border-amber-200/30 px-2.5 py-1 text-amber-100">
+                                {{ $paymentPendingCount }} pagos pendientes
+                            </span>
+                            <span class="rounded-lg bg-emerald-300/20 border border-emerald-200/30 px-2.5 py-1 text-emerald-100">
+                                {{ $paymentCompletedCount }} completados
+                            </span>
+                        @endif
+
+                        @if($minPassingScore === null && ! $activity->requires_payment)
+                            <span class="inline-flex items-center gap-1.5 rounded-lg bg-white/10 border border-white/15 px-3 py-1 text-white/90">
+                                Certificación directa por asistencia (sin nota ni costo)
+                            </span>
+                        @endif
+                    </div>
+
+                    @if($activity->requires_payment)
+                        <p class="text-[11px] text-white/75">
+                            Confirmación manual ({{ $activity->formatted_cost }}): marcar completado solo con pago íntegro. 
+                        </p>
+                    @endif
                 </div>
-                <div class="w-full max-w-xs">
-                    <label for="payment-filter" class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-white">Filtrar confirmaciones</label>
-                    <select id="payment-filter" x-model="paymentFilter" class="bg-white text-slate-900 rounded-xl border-0 px-3 py-2 text-sm font-medium shadow-xs max-w-xs w-full">
-                        <option value="all">Todos los participantes</option>
-                        <option value="pending">Pendientes</option>
-                        <option value="completed">Completados</option>
+
+                <!-- Derecha: Filtro unificado SIEMPRE visible -->
+                <div class="w-full sm:w-64 shrink-0">
+                    <label for="roster-filter" class="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-white/80">
+                        Filtrar nómina
+                    </label>
+                    <select id="roster-filter" x-model="rosterFilter"
+                            class="bg-white text-slate-900 rounded-xl border-0 px-3 py-2 text-xs font-semibold shadow-xs w-full">
+                        <option value="all">Todos los participantes ({{ $totalCount }})</option>
+                        <option value="ready">Listos para emitir ({{ $pendingCount }})</option>
+                        <option value="certified">Certificados emitidos ({{ $certifiedCount }})</option>
+                        @if($hasScoreType)
+                            <option value="failing">Reprobados / Sin nota ({{ $failingCount + $unscoredCount }})</option>
+                        @endif
+                        @if($activity->requires_payment)
+                            <option value="payment_pending">Pago pendiente ({{ $paymentPendingCount }})</option>
+                            <option value="payment_completed">Pago completado ({{ $paymentCompletedCount }})</option>
+                        @endif
                     </select>
                 </div>
             </div>
-            @if($activity->requires_payment)
-                <p x-show="(paymentFilter === 'pending' && {{ $paymentPendingCount }} === 0) || (paymentFilter === 'completed' && {{ $paymentCompletedCount }} === 0)" x-cloak class="text-xs text-blue-100">No hay participantes con esta confirmación.</p>
-            @endif
         </div>
 
-        <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
-            <div>
+        <!-- Barra de Resumen y Botones de Acción -->
+        <div class="p-5 border-b border-slate-100 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+            <div class="min-w-0">
                 <div class="flex items-center gap-2">
-                    <span class="text-xl"><x-icon name="users-round" class="size-4 align-middle" /></span>
+                    <x-icon name="users-round" class="size-4 text-brand shrink-0" />
                     <h4 class="text-sm font-bold text-brand uppercase tracking-wider">Nómina de Participantes de esta Actividad</h4>
                 </div>
-                <p class="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-2">
-                    <span>Total: <strong class="text-slate-800">{{ $totalCount }}</strong> participante(s) registrados</span> ·
-                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800">
+                <p class="text-xs text-slate-500 mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span>Total: <strong class="text-slate-800">{{ $totalCount }}</strong> participante(s)</span> ·
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800">
                         {{ $pendingCount }} {{ $activity->requires_payment ? 'habilitados para emitir' : ($hasScoreType ? 'aprobados pendientes' : 'pendientes de emitir') }}
                     </span> ·
-                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">
                         {{ $certifiedCount }} certificados
                     </span>
                     @if($ineligibleCount > 0)
                         ·
-                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200" title="No cumplen con la resolución de carreras autorizadas">
-                            <span><x-icon name="alert-triangle" class="size-4 align-middle" /></span> {{ $ineligibleCount }} no habilitados por resolución
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200" title="No cumplen con la resolución de carreras autorizadas">
+                            <x-icon name="alert-triangle" class="size-3.5" /> {{ $ineligibleCount }} no habilitados
                         </span>
                     @endif
                     @if($hasScoreType && $failingCount > 0)
                         ·
-                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-bold bg-red-100 text-red-800 border border-red-200">
-                            <span><x-icon name="ban" class="size-4 align-middle" /></span> {{ $failingCount }} reprobados (&lt; {{ $minPassingScore }} pts)
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-100 text-red-800 border border-red-200">
+                            <x-icon name="ban" class="size-3.5" /> {{ $failingCount }} reprobados (&lt; {{ $minPassingScore }} pts)
                         </span>
                     @endif
                     @if($hasScoreType && $unscoredCount > 0)
                         ·
-                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-200 text-slate-700">
-                            <x-icon name="hourglass" class="size-4 align-middle" /> {{ $unscoredCount }} sin nota
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-200 text-slate-700">
+                            <x-icon name="hourglass" class="size-3.5" /> {{ $unscoredCount }} sin nota
                         </span>
                     @endif
                 </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
                 <button type="button"
                         @click="enrollExcelModal = true"
-                        class="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5">
-                    <span><x-icon name="folder-open" class="size-4 align-middle" /> Cargar Nómina por Excel</span>
+                        class="px-3.5 py-2 bg-accent hover:bg-accent/90 text-brand-deep text-xs font-bold rounded-xl shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                    <x-icon name="folder-open" class="size-4" />
+                    <span>Cargar Nómina por Excel</span>
                 </button>
 
                 <button type="button"
                         @click="manualAddModal = true; searchAdd = ''; selectedBeneficiaryRegistrationNumberId = ''; searchAvailableBeneficiaries()"
-                        class="px-3.5 py-2 bg-brand hover:bg-brand-deep text-white text-xs font-semibold rounded-xl shadow-xs transition-all flex items-center gap-1.5">
-                    <span>+ Agregar del Padrón</span>
+                        class="px-3.5 py-2 bg-brand hover:bg-brand-deep text-white text-xs font-semibold rounded-xl shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                    <x-icon name="plus" class="size-4" />
+                    <span>Agregar del Padrón</span>
                 </button>
 
                 @if($pendingCount > 0)
                     <button type="button"
                             @click="issueRosterModal = true"
-                            class="px-4 py-2 bg-action hover:bg-action-hover text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 animate-pulse">
-                        <span><x-icon name="zap" class="size-4 align-middle" /> Emitir a {{ $activity->requires_payment ? 'Habilitados' : ($hasScoreType ? 'Aprobados' : 'Pendientes') }} ({{ $pendingCount }})</span>
+                            class="ft-pulse-cta px-4 py-2 bg-action hover:bg-action-hover text-white text-xs font-bold rounded-xl shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                        <x-icon name="zap" class="size-4" />
+                        <span>Emitir a {{ $activity->requires_payment ? 'Habilitados' : ($hasScoreType ? 'Aprobados' : 'Pendientes') }} ({{ $pendingCount }})</span>
                     </button>
                 @elseif($certifiedCount === $totalCount && $totalCount > 0)
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                        <span><x-icon name="check" class="size-4 align-middle" /></span> Nómina al día (Todos certificados)
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap">
+                        <x-icon name="check" class="size-4" /> Nómina al día
                     </span>
                 @elseif($hasScoreType && $failingCount > 0 && $pendingCount === 0)
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
-                        <span><x-icon name="ban" class="size-4 align-middle" /></span> Sin aprobados pendientes ({{ $failingCount }} reprobados)
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">
+                        <x-icon name="ban" class="size-4" /> Sin aprobados pendientes ({{ $failingCount }} reprobados)
                     </span>
                 @endif
             </div>
@@ -521,8 +546,8 @@
                                     <a href="{{ route('certificates.show', $cert) }}" class="p-1.5 text-slate-500 hover:text-brand hover:bg-slate-100 rounded inline-block" title="Ver Certificado">
                                         <x-icon name="eye" class="size-4 align-middle" />
                                     </a>
-                                    <a href="{{ route('certificates.download', $cert) }}" class="p-1.5 text-slate-500 hover:text-green-700 hover:bg-slate-100 rounded inline-block" title="Descargar PDF">
-                                        <x-icon name="inbox" class="size-4 align-middle" />
+                                    <a href="{{ route('certificates.download', $cert) }}" class="p-1.5 text-slate-500 hover:text-brand-hover hover:bg-slate-100 rounded inline-block" title="Descargar PDF">
+                                        <x-icon name="download" class="size-4 align-middle" />
                                     </a>
                                 @else
                                     <button type="button"
@@ -567,7 +592,7 @@
                 <form method="POST" action="{{ route('activities.portal-visibility.bulk', $activity) }}">
                     @csrf
                     <input type="hidden" name="is_public" value="1">
-                    <button type="button" @click="$dispatch('confirm-visibility', { form: $el.closest('form'), message: '¿Marcar {{ $hiddenCertificatesCount }} certificado(s) de esta actividad como visibles?' })" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold rounded-lg border border-emerald-200">Marcar todos como visibles ({{ $hiddenCertificatesCount }})</button>
+                    <button type="button" @click="$dispatch('confirm-visibility', { form: $el.closest('form'), message: '¿Marcar {{ $hiddenCertificatesCount }} certificado(s) de esta actividad como visibles?' })" class="px-3 py-1.5 bg-brand-soft hover:bg-brand-soft/80 text-brand text-xs font-semibold rounded-lg border border-brand/10">Marcar todos como visibles ({{ $hiddenCertificatesCount }})</button>
                 </form>
                 <form method="POST" action="{{ route('activities.portal-visibility.bulk', $activity) }}">
                     @csrf
@@ -578,7 +603,7 @@
 
             @if($activity->certificates->whereNull('revoked_at')->count() > 0)
                 <a href="{{ route('activities.download-zip', $activity) }}"
-                   class="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5"
+                   class="px-3.5 py-1.5 bg-brand hover:bg-brand-hover text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5"
                    title="Descargar todos los certificados en un archivo ZIP comprimido">
                     <span><x-icon name="package" class="size-4 align-middle" /> Descargar Todos en ZIP</span>
                 </a>
@@ -663,8 +688,8 @@
                                 <a href="{{ route('certificates.preview', $cert) }}" target="_blank" class="p-1.5 text-slate-500 hover:text-brand-hover hover:bg-slate-100 rounded inline-block" title="Vista Previa">
                                     <x-icon name="eye" class="size-4 align-middle" />
                                 </a>
-                                <a href="{{ route('certificates.download', $cert) }}" class="p-1.5 text-slate-500 hover:text-green-700 hover:bg-slate-100 rounded inline-block" title="Descargar">
-                                    <x-icon name="inbox" class="size-4 align-middle" />
+                                <a href="{{ route('certificates.download', $cert) }}" class="p-1.5 text-slate-500 hover:text-brand-hover hover:bg-slate-100 rounded inline-block" title="Descargar">
+                                    <x-icon name="download" class="size-4 align-middle" />
                                 </a>
                             </td>
                         </tr>
@@ -714,17 +739,17 @@
             }">
                 @csrf
 
-                <div class="p-4 bg-emerald-50/70 border border-emerald-200/80 rounded-xl space-y-2">
-                    <h5 class="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                <div class="p-4 bg-brand-soft/60 border border-brand/10 rounded-xl space-y-2">
+                    <h5 class="text-xs font-bold text-brand flex items-center gap-1.5">
                         <span><x-icon name="sparkles" class="size-4 align-middle" /></span> Reconocimiento Automático Inteligente
                     </h5>
-                    <ul class="text-[11px] text-emerald-800 space-y-1 list-disc pl-4">
+                    <ul class="text-[11px] text-slate-600 space-y-1 list-disc pl-4">
                         <li><strong>Datos Personales:</strong> Detecta columnas <code>CI</code>, <code>Nombre Completo</code> (o <code>Nombres</code> y <code>Apellidos</code>), <code>Correo</code>, <code>Carrera</code> y <code>RU</code> (opcional).</li>
                         @if($hasScoreType)<li><strong>Calificaciones y Notas:</strong> Detecta automáticamente columnas <code>NOTA</code>, <code>PUNTAJE</code>, <code>CALIFICACION</code>, <code>MENCION</code> y las asocia al participante.</li>@endif
                         @if($activity->requires_payment)<li><strong>Pagos:</strong> Detecta <code>COSTO</code>, <code>MONTO</code>, <code>ABONO</code> o <code>MONTO_PAGADO</code> para registrar el importe recibido.</li>@endif
                         <li><strong>Inscripción segura:</strong> Requiere que el participante ya esté registrado en el padrón general.</li>
                     </ul>
-                    <a href="{{ route('beneficiaries.template.download') }}" class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 underline hover:text-emerald-700">
+                    <a href="{{ route('beneficiaries.template.download') }}" class="inline-flex items-center gap-1 text-xs font-semibold text-brand underline hover:text-brand-hover">
                         Descargar plantilla de ejemplo (CSV)
                     </a>
                 </div>
@@ -742,17 +767,17 @@
                                accept=".xlsx,.xls,.csv"
                                class="absolute inset-0 z-0 h-full w-full cursor-pointer opacity-0">
                         <div class="relative z-10 space-y-1.5 pointer-events-none">
-                            <div class="text-3xl"><x-icon name="chart-no-axes-column-increasing" class="size-4 align-middle" /></div>
+                            <div class="text-brand"><x-icon name="file-spreadsheet" class="size-8" /></div>
                             <p class="text-xs font-bold text-slate-700">Haga clic o arrastre el archivo Excel aquí</p>
                             <p class="text-[11px] text-slate-400">Formatos soportados: .xlsx, .xls, .csv</p>
-                            <div x-show="selectedRosterFile" x-cloak class="mx-auto mt-3 max-w-full rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-left sm:max-w-md">
+                            <div x-show="selectedRosterFile" x-cloak class="mx-auto mt-3 max-w-full rounded-xl border border-brand/10 bg-brand-soft/60 px-3 py-2 text-left sm:max-w-md">
                                 <div class="flex min-w-0 items-start gap-2">
-                                    <x-icon name="file-spreadsheet" class="mt-0.5 size-5 shrink-0 text-blue-800" />
+                                    <x-icon name="file-spreadsheet" class="mt-0.5 size-5 shrink-0 text-brand" />
                                     <div class="min-w-0 flex-1">
-                                        <p class="truncate text-xs font-semibold text-blue-950" x-text="selectedRosterFile?.name" :title="selectedRosterFile?.name"></p>
-                                        <p class="mt-1 text-[11px] text-blue-800"><span x-text="fileExtension"></span> <span aria-hidden="true">·</span> <span x-text="fileSize"></span></p>
+                                        <p class="truncate text-xs font-semibold text-brand" x-text="selectedRosterFile?.name" :title="selectedRosterFile?.name"></p>
+                                        <p class="mt-1 text-[11px] text-slate-600"><span x-text="fileExtension"></span> <span aria-hidden="true">·</span> <span x-text="fileSize"></span></p>
                                     </div>
-                                    <button type="button" @click.stop="clearFile()" class="pointer-events-auto shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold text-blue-800 hover:bg-blue-100">Quitar</button>
+                                    <button type="button" @click.stop="clearFile()" class="pointer-events-auto shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold text-brand hover:bg-white/70">Quitar</button>
                                 </div>
                             </div>
                         </div>
@@ -764,7 +789,7 @@
                         Cancelar
                     </button>
                     <button type="submit" class="ft-form-primary">
-                        <span><x-icon name="inbox" class="size-4 align-middle" /> Cargar y Procesar Nómina</span>
+                        <span><x-icon name="upload" class="size-4 align-middle" /> Cargar y Procesar Nómina</span>
                     </button>
                 </div>
             </form>
@@ -779,7 +804,7 @@
         <div class="ft-form-dialog w-full max-w-lg space-y-5 p-4 sm:p-6" @click.away="manualAddModal = false">
             <div class="ft-dialog-heading">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-blue-100 text-brand flex items-center justify-center text-xl font-bold">
+                    <div class="w-10 h-10 rounded-xl bg-brand-soft text-brand flex items-center justify-center text-xl font-bold">
                         <x-icon name="user-round" class="size-4 align-middle" />
                     </div>
                     <div>
@@ -875,22 +900,21 @@
     </div>
 
     <!-- Modal 3: Emisión Masiva a la Nómina de Participantes -->
+    <!-- Modal 3: Emisión Masiva a la Nómina de Participantes -->
     <div x-show="issueRosterModal" role="dialog" aria-modal="true" aria-labelledby="issue-roster-title" @keydown.escape.window="issueRosterModal = false"
          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-xs p-4"
          style="display: none;">
 
-        <div class="ft-form-dialog w-full max-w-lg space-y-5 p-4 sm:p-6"
-             @click.away="issueRosterModal = false"
-             x-data="{ showAdvancedOptions: false }">
+        <div class="ft-form-dialog w-full max-w-lg space-y-4 p-5 sm:p-6"
+             @click.away="issueRosterModal = false">
+            
+            {{-- 1. Cabecera limpia --}}
             <div class="ft-dialog-heading">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-red-100 text-action flex items-center justify-center text-xl font-bold">
-                        <x-icon name="zap" class="size-4 align-middle" />
+                    <div class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-red-50 text-action">
+                        <x-icon name="zap" class="size-4" />
                     </div>
-                    <div>
-                        <h3 id="issue-roster-title">Emitir Certificados a la Nómina</h3>
-                        <p class="text-xs text-slate-500">Se generarán los certificados con firma digital, QR y validez oficial.</p>
-                    </div>
+                    <h3 id="issue-roster-title">Emitir Certificados a la Nómina</h3>
                 </div>
                 <button type="button" @click="issueRosterModal = false" class="ft-dialog-close" aria-label="Cerrar">&times;</button>
             </div>
@@ -898,125 +922,107 @@
             <form method="POST" action="{{ route('activities.participants.issue-certificates', $activity) }}" class="space-y-4">
                 @csrf
 
-                <div class="p-3.5 {{ $hasScoreType && $pendingCount === 0 ? 'bg-red-50 border-red-200 text-red-800' : 'bg-amber-50 border-amber-200 text-amber-800' }} border rounded-xl text-xs space-y-1.5">
-                    @if($hasScoreType)
-                        <p><strong>Aprobación de la actividad.</strong> Podrán recibir el certificado los participantes que alcancen {{ $minPassingScore }} puntos y cumplan los demás requisitos.</p>
+                {{-- 2. Resumen compacto del lote --}}
+                @if($hasScoreType)
+                    <div class="rounded-xl border {{ $pendingCount === 0 ? 'border-red-200 bg-red-50/70 text-red-800' : 'border-slate-200/80 bg-slate-50 text-slate-700' }} px-4 py-3 text-xs space-y-1.5">
+                        <p>
+                            Se emitirán certificados con firma digital y QR a los participantes que alcancen <strong class="text-slate-900">{{ $minPassingScore }} puntos</strong> y cumplan los requisitos.
+                        </p>
                         @if($failingCount > 0)
-                            <p class="text-[11px] text-red-700 font-semibold flex items-center gap-1.5">
-                                <span><x-icon name="ban" class="size-4 align-middle" /></span>
-                                <span>Se omitirán <strong>{{ $failingCount }} participantes</strong> con nota inferior al mínimo.</span>
+                            <p class="text-[11px] font-semibold text-red-700 flex items-center gap-1.5">
+                                <x-icon name="ban" class="size-3.5 shrink-0" />
+                                <span>Se omitirán <strong>{{ $failingCount }}</strong> participante(s) con nota inferior al mínimo.</span>
                             </p>
                         @endif
                         @if($unscoredCount > 0)
-                            <p class="text-[11px] text-amber-700 flex items-center gap-1.5">
-                                <x-icon name="hourglass" class="size-4 align-middle" />
-                                <span>Hay <strong>{{ $unscoredCount }} estudiante(s) sin nota registrada</strong> que no recibirán certificado hasta registrar su nota aprobatoria.</span>
+                            <p class="text-[11px] text-amber-800 flex items-center gap-1.5">
+                                <x-icon name="hourglass" class="size-3.5 shrink-0" />
+                                <span>Hay <strong>{{ $unscoredCount }}</strong> participante(s) sin nota registrada.</span>
                             </p>
                         @endif
-                    @else
-                        <p><strong>¡Atención!</strong> Se emitirán certificados digitales para los <strong class="text-slate-900">{{ $pendingCount }}</strong> participantes pendientes.</p>
-                        <p class="text-[11px] text-amber-700">Se generará la certificación digital oficial con firma y código de verificación QR.</p>
-                    @endif
-                </div>
+                    </div>
+                @else
+                    <div class="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+                        <span class="size-2 shrink-0 rounded-full bg-brand"></span>
+                        <p>
+                            Se emitirán <strong class="font-bold text-slate-900">{{ $pendingCount }} certificados digitales</strong> con firma oficial y código QR de verificación.
+                        </p>
+                    </div>
+                @endif
 
                 @if($activity->certificateType)
-                    <!-- Resumen Oficial de Certificación Configurada -->
-                    <div class="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 space-y-3">
-                        <div class="flex items-center justify-between">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Certificación Configurada</span>
+                    {{-- 3. Tarjeta compacta de Certificación Configurada --}}
+                    <div class="rounded-xl border border-slate-200/90 bg-white p-4 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Certificación Configurada</span>
                             @php
                                 $isPermConfig = ($config?->validity_mode ?? ($activity->certificateType?->validity_mode ?? 'permanent')) === 'permanent';
                             @endphp
                             @if($isPermConfig)
-                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700">
-                                    <span><x-icon name="infinity" class="size-4 align-middle" /></span> Vigencia Vitalicia
+                                <span class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                                    <x-icon name="infinity" class="size-3.5" /> Vigencia Vitalicia
                                 </span>
                             @else
-                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700">
-                                    <x-icon name="hourglass" class="size-4 align-middle" /> Validez {{ $config?->validity_years ?? ($activity->certificateType->default_validity_years ?? 3) }} Años
+                                <span class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                                    <x-icon name="hourglass" class="size-3.5" /> Validez {{ $config?->validity_years ?? ($activity->certificateType->default_validity_years ?? 3) }} Años
                                 </span>
                             @endif
                         </div>
 
-                        <div class="flex items-center gap-3">
-                            <x-icon name="scroll-text" class="size-6" />
-                            <div class="flex-1 min-w-0">
-                                <h4 class="text-sm font-bold text-slate-800 truncate">{{ $activity->certificateType->name }}</h4>
-                                <p class="text-[11px] text-slate-500 line-clamp-1">{{ $activity->certificateType->description }}</p>
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-start gap-2.5 min-w-0">
+                                <x-icon name="scroll-text" class="mt-0.5 size-5 shrink-0 text-slate-600" />
+                                <div class="min-w-0 flex-1">
+                                    <h4 class="text-sm font-bold text-slate-900 truncate">{{ $activity->certificateType->name }}</h4>
+                                    @if(filled($activity->certificateType->description))
+                                        <p class="mt-0.5 text-[11px] text-slate-500 line-clamp-1">{{ $activity->certificateType->description }}</p>
+                                    @endif
+                                </div>
                             </div>
-                        </div>
 
-                        <div class="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between text-[11px] gap-2 text-slate-600">
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-slate-400">Plantilla:</span>
-                                <span class="font-semibold text-slate-800">{{ $config?->template?->name ?? 'Predeterminada de la Facultad' }}</span>
-                            </div>
                             @if($activity->certificateType->has_score)
-                                <div class="flex items-center gap-1 text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">
-                                    <span><x-icon name="chart-no-axes-column-increasing" class="size-4 align-middle" /></span> Con Notas / Calificaciones
-                                </div>
+                                <span class="shrink-0 inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200/80">
+                                    <x-icon name="chart-no-axes-column-increasing" class="size-3" /> Con Nota
+                                </span>
                             @else
-                                <div class="flex items-center gap-1 text-slate-600 font-semibold bg-slate-100 px-2 py-0.5 rounded-lg">
-                                    <span><x-icon name="shield-check" class="size-4 align-middle" /></span> Acreditación Directa
-                                </div>
+                                <span class="shrink-0 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200/80">
+                                    <x-icon name="shield-check" class="size-3" /> Directa
+                                </span>
                             @endif
+                        </div>
+
+                        {{-- Metadatos en 2 columnas limpias: Plantilla y Autoridad Emisora --}}
+                        <div class="grid grid-cols-1 gap-2.5 border-t border-slate-100 pt-2.5 text-[11px] sm:grid-cols-2">
+                            <div class="min-w-0">
+                                <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Plantilla</span>
+                                <span class="mt-0.5 block truncate font-semibold text-slate-700" title="{{ $config?->template?->name ?? 'Predeterminada de la Facultad' }}">
+                                    {{ $config?->template?->name ?? 'Predeterminada de la Facultad' }}
+                                </span>
+                            </div>
+                            <div class="min-w-0">
+                                <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Autoridad Emisora</span>
+                                <span class="mt-0.5 block truncate font-semibold text-slate-700" title="{{ $activity->responsible_authority ?? $settings['authority_name'] ?? 'Ing. Aniceto Velarde Forest' }}">
+                                    {{ $activity->responsible_authority ?? $settings['authority_name'] ?? 'Ing. Aniceto Velarde Forest' }}
+                                </span>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Campos ocultos con la configuración de la actividad -->
+                    {{-- Campos ocultos con la configuración de la actividad --}}
                     <input type="hidden" name="certificate_type_id" value="{{ $activity->certificate_type_id }}">
                     <input type="hidden" name="certificate_template_id" value="{{ $config?->certificate_template_id ?? '' }}">
 
-                    <!-- Fecha de Emisión -->
+                    {{-- 4. Fecha de Emisión --}}
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
                             Fecha Oficial de Emisión <span class="text-red-500">*</span>
                         </label>
                         <input type="date" name="issue_date" value="{{ now()->toDateString() }}" required
                                class="w-full text-xs py-2.5 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand bg-white shadow-2xs font-medium">
-                        <p class="text-[11px] text-slate-400 mt-1">Fecha oficial registrada en el certificado y QR de verificación.</p>
-                    </div>
-
-                    <!-- Opciones avanzadas opcionales -->
-                    <div class="pt-1">
-                        <button type="button" @click="showAdvancedOptions = !showAdvancedOptions"
-                                class="text-xs text-brand hover:text-brand-deep font-semibold flex items-center gap-1.5 focus:outline-hidden group">
-                            <span class="group-hover:translate-x-0.5 transition-transform" x-html="lucideIconSvg(showAdvancedOptions ? 'chevron-down' : 'chevron-right', 'size-4')"></span>
-                                    <x-icon name="settings" class="size-4" />
-                                    <span x-text="showAdvancedOptions ? 'Ocultar opciones avanzadas' : 'Opciones avanzadas (modificar tipo o plantilla para este lote)'"></span>
-                        </button>
-
-                        <div x-show="showAdvancedOptions" x-cloak class="mt-3 p-3.5 bg-slate-50/80 rounded-xl border border-slate-200 space-y-3">
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1">Cambiar Tipo de Certificado (Opcional)</label>
-                                <select name="override_certificate_type_id"
-                                        @change="$el.form.querySelector('input[name=certificate_type_id]').value = $el.value"
-                                        class="w-full text-xs py-2 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand bg-white">
-                                    @foreach($types as $tp)
-                                        <option value="{{ $tp->id }}" {{ ($activity->certificate_type_id == $tp->id) ? 'selected' : '' }}>
-                                            {{ $tp->name }} (Predeterminado: {{ $tp->validity_mode === 'permanent' ? 'Vitalicio' : 'Temporal' }})
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1">Cambiar Plantilla (Opcional)</label>
-                                <select name="override_certificate_template_id"
-                                        @change="$el.form.querySelector('input[name=certificate_template_id]').value = $el.value"
-                                        class="w-full text-xs py-2 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand bg-white">
-                                    <option value="">Predeterminada (Configurada en la actividad)</option>
-                                    @foreach($templates as $tpl)
-                                        <option value="{{ $tpl->id }}" {{ ($config?->certificate_template_id == $tpl->id) ? 'selected' : '' }}>
-                                            {{ $tpl->name }} ({{ $tpl->orientation === 'horizontal' ? 'Horizontal' : 'Vertical' }})
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1">Fecha registrada en el certificado y QR de verificación.</p>
                     </div>
                 @else
-                    <!-- Fallback para actividades antiguas sin tipo configurado -->
+                    {{-- Fallback para actividades antiguas sin tipo configurado --}}
                     <div class="space-y-3">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Tipo de Certificado a Otorgar <span class="text-red-500">*</span></label>
@@ -1048,6 +1054,7 @@
                     </div>
                 @endif
 
+                {{-- 5. Footer de acciones --}}
                 <div class="ft-dialog-actions">
                     <button type="button" @click="issueRosterModal = false" class="ft-form-secondary">
                         Cancelar

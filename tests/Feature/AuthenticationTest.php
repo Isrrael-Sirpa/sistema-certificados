@@ -31,6 +31,8 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertAuthenticated();
+        $this->assertNotNull(User::where('email', 'admin@universidad.edu')->firstOrFail()->last_login_at);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'login']);
         $response->assertRedirect('/dashboard');
     }
 
@@ -50,6 +52,7 @@ class AuthenticationTest extends TestCase
         $response = $this->actingAs($user)->post('/logout');
 
         $this->assertGuest();
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'logout']);
         $response->assertRedirect('/login');
     }
 

@@ -60,8 +60,8 @@
             <!-- SECCIÓN 1: DATOS ACADÉMICOS -->
             <!-- SECCIÓN 1: DATOS ACADÉMICOS -->
             <div class="space-y-5">
-                <div class="rounded-xl border border-blue-100 bg-blue-50/70 p-3 sm:p-4">
-                    <h4 class="text-xs font-bold text-blue-950 uppercase tracking-wider flex items-center gap-2">
+                <div class="rounded-xl border border-brand/10 bg-brand-soft/60 p-3 sm:p-4">
+                    <h4 class="text-xs font-bold text-brand uppercase tracking-wider flex items-center gap-2">
                         <span class="w-5 h-5 rounded-md bg-brand/10 text-brand flex items-center justify-center text-[11px] font-bold">1</span>
                         <span>Datos Académicos del Evento</span>
                     </h4>
@@ -171,8 +171,8 @@
 
             <!-- SECCIÓN 2: RESOLUCIÓN Y ALCANCE DE CARRERAS -->
             <div class="space-y-5 pt-6 border-t border-slate-200">
-                <div class="rounded-xl border border-blue-100 bg-blue-50/70 p-3 sm:p-4">
-                    <h4 class="text-xs font-bold text-blue-950 uppercase tracking-wider flex items-center gap-2">
+                <div class="rounded-xl border border-brand/10 bg-brand-soft/60 p-3 sm:p-4">
+                    <h4 class="text-xs font-bold text-brand uppercase tracking-wider flex items-center gap-2">
                         <span class="w-5 h-5 rounded-md bg-brand/10 text-brand flex items-center justify-center text-[11px] font-bold">2</span>
                         <span>Marco Normativo y Carreras Habilitadas</span>
                     </h4>
@@ -251,9 +251,9 @@
 
             <!-- SECCIÓN 3: TIPO DE CERTIFICADO Y POLÍTICA DE VIGENCIA/NOTAS -->
             <div class="space-y-6 pt-6 border-t border-slate-200">
-                <div class="rounded-xl border border-blue-100 bg-blue-50/70 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
+                <div class="rounded-xl border border-brand/10 bg-brand-soft/60 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <h4 class="text-xs font-bold text-blue-950 uppercase tracking-wider flex items-center gap-2">
+                        <h4 class="text-xs font-bold text-brand uppercase tracking-wider flex items-center gap-2">
                             <span class="w-5 h-5 rounded-md bg-brand/10 text-brand flex items-center justify-center text-[11px] font-bold">3</span>
                             <span>Tipo de Certificado Oficial y Políticas de Emisión</span>
                         </h4>

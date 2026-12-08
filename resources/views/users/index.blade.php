@@ -7,17 +7,19 @@
 <div class="space-y-6">
 
     <!-- Header Actions -->
-    <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80">
+    <section class="ft-hero relative overflow-hidden flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5 text-white">
         <div>
-            <h3 class="text-sm font-bold text-brand">Personal Autorizado</h3>
-            <p class="text-xs text-slate-500">Gestione las cuentas y privilegios de acceso</p>
+            <p class="ft-eyebrow text-accent mb-2">Administración de accesos</p>
+            <h2 class="text-xl font-bold text-white">Personal Autorizado</h2>
+            <p class="mt-1 text-sm text-white/80">Gestione las cuentas y privilegios de acceso</p>
         </div>
 
         <a href="{{ route('users.create') }}"
-           class="px-4 py-2 bg-action hover:bg-action-hover text-white text-xs font-semibold rounded-xl shadow-xs transition-all flex items-center gap-1.5">
-            <span>+ Crear Usuario</span>
+           class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-medium text-white backdrop-blur-xs transition-all hover:bg-white/20">
+            <x-icon name="plus" class="size-4 text-white/80" />
+            <span>Crear Usuario</span>
         </a>
-    </div>
+    </section>
 
     <!-- Users Table -->
     <div class="ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
@@ -28,28 +30,28 @@
                     <tr>
                         <th class="px-5 py-3">Usuario</th>
                         <th class="px-5 py-3">Correo Electrónico</th>
-                        <th class="px-5 py-3">Rol</th>
+                        <th class="px-5 py-3 whitespace-nowrap">Rol</th>
                         <th class="px-5 py-3">Carrera / Unidad</th>
-                        <th class="px-5 py-3">Último Acceso</th>
-                        <th class="px-5 py-3">Estado</th>
-                        <th class="px-5 py-3 text-right">Acciones</th>
+                        <th class="px-5 py-3 whitespace-nowrap">Último Acceso</th>
+                        <th class="px-5 py-3 whitespace-nowrap">Estado</th>
+                        <th class="px-5 py-3 text-right whitespace-nowrap">Acciones</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($users as $u)
-                        <tr class="hover:bg-slate-50/80 transition-colors">
-                            <td class="px-5 py-3 font-semibold text-slate-900">
+                        <tr class="group hover:bg-accent/[0.08] transition-colors duration-150">
+                            <td class="px-5 py-3.5 font-semibold text-slate-900 group-hover:text-brand transition-colors">
                                 {{ $u->name }}
                             </td>
-                            <td class="px-5 py-3 text-slate-600 font-mono">
+                            <td class="px-5 py-3.5 text-slate-600 font-mono whitespace-nowrap">
                                 {{ $u->email }}
                             </td>
-                            <td class="px-5 py-3">
-                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold {{ $u->isAdmin() ? 'bg-slate-100/80 border border-slate-200 text-slate-700' : 'bg-brand/10 text-brand' }}">
+                            <td class="px-5 py-3.5 whitespace-nowrap">
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold {{ $u->isAdmin() ? 'bg-amber-50/80 border border-amber-200/80 text-brand-deep' : 'bg-brand/10 text-brand' }}">
                                     {{ $u->role->display_name ?? 'Sin Rol' }}
                                 </span>
                             </td>
-                            <td class="px-5 py-3">
+                            <td class="px-5 py-3.5">
                                 @if($u->organizationalUnit)
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-800 border border-slate-200">
                                         [{{ $u->organizationalUnit->code }}] {{ $u->organizationalUnit->name }}
@@ -58,10 +60,10 @@
                                     <span class="text-slate-400 italic text-[11px]">Global (Departamento de Computación / Central)</span>
                                 @endif
                             </td>
-                            <td class="px-5 py-3 text-slate-500">
+                            <td class="px-5 py-3.5 text-slate-500 whitespace-nowrap">
                                 {{ $u->last_login_at ? $u->last_login_at->diffForHumans() : 'Nunca' }}
                             </td>
-                            <td class="px-5 py-3">
+                            <td class="px-5 py-3.5 whitespace-nowrap">
                                 @if($u->is_active)
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
                                         ACTIVO
@@ -72,15 +74,19 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="px-5 py-3 text-right space-x-1 whitespace-nowrap">
-                                <a href="{{ route('users.edit', $u) }}" class="p-1.5 text-slate-500 hover:text-brand-hover hover:bg-slate-100 rounded inline-block" title="Editar">
+                            <td class="px-5 py-3.5 text-right space-x-1 whitespace-nowrap">
+                                <a href="{{ route('users.edit', $u) }}"
+                                   class="p-1.5 text-slate-500 hover:text-brand hover:bg-accent/15 rounded-lg inline-block transition-colors"
+                                   title="Editar">
                                     <x-icon name="pencil" class="size-4 align-middle" />
                                 </a>
 
                                 @if($u->id !== auth()->id())
                                     <form method="POST" action="{{ route('users.toggle-status', $u) }}" class="inline-block">
                                         @csrf
-                                        <button type="submit" class="p-1.5 {{ $u->is_active ? 'text-red-500 hover:bg-red-50' : 'text-emerald-600 hover:bg-emerald-50' }} rounded" title="{{ $u->is_active ? 'Desactivar' : 'Activar' }}">
+                                        <button type="submit"
+                                                class="p-1.5 text-slate-500 hover:text-brand hover:bg-accent/15 rounded-lg transition-colors cursor-pointer"
+                                                title="{{ $u->is_active ? 'Desactivar' : 'Activar' }}">
                                             @if($u->is_active)
                                                 <x-icon name="lock-keyhole" class="size-4 align-middle" />
                                             @else

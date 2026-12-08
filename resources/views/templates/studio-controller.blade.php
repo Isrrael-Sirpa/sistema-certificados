@@ -121,6 +121,8 @@ function certificateStudio(config) {
         isAutoSaving: false,
         isRestoringDraft: true,
         isConflict: false,
+        conflictRevision: '',
+        isResolvingConflict: false,
         saveStatus: 'loading',
         draftReady: Promise.resolve(),
         saveSubmission: null,
@@ -289,7 +291,7 @@ function certificateStudio(config) {
         get saveStatusText() {
             return ({
                 loading: 'Verificando borrador local…',
-                pending: 'Cambios pendientes',
+                pending: 'Guardar',
                 saving: 'Guardando…',
                 syncing: 'Guardando…',
                 saved: 'Guardado',
@@ -353,6 +355,11 @@ function certificateStudio(config) {
         get canvasHeight() { return this.pageHeightMm * 820 / 297; },
         get canvasWidthStyle() { return `${this.canvasWidth}px`; },
         get canvasHeightStyle() { return `${this.canvasHeight}px`; },
+        signatureLineWidthPx(value = 0.7) {
+            const points = Number(value);
+            const normalizedPoints = Number.isFinite(points) ? clamp(points, 0.2, 3) : 0.7;
+            return normalizedPoints * this.canvasWidth * 25.4 / (this.pageWidthMm * 72);
+        },
         get stageWidthStyle() { return `${round(this.canvasWidth * this.zoom / 100)}px`; },
         get stageHeightStyle() { return `${round(this.canvasHeight * this.zoom / 100)}px`; },
         get canvasTransformStyle() { return `transform:scale(${this.zoom / 100});transform-origin:top left;`; },
@@ -470,13 +477,13 @@ function certificateStudio(config) {
             }
             this.refreshDirtyState();
             const changed = this.serializeDocument() !== this.undoStack.at(-1);
-            if (!changed || destroyed) { return; }
-            this.redoStack = [];
+            if (destroyed || (!changed && !this.isDirty)) { return; }
+            if (changed) { this.redoStack = []; }
             allowNavigation = false;
             this.previewNotice = '';
             this.saveStatus = this.isConflict ? 'conflict' : (this.isOnline() ? 'pending' : 'offline-pending');
             this.queuePersistence();
-            if (this.isDragging || this.isResizing) { return; }
+            if (!changed || this.isDragging || this.isResizing) { return; }
             clearTimeout(historyTimer);
             historyTimer = setTimeout(() => this.pushHistoryState(), 400);
         },
@@ -550,6 +557,49 @@ function certificateStudio(config) {
                 return false;
             }
         },
+        async useServerVersion() {
+            if (!this.isConflict || this.isResolvingConflict) { return false; }
+            this.isResolvingConflict = true;
+            try {
+                const removed = await this.removeLocalDraft();
+                if (!removed) { return false; }
+                this.conflictRevision = '';
+                this.isConflict = false;
+                this.isDirty = false;
+                allowNavigation = true;
+                window.location.reload();
+                return true;
+            } finally {
+                this.isResolvingConflict = false;
+            }
+        },
+        async keepLocalDraft() {
+            if (!this.isConflict || this.isResolvingConflict) { return false; }
+            if (!this.conflictRevision) {
+                this.previewNotice = 'No se recibió la revisión actual del servidor. Recarga el diseñador antes de guardar.';
+                return false;
+            }
+            this.isResolvingConflict = true;
+            try {
+                this.baseRevision = this.conflictRevision;
+                this.conflictRevision = '';
+                this.isConflict = false;
+                this.previewNotice = '';
+                allowNavigation = false;
+                this.refreshDirtyState();
+                if (!this.isDirty) {
+                    const removed = await this.removeLocalDraft();
+                    if (removed) { this.saveStatus = 'saved'; }
+                    return removed;
+                }
+                this.saveStatus = 'pending';
+                await this.writeLocalDraft(this.serializeDocument(), this.baseRevision);
+                this.scheduleAutoSave(0);
+                return true;
+            } finally {
+                this.isResolvingConflict = false;
+            }
+        },
         async restoreLocalDraft() {
             this.isRestoringDraft = true;
             this.saveStatus = 'loading';
@@ -566,12 +616,17 @@ function certificateStudio(config) {
                 }
                 if (draft.revision !== this.baseRevision) {
                     this.isConflict = true;
+                    this.conflictRevision = this.baseRevision;
+                    this.restoreState(draft.document);
+                    this.selectedId = null;
+                    this.selectedIds = [];
                     this.saveStatus = 'conflict';
                     this.previewNotice = 'El diseño del servidor cambió desde este borrador. Se conservó la copia local para evitar sobrescribir cambios.';
                     return;
                 }
                 if (this.isDirty) {
                     this.isConflict = true;
+                    this.conflictRevision = this.baseRevision;
                     this.saveStatus = 'conflict';
                     this.previewNotice = 'Hay cambios actuales y un borrador local pendiente. Se conservaron ambas versiones para evitar sobrescribirlas.';
                     return;
@@ -656,6 +711,9 @@ function certificateStudio(config) {
                     this.isConflict = true;
                     this.saveStatus = 'conflict';
                     const conflict = await response.json();
+                    this.conflictRevision = typeof conflict.revision === 'string' && conflict.revision
+                        ? conflict.revision
+                        : '';
                     this.previewNotice = conflict.message || 'La plantilla cambió en el servidor. El borrador local se conservó y no se sincronizó.';
                     await this.writeLocalDraft();
                     return false;
@@ -726,6 +784,13 @@ function certificateStudio(config) {
             if (this.isDirty) { this.queuePersistence(); }
             if (this.autoFit) { this.nextRender(() => this.fitCanvas()); }
         },
+        confirmAutoAdaptLayout() {
+            if (!window.confirm('Autoajustar redistribuirá los elementos agregados y desbloqueados. ¿Desea continuar?')) {
+                return false;
+            }
+            this.autoAdaptLayout();
+            return true;
+        },
         undo() {
             this.flushHistory();
             if (this.undoStack.length <= 1) { return; }
@@ -741,8 +806,10 @@ function certificateStudio(config) {
         },
         commitChange(change) {
             this.flushHistory();
+            const previous = this.serializeDocument();
             change();
             this.pushHistoryState();
+            if (this.serializeDocument() !== previous) { this.markDirty(); }
         },
 
         isTextType(type) { return ['header_title', 'header_subtitle', 'certificate_type', 'beneficiary_name', 'beneficiary_document', 'body_text', 'activity_dates', 'metadata_code', 'text'].includes(type); },
@@ -1061,7 +1128,7 @@ function certificateStudio(config) {
         fittedFontSize(element) {
             const styles = element.styles || {};
             let size = Number(styles.font_size || element.font_size || 12);
-            if (styles.fit_text !== true) { return size; }
+            if (styles.fit_text === false) { return size; }
             const minimum = Math.min(size, Number(styles.min_font_size || Math.max(8, size * .72)));
             const width = this.canvasWidth * Number(element.width || 80) / 100;
             const height = this.canvasHeight * Number(element.height || 8) / 100;
@@ -1198,8 +1265,24 @@ function certificateStudio(config) {
         },
         closePanels() { this.activePanel = 'canvas'; },
         openInspector() { if (window.innerWidth < 1024) { this.activePanel = 'inspector'; } else { this.rightPanelOpen = true; } },
+        focusSignatureAuthorityName(element) {
+            if (!element || element.is_locked || !this.isManualSignature(element)) { return; }
+            this.selectElement(element.id);
+            this.openInspector();
+            this.$nextTick(() => {
+                const input = this.$refs?.signatureAuthorityNameInput;
+                if (!input || this.selectedId !== element.id) { return; }
+                input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                input.focus();
+                input.select();
+            });
+        },
         focusTextContent(id) {
             const element = this.elements.find(item => item.id === id);
+            if (this.isManualSignature(element) && !element.is_locked) {
+                this.focusSignatureAuthorityName(element);
+                return;
+            }
             this.selectElement(id);
             this.openInspector();
             if (!element || element.is_locked || !this.isTextType(element.type)) { return; }
@@ -1332,15 +1415,75 @@ function certificateStudio(config) {
                 const maxX = Math.max(...items.map(item => item.x + item.width)), maxY = Math.max(...items.map(item => item.y + item.height));
                 let moveX = clamp(dx, -minX, 100 - maxX), moveY = clamp(dy, -minY, 100 - maxY);
                 this.smartGuides = []; this.distanceLabel = '';
+                this.showSnapX = false;
+                this.showSnapY = false;
                 if (this.snapEnabled) {
                     const moving = items.map(item => ({ l:item.x+moveX, c:item.x+item.width/2+moveX, r:item.x+item.width+moveX, t:item.y+moveY, m:item.y+item.height/2+moveY, b:item.y+item.height+moveY }));
-                    const targets = this.elements.filter(item => !this.selectedIds.includes(item.id) && !item.is_locked);
-                    let bestX = null, bestY = null;
-                    moving.forEach(box => targets.forEach(target => { [[box.l,target.x],[box.c,target.x+target.width/2],[box.r,target.x+target.width+target.width*0]].forEach(([a,b]) => { const d=b-a; if(Math.abs(d)<1.1 && (!bestX||Math.abs(d)<Math.abs(bestX.delta))) bestX={delta:d,line:b}; }); [[box.t,target.y],[box.m,target.y+target.height/2],[box.b,target.y+target.height]].forEach(([a,b]) => { const d=b-a; if(Math.abs(d)<1.1 && (!bestY||Math.abs(d)<Math.abs(bestY.delta))) bestY={delta:d,line:b}; }); }));
-                    if(bestX){ moveX+=bestX.delta; this.smartGuides.push({axis:'x',value:bestX.line}); } if(bestY){ moveY+=bestY.delta; this.smartGuides.push({axis:'y',value:bestY.line}); }
+                    const targets = this.elements.filter(item => !this.selectedIds.includes(item.id)
+                        && !item.is_locked && item.is_visible !== false && this.isElementVisible(item));
+                    const xTargets = [
+                        { value: 0, source: 'canvas-edge' },
+                        { value: 50, source: 'canvas-center' },
+                        { value: 100, source: 'canvas-edge' },
+                        ...targets.flatMap(target => {
+                            const left = Number(target.x);
+                            const right = left + Number(target.width);
+                            return [
+                                { value: left, source: 'element' },
+                                { value: (left + right) / 2, source: 'element' },
+                                { value: right, source: 'element' },
+                            ];
+                        }),
+                    ];
+                    const yTargets = [
+                        { value: 0, source: 'canvas-edge' },
+                        { value: 50, source: 'canvas-center' },
+                        { value: 100, source: 'canvas-edge' },
+                        ...targets.flatMap(target => {
+                            const top = Number(target.y);
+                            const bottom = top + Number(target.height);
+                            return [
+                                { value: top, source: 'element' },
+                                { value: (top + bottom) / 2, source: 'element' },
+                                { value: bottom, source: 'element' },
+                            ];
+                        }),
+                    ];
+                    const findBestSnap = (anchors, possibleTargets, currentMove, minMove, maxMove) => {
+                        let best = null;
+                        anchors.forEach(anchor => possibleTargets.forEach(target => {
+                            const delta = target.value - anchor;
+                            const distance = Math.abs(delta);
+                            const resultingMove = currentMove + delta;
+                            const isCanvasCenterTie = best
+                                && Math.abs(distance - Math.abs(best.delta)) < 0.000001
+                                && target.source === 'canvas-center'
+                                && best.source !== 'canvas-center';
+                            if (distance < 1.1
+                                && resultingMove >= minMove
+                                && resultingMove <= maxMove
+                                && (!best || distance < Math.abs(best.delta) || isCanvasCenterTie)) {
+                                best = { delta, line: target.value, source: target.source };
+                            }
+                        }));
+                        return best;
+                    };
+                    const bestX = findBestSnap(moving.flatMap(box => [box.l, box.c, box.r]), xTargets, moveX, -minX, 100 - maxX);
+                    const bestY = findBestSnap(moving.flatMap(box => [box.t, box.m, box.b]), yTargets, moveY, -minY, 100 - maxY);
+                    if (bestX) {
+                        moveX += bestX.delta;
+                        this.showSnapX = bestX.source === 'canvas-center';
+                        if (!this.showSnapX) { this.smartGuides.push({ axis: 'x', value: bestX.line }); }
+                    }
+                    if (bestY) {
+                        moveY += bestY.delta;
+                        this.showSnapY = bestY.source === 'canvas-center';
+                        if (!this.showSnapY) { this.smartGuides.push({ axis: 'y', value: bestY.line }); }
+                    }
                 }
+                moveX = clamp(round(moveX), -minX, 100 - maxX);
+                moveY = clamp(round(moveY), -minY, 100 - maxY);
                 this.gestureElements.forEach(start => { const item=this.elements.find(candidate=>candidate.id===start.id); if(item){item.x=round(start.x+moveX);item.y=round(start.y+moveY);item._studioGeometryManual=true;} });
-                this.showSnapX=this.smartGuides.some(guide=>guide.axis==='x'); this.showSnapY=this.smartGuides.some(guide=>guide.axis==='y');
                 this.distanceLabel=`Δ ${round(moveX)}% × ${round(moveY)}%`;
             } else {
                 element.width = clamp(this.initialElementW + dx, 1, 100 - element.x);
@@ -2389,6 +2532,7 @@ function certificateStudio(config) {
         persistedDocumentSnapshot(snapshot = this.serializeDocument()) {
             const state = JSON.parse(snapshot);
             const schema = this.buildSchemaForSubmission(state);
+            schema.layout_version = 2;
             return stable({
                 name: state.name,
                 category: state.category,

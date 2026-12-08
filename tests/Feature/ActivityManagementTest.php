@@ -244,28 +244,28 @@ class ActivityManagementTest extends TestCase
         ]);
     }
 
-    public function test_mandatory_asset_cannot_be_deleted(): void
+    public function test_superadmin_can_delete_mandatory_asset(): void
     {
-        $mandatoryAsset = InstitutionalAsset::where('is_mandatory', true)->first();
-
-        if (! $mandatoryAsset) {
-            $mandatoryAsset = InstitutionalAsset::create([
-                'name' => 'Escudo Oficial Obligatorio',
-                'type' => InstitutionalAsset::TYPE_LOGO,
-                'file_path' => 'assets/institutional/escudo_obligatorio.svg',
-                'mime_type' => 'image/svg+xml',
-                'is_mandatory' => true,
-                'is_active' => true,
-            ]);
-        }
+        Storage::fake('public');
+        $filePath = 'assets/institutional/escudo_obligatorio.svg';
+        Storage::disk('public')->put($filePath, '<svg></svg>');
+        $mandatoryAsset = InstitutionalAsset::create([
+            'name' => 'Escudo Oficial Obligatorio',
+            'type' => InstitutionalAsset::TYPE_LOGO,
+            'file_path' => $filePath,
+            'mime_type' => 'image/svg+xml',
+            'is_mandatory' => true,
+            'is_active' => true,
+        ]);
 
         $response = $this->actingAs($this->adminUser)
             ->delete(route('assets.destroy', $mandatoryAsset));
 
         $response->assertRedirect();
-        $response->assertSessionHas('error');
+        $response->assertSessionHas('success');
+        Storage::disk('public')->assertMissing($filePath);
 
-        $this->assertDatabaseHas('institutional_assets', [
+        $this->assertDatabaseMissing('institutional_assets', [
             'id' => $mandatoryAsset->id,
         ]);
     }

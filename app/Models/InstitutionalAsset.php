@@ -81,6 +81,10 @@ class InstitutionalAsset extends Model
 
     public function canBeDeletedBy(User $user): bool
     {
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
         if ($this->is_mandatory) {
             return false;
         }

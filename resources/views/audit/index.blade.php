@@ -8,13 +8,13 @@
 
     <!-- Filters -->
     <div class="ft-panel bg-white rounded-2xl p-5 shadow-xs border border-slate-200/80">
-        <form method="GET" action="{{ route('audit.index') }}" class="ft-form-filter grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <form method="GET" action="{{ route('audit.index') }}" class="ft-form-filter grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div>
                 <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Acción</label>
                 <select name="action" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg">
                     <option value="">Todas las Acciones</option>
-                    @foreach($actions as $act)
-                        <option value="{{ $act }}" {{ request('action') === $act ? 'selected' : '' }}>{{ $act }}</option>
+                    @foreach($actions as $action)
+                        <option value="{{ $action['value'] }}" {{ request('action') === $action['value'] ? 'selected' : '' }}>{{ $action['label'] }}</option>
                     @endforeach
                 </select>
             </div>
@@ -34,10 +34,20 @@
                 <input type="date" name="date" value="{{ request('date') }}" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg">
             </div>
 
+            <div>
+                <label for="audit-search" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Buscar</label>
+                <input id="audit-search" type="search" name="search" value="{{ $search }}" placeholder="Descripción, CERT-... o usuario" class="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg">
+            </div>
+
             <div class="flex items-end gap-2">
-                <button type="submit" class="w-full py-2 px-4 bg-brand text-white text-xs font-semibold rounded-lg hover:bg-brand-deep">
-                    Filtrar Logs
+                <button type="submit" class="flex-1 py-2 px-4 bg-brand text-white text-xs font-semibold rounded-lg hover:bg-brand-deep">
+                    Filtrar
                 </button>
+                @if($hasActiveFilters)
+                    <a href="{{ route('audit.index') }}" class="py-2 px-3 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50">
+                        Limpiar
+                    </a>
+                @endif
             </div>
         </form>
     </div>
@@ -61,11 +71,12 @@
                             <td class="px-5 py-3 font-mono text-slate-500">{{ $log->created_at->format('d/m/Y H:i:s') }}</td>
                             <td class="px-5 py-3 font-semibold text-slate-900">{{ $log->user->name ?? 'Sistema' }}</td>
                             <td class="px-5 py-3">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700">
-                                    {{ $log->action }}
+                                @php($presentation = \App\Models\AuditLog::actionPresentation($log->action))
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold {{ $presentation['badge_class'] }}">
+                                    {{ $presentation['label'] }}
                                 </span>
                             </td>
-                            <td class="px-5 py-3 text-slate-700 max-w-md truncate" title="{{ $log->description }}">{{ $log->description ?? '-' }}</td>
+                            <td class="px-5 py-3 text-slate-700 max-w-xl whitespace-normal break-words">{{ $log->description ?? '-' }}</td>
                             <td class="px-5 py-3 font-mono text-slate-400">{{ $log->ip_address }}</td>
                         </tr>
                     @empty
@@ -79,11 +90,14 @@
             </table>
         </div>
 
-        @if($logs->hasPages())
-            <div class="p-4 border-t border-slate-100">
+        <div class="flex flex-col gap-3 border-t border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <p class="text-xs text-slate-500">
+                Mostrando {{ $logs->firstItem() ?? 0 }} a {{ $logs->lastItem() ?? 0 }} de {{ $logs->total() }} registros
+            </p>
+            @if($logs->hasPages())
                 {{ $logs->links() }}
-            </div>
-        @endif
+            @endif
+        </div>
     </div>
 
 </div>

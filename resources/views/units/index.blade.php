@@ -32,6 +32,21 @@
     }
 }">
 
+    <!-- Banner Institucional -->
+    <section class="ft-hero relative overflow-hidden flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6 text-white">
+        <div>
+            <p class="ft-eyebrow text-accent mb-2">Organización institucional</p>
+            <h2 class="text-xl font-bold text-white">Padrón de Carreras y Departamentos</h2>
+            <p class="mt-1 text-sm text-white/80">Gestiona las carreras y departamentos responsables de sus actividades académicas y procesos de certificación</p>
+        </div>
+
+<button type="button" @click="createModalOpen = true"
+        class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-medium text-white backdrop-blur-xs transition-all hover:bg-white/20 cursor-pointer">
+    <x-icon name="plus" class="w-4 h-4 text-white/80" />
+    <span>Nueva Carrera o Departamento</span>
+</button>
+    </section>
+
     <!-- Métricas Institucionales -->
     <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
         <div class="bg-white p-4 rounded-2xl shadow-xs border border-slate-200/80">
@@ -45,34 +60,20 @@
             <span class="text-[10px] text-slate-400">Áreas administrativas</span>
         </div>
         <div class="bg-white p-4 rounded-2xl shadow-xs border border-slate-200/80">
-            <span class="text-xs text-emerald-600 font-medium">Unidades Activas</span>
-            <div class="text-2xl font-black text-emerald-700 mt-1">{{ $stats['total_active'] ?? 0 }}</div>
-            <span class="text-[10px] text-emerald-600/80">Habilitadas para certificar</span>
+            <span class="inline-flex items-center gap-1.5 text-xs text-slate-500 font-medium"><span class="size-1.5 rounded-full bg-emerald-500"></span>Unidades Activas</span>
+            <div class="text-2xl font-black text-brand mt-1">{{ $stats['total_active'] ?? 0 }}</div>
+            <span class="text-[10px] text-slate-400">Habilitadas para certificar</span>
         </div>
         <div class="bg-white p-4 rounded-2xl shadow-xs border border-slate-200/80">
-            <span class="text-xs text-amber-600 font-medium">Unidades Inactivas</span>
-            <div class="text-2xl font-black text-amber-700 mt-1">{{ $stats['total_inactive'] ?? 0 }}</div>
-            <span class="text-[10px] text-amber-600/80">Historial resguardado</span>
+            <span class="inline-flex items-center gap-1.5 text-xs text-slate-500 font-medium"><span class="size-1.5 rounded-full bg-amber-500"></span>Unidades Inactivas</span>
+            <div class="text-2xl font-black text-brand mt-1">{{ $stats['total_inactive'] ?? 0 }}</div>
+            <span class="text-[10px] text-slate-400">Historial resguardado</span>
         </div>
         <div class="bg-white p-4 rounded-2xl shadow-xs border border-slate-200/80 col-span-2 md:col-span-1">
             <span class="text-xs text-brand font-medium">Certificados Totales</span>
             <div class="text-2xl font-black text-brand mt-1">{{ number_format($stats['total_certificates'] ?? 0) }}</div>
             <span class="text-[10px] text-slate-400">En todas las unidades</span>
         </div>
-    </div>
-
-    <!-- Header Actions & Filters -->
-    <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80">
-        <div>
-            <h2 class="text-sm font-bold text-brand">Padrón de Carreras y Departamentos</h2>
-            <p class="text-xs text-slate-500">Gestiona las carreras y departamentos responsables de sus actividades académicas y procesos de certificación</p>
-        </div>
-
-        <button type="button" @click="createModalOpen = true"
-                class="px-4 py-2 bg-brand hover:bg-brand-deep text-white text-xs font-semibold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
-            <x-icon name="plus" class="w-4 h-4" />
-            <span>Nueva Carrera o Departamento</span>
-        </button>
     </div>
 
     <!-- Filtros de Búsqueda -->
@@ -111,85 +112,92 @@
         </form>
     </div>
 
-    <!-- Table of Organizational Units -->
+    <!-- tabla organizacional de unidades -->
     <div class="ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
         <div x-data="tableOverflowHint()" class="overflow-x-auto" :style="hasPendingScroll ? 'box-shadow: inset -12px 0 12px -10px rgba(15,23,42,.32)' : ''">
             <p x-cloak x-show="hasOverflow" class="sticky left-0 z-10 mb-1 w-fit rounded-r bg-white/95 px-3 py-1 text-[11px] text-slate-500 shadow-sm">↔ Deslizar tabla</p>
             <table class="w-full text-left text-xs">
-                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-100">
+                <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] font-bold tracking-wider border-b border-slate-200/70">
                     <tr>
-                        <th class="px-5 py-3.5">Sigla / Código</th>
-                        <th class="px-5 py-3.5">Nombre de la Unidad</th>
-                        <th class="px-5 py-3.5">Tipo</th>
-                        <th class="px-5 py-3.5">Responsable / Cargo</th>
-                        <th class="px-5 py-3.5 text-center">Actividades</th>
-                        <th class="px-5 py-3.5 text-center">Certificados</th>
-                        <th class="px-5 py-3.5 text-center">Usuarios</th>
-                        <th class="px-5 py-3.5">Estado</th>
-                        <th class="px-5 py-3.5 text-right">Acciones</th>
+                        <th class="px-3.5 py-3.5 whitespace-nowrap">Sigla</th>
+                        <th class="px-3.5 py-3.5">Nombre de la Unidad</th>
+                        <th class="px-3.5 py-3.5 whitespace-nowrap">Tipo</th>
+                        <th class="px-3.5 py-3.5">Responsable / Cargo</th>
+                        <th class="px-2.5 py-3.5 text-center whitespace-nowrap" title="Actividades">Act.</th>
+                        <th class="px-2.5 py-3.5 text-center whitespace-nowrap" title="Certificados">Cert.</th>
+                        <th class="px-2.5 py-3.5 text-center whitespace-nowrap" title="Usuarios">Usr.</th>
+                        <th class="px-3.5 py-3.5 whitespace-nowrap">Estado</th>
+                        <th class="px-3.5 py-3.5 text-right whitespace-nowrap">Acciones</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($units as $unit)
-                        <tr class="hover:bg-slate-50/80 transition-colors {{ ! $unit->is_active ? 'bg-slate-50/40 opacity-75' : '' }}">
-                            <td class="px-5 py-3.5 font-mono font-bold">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs {{ $unit->type === 'carrera' ? 'bg-brand/10 text-brand border border-brand/20' : 'bg-slate-100 text-slate-700 border border-slate-300' }}">
+                        <tr class="group hover:bg-accent/[0.08] transition-colors duration-150 {{ ! $unit->is_active ? 'bg-slate-50/40 opacity-75' : '' }}">
+                            <td class="px-3.5 py-3 font-mono font-bold whitespace-nowrap">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs transition-colors {{ $unit->type === 'carrera' ? 'bg-brand/10 text-brand border border-brand/20 group-hover:border-accent/60 group-hover:bg-accent/15' : 'bg-slate-100 text-slate-700 border border-slate-300 group-hover:border-accent/60' }}">
                                     {{ $unit->code }}
                                 </span>
                             </td>
-                            <td class="px-5 py-3.5">
-                                <div class="font-bold text-slate-900 text-sm">{{ $unit->name }}</div>
+                            <td class="px-3.5 py-3">
+                                <div class="font-bold text-slate-900 group-hover:text-brand transition-colors text-xs sm:text-sm leading-snug">
+                                    {{ $unit->name }}
+                                </div>
                                 <div class="text-[10px] text-slate-400">{{ $unit->faculty_name }}</div>
                             </td>
-                            <td class="px-5 py-3.5">
-                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700">
+                            <td class="px-3.5 py-3 whitespace-nowrap">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700">
                                     {{ $unit->type_label }}
                                 </span>
                             </td>
-                            <td class="px-5 py-3.5 text-slate-700">
+                            <td class="px-3.5 py-3 text-slate-700">
                                 @if($unit->responsible_name)
-                                    <div class="font-medium">{{ $unit->responsible_name }}</div>
+                                    <div class="font-medium leading-snug">{{ $unit->responsible_name }}</div>
                                     <div class="text-[10px] text-slate-400">{{ $unit->responsible_title ?? 'Jefe de Unidad' }}</div>
                                 @else
                                     <span class="text-slate-400 italic">No asignado</span>
                                 @endif
                             </td>
-                            <td class="px-5 py-3.5 text-center font-semibold text-slate-800">
+                            <td class="px-2.5 py-3 text-center font-semibold text-slate-800 whitespace-nowrap">
                                 {{ $unit->activities_count }}
                             </td>
-                            <td class="px-5 py-3.5 text-center font-semibold text-brand">
+                            <td class="px-2.5 py-3 text-center font-bold text-brand whitespace-nowrap">
                                 {{ number_format($unit->certificates_count) }}
                             </td>
-                            <td class="px-5 py-3.5 text-center text-slate-600">
+                            <td class="px-2.5 py-3 text-center text-slate-600 whitespace-nowrap">
                                 {{ $unit->users_count }}
                             </td>
-                            <td class="px-5 py-3.5">
+                            <td class="px-3.5 py-3 whitespace-nowrap">
                                 @if($unit->is_active)
-                                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                        ACTIVA
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 border border-emerald-200 text-emerald-700">
+                                        <span class="size-1.5 rounded-full bg-emerald-500"></span>ACTIVA
                                     </span>
                                 @else
-                                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800" title="Emisiones pausadas. Certificados históricos protegidos.">
-                                        PAUSADA
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 border border-amber-200 text-amber-700" title="Emisiones pausadas. Certificados históricos protegidos.">
+                                        <span class="size-1.5 rounded-full bg-amber-500"></span>PAUSADA
                                     </span>
                                 @endif
                             </td>
-                            <td class="px-5 py-3.5 text-right space-x-1.5 whitespace-nowrap">
-                                <button type="button" @click="openEdit({{ json_encode($unit) }})"
-                                        class="px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-                                        title="Editar datos de la unidad">
-                                    Editar
-                                </button>
-
-                                <form method="POST" action="{{ route('carreras-departamentos.toggle', $unit) }}" class="inline"
-                                      onsubmit="return confirm('{{ $unit->is_active ? '¿Está seguro de desactivar esta unidad? No se podrán registrar nuevas actividades ni emitir certificados para ella, pero todos los certificados ya emitidos seguirán 100% válidos y verificables vía QR.' : '¿Desea reactivar esta unidad para reanudar la emisión de certificados?' }}')">
-                                    @csrf
-                                    @method('PATCH')
-                                    <button type="submit"
-                                            class="px-2.5 py-1 text-xs font-medium rounded-lg transition-colors cursor-pointer {{ $unit->is_active ? 'text-amber-700 bg-amber-50 hover:bg-amber-100' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100' }}">
-                                        {{ $unit->is_active ? 'Pausar' : 'Activar' }}
+                            <td class="px-3.5 py-3 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center justify-end gap-1">
+                                    <button type="button" @click="openEdit({{ json_encode($unit) }})"
+                                            class="p-1.5 text-slate-500 hover:text-brand hover:bg-accent/15 rounded-lg transition-colors cursor-pointer"
+                                            title="Editar datos de la unidad"
+                                            aria-label="Editar {{ $unit->name }}">
+                                        <x-icon name="pencil" class="size-4" />
                                     </button>
-                                </form>
+
+                                    <form method="POST" action="{{ route('carreras-departamentos.toggle', $unit) }}" class="inline-flex"
+                                          onsubmit="return confirm('{{ $unit->is_active ? '¿Está seguro de desactivar esta unidad? No se podrán registrar nuevas actividades ni emitir certificados para ella, pero todos los certificados ya emitidos seguirán 100% válidos y verificables vía QR.' : '¿Desea reactivar esta unidad para reanudar la emisión de certificados?' }}')">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button type="submit"
+                                        class="p-1.5 text-slate-500 hover:text-brand hover:bg-accent/15 rounded-lg transition-colors cursor-pointer"
+                                        title="{{ $unit->is_active ? 'Pausar unidad' : 'Activar unidad' }}"
+                                        aria-label="{{ $unit->is_active ? 'Pausar' : 'Activar' }} {{ $unit->name }}">
+                                        <x-icon name="{{ $unit->is_active ? 'eye' : 'eye-off' }}" class="size-4" />
+                                    </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     @empty
@@ -370,4 +378,3 @@
 
 </div>
 @endsection
-

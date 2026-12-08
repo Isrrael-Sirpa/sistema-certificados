@@ -1177,7 +1177,7 @@ class BeneficiaryImportService
                     'issue_date' => $issueDate,
                     'score' => $scoreNum,
                     'score_label' => $data['score_label'] ?? null,
-                ], $user);
+                ], $user, recordAudit: false);
 
                 $activity->participants()->syncWithoutDetaching([
                     $beneficiary->id => [
@@ -1595,7 +1595,7 @@ class BeneficiaryImportService
                     'issue_date' => $issueDate,
                     'score' => $score,
                     'score_label' => $participant->pivot->score_label ?? null,
-                ], $user);
+                ], $user, recordAudit: false);
 
                 $activity->participants()->updateExistingPivot($participant->id, ['status' => 'certificado', 'career_eligible' => true, 'ineligibility_reason' => null]);
                 $alreadyCertifiedBeneficiaryIds[$participant->id] = true;

@@ -6,140 +6,175 @@
 @section('content')
 <div class="space-y-6">
 
-    <!-- Filters and Create Button -->
-    <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80">
-        <form method="GET" action="{{ route('activities.index') }}" class="ft-form-filter flex min-w-0 flex-wrap items-center gap-3 flex-1">
-            <div class="relative w-full sm:w-auto sm:min-w-[220px]">
-                <input type="text" name="search" value="{{ request('search') }}"
-                       placeholder="Buscar por nombre o lugar..."
-                       class="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
-                <span class="absolute left-3 top-2.5 text-slate-400 text-xs"><x-icon name="search" class="size-4 align-middle" /></span>
-            </div>
-
-            <select name="activity_type" class="py-2 px-3 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
-                <option value="">Todos los Tipos</option>
-                <option value="Curso" {{ request('activity_type') === 'Curso' ? 'selected' : '' }}>Curso</option>
-                <option value="Taller" {{ request('activity_type') === 'Taller' ? 'selected' : '' }}>Taller</option>
-                <option value="Seminario" {{ request('activity_type') === 'Seminario' ? 'selected' : '' }}>Seminario</option>
-                <option value="Congreso" {{ request('activity_type') === 'Congreso' ? 'selected' : '' }}>Congreso</option>
-                <option value="Capacitación" {{ request('activity_type') === 'Capacitación' ? 'selected' : '' }}>Capacitación</option>
-            </select>
-
-            <select name="status" class="py-2 px-3 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
-                <option value="">Todos los Estados</option>
-                <option value="activa" {{ request('status') === 'activa' ? 'selected' : '' }}>Activas</option>
-                <option value="finalizada" {{ request('status') === 'finalizada' ? 'selected' : '' }}>Finalizadas</option>
-                <option value="cancelada" {{ request('status') === 'cancelada' ? 'selected' : '' }}>Canceladas</option>
-            </select>
-
-            @if(auth()->user()->isAdmin())
-                <select name="unit_id" class="py-2 px-3 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand">
-                    <option value="">Todas las Carreras / Unidades</option>
-                    @foreach($units as $u)
-                        <option value="{{ $u->id }}" {{ request('unit_id') == $u->id ? 'selected' : '' }}>
-                            [{{ $u->code }}] {{ $u->name }}
-                        </option>
-                    @endforeach
-                </select>
-            @endif
-
-            <button type="submit" class="py-2 px-4 bg-brand text-white text-xs font-semibold rounded-xl hover:bg-brand-deep">
-                Filtrar
-            </button>
-        </form>
+    <!-- Banner Institucional -->
+    <section class="ft-hero relative overflow-hidden flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6 text-white">
+        <div>
+            <p class="ft-eyebrow text-accent mb-2">Gestión Académica</p>
+            <h2 class="text-xl font-bold text-white">Catálogo de Actividades Académicas</h2>
+            <p class="mt-1 text-sm text-white/80">Organiza cursos, talleres, seminarios y congresos con respaldo oficial de certificación</p>
+        </div>
 
         <a href="{{ route('activities.create') }}"
-           class="px-4 py-2 bg-action hover:bg-action-hover text-white text-xs font-semibold rounded-xl shadow-xs transition-all flex items-center gap-1.5">
+           class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-medium text-white backdrop-blur-xs transition-all hover:bg-white/20">
+            <x-icon name="plus" class="w-4 h-4 text-white/80" />
             <span>Nueva Actividad</span>
         </a>
+    </section>
+
+    <!-- Filtros de Búsqueda -->
+    <div class="bg-white p-4 rounded-2xl shadow-xs border border-slate-200/80">
+        <form method="GET" action="{{ route('activities.index') }}" class="ft-form-filter grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
+            <div class="relative lg:col-span-4">
+                <input type="text" name="search" value="{{ request('search') }}"
+                       placeholder="Buscar por nombre o lugar..."
+                       class="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-brand/20">
+                <span class="absolute left-3 top-2.5 text-slate-400 text-xs">
+                    <x-icon name="search" class="size-4 align-middle" />
+                </span>
+            </div>
+
+            <div class="lg:col-span-2">
+                <select name="activity_type" class="w-full py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-brand/20">
+                    <option value="">Todos los Tipos</option>
+                    <option value="Curso" {{ request('activity_type') === 'Curso' ? 'selected' : '' }}>Curso</option>
+                    <option value="Taller" {{ request('activity_type') === 'Taller' ? 'selected' : '' }}>Taller</option>
+                    <option value="Seminario" {{ request('activity_type') === 'Seminario' ? 'selected' : '' }}>Seminario</option>
+                    <option value="Congreso" {{ request('activity_type') === 'Congreso' ? 'selected' : '' }}>Congreso</option>
+                    <option value="Capacitación" {{ request('activity_type') === 'Capacitación' ? 'selected' : '' }}>Capacitación</option>
+                </select>
+            </div>
+
+            <div class="lg:col-span-2">
+                <select name="status" class="w-full py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-brand/20">
+                    <option value="">Todos los Estados</option>
+                    <option value="activa" {{ request('status') === 'activa' ? 'selected' : '' }}>Activas</option>
+                    <option value="finalizada" {{ request('status') === 'finalizada' ? 'selected' : '' }}>Finalizadas</option>
+                    <option value="cancelada" {{ request('status') === 'cancelada' ? 'selected' : '' }}>Canceladas</option>
+                </select>
+            </div>
+
+            @if(auth()->user()->isAdmin())
+                <div class="lg:col-span-3">
+                    <select name="unit_id" class="w-full py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-brand/20">
+                        <option value="">Todas las Carreras / Unidades</option>
+                        @foreach($units as $u)
+                            <option value="{{ $u->id }}" {{ request('unit_id') == $u->id ? 'selected' : '' }}>
+                                [{{ $u->code }}] {{ $u->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+            @endif
+
+            <div class="{{ auth()->user()->isAdmin() ? 'lg:col-span-1' : 'lg:col-span-4' }} flex items-center justify-end gap-2">
+                <button type="submit" class="w-full lg:w-auto px-4 py-2 bg-brand hover:bg-brand-deep text-white text-xs font-semibold rounded-xl transition-all cursor-pointer">
+                    Filtrar
+                </button>
+                @if(request()->hasAny(['search', 'activity_type', 'status', 'unit_id']))
+                    <a href="{{ route('activities.index') }}" class="text-xs text-slate-400 hover:text-slate-600 px-1.5 py-2" title="Limpiar filtros">
+                        Limpiar
+                    </a>
+                @endif
+            </div>
+        </form>
     </div>
 
-    <!-- Activities Grid Cards -->
+    <!-- Grid de Actividades -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         @forelse($activities as $act)
-            <div class="ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 p-5 flex flex-col justify-between hover:shadow-md transition-shadow">
+            <article class="group relative ft-panel bg-white rounded-2xl border border-slate-200/90 border-t-[3px] border-t-brand/80 p-6 shadow-xs transition-all duration-200 flex flex-col justify-between hover:-translate-y-1 hover:border-accent hover:border-t-accent hover:ring-2 hover:ring-accent/30 hover:bg-gradient-to-b hover:from-accent/[0.07] hover:to-white hover:shadow-lg focus-within:border-accent focus-within:border-t-accent focus-within:ring-2 focus-within:ring-accent/30">
                 <div>
-                    <div class="flex items-center justify-between gap-2 mb-2">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-brand/10 text-brand border border-brand/20">
-                                {{ $act->activity_type }}
-                            </span>
+                    <!-- Cabecera: Tipo • Unidad + Estado -->
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider min-w-0 truncate">
+                            <span class="text-action">{{ $act->activity_type }}</span>
                             @if($act->organizationalUnit)
-                                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                    {{ $act->organizationalUnit->code }}
-                                </span>
-                            @endif
-                            @if($act->resolution_number)
-                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[9px] font-bold bg-slate-100/80 border border-slate-200 text-slate-700" title="{{ $act->resolution_number }}">
-                                    <x-icon name="scroll-text" class="size-4 align-middle" /> Res.
-                                </span>
+                                <span class="text-slate-300">•</span>
+                                <span class="text-slate-500 font-mono truncate">{{ $act->organizationalUnit->code }}</span>
                             @endif
                         </div>
 
                         @if($act->status === 'activa')
-                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                            <span class="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                                <span class="size-1.5 rounded-full bg-emerald-500"></span>
                                 ACTIVA
                             </span>
                         @elseif($act->status === 'finalizada')
-                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
+                            <span class="shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
                                 FINALIZADA
                             </span>
                         @else
-                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-800">
+                            <span class="shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
                                 CANCELADA
                             </span>
                         @endif
                     </div>
 
-                    <h4 class="text-sm font-bold text-brand leading-snug">
-                        <a href="{{ route('activities.show', $act) }}" class="hover:text-brand-hover">
-                            {{ $act->name }}
-                        </a>
-                    </h4>
+                    <!-- Zona Título + Descripción con altura mínima uniforme -->
+                    <div class="min-h-[4.75rem]">
+                        <h4 class="text-[17px] font-bold text-brand leading-snug line-clamp-2">
+                            <a href="{{ route('activities.show', $act) }}" class="after:absolute after:inset-0 group-hover:text-action focus:outline-none transition-colors duration-200">
+                                {{ $act->name }}
+                            </a>
+                        </h4>
 
-                    <p class="text-xs text-slate-500 mt-2 line-clamp-2">
-                        {{ $act->description ?? 'Sin descripción adicional.' }}
-                    </p>
+                        @if(filled($act->description))
+                            <p class="text-xs text-slate-500 mt-1.5 line-clamp-2 leading-relaxed">
+                                {{ $act->description }}
+                            </p>
+                        @endif
+                    </div>
 
-                    <div class="mt-4 pt-3 border-t border-slate-100 space-y-1.5 text-xs text-slate-600">
-                        <div class="flex items-center gap-2">
-                            <span><x-icon name="calendar-days" class="size-4 align-middle" /></span>
-                            <span>{{ $act->formatted_date_range }}</span>
+                    <!-- Bloque encapsulado de Metadatos -->
+                    <div class="mt-4 rounded-xl bg-slate-50/90 border border-slate-100 p-3.5 space-y-2 text-xs text-slate-600 group-hover:bg-white/90 group-hover:border-accent/25 transition-colors duration-200">
+                        <div class="flex items-center gap-2.5">
+                            <x-icon name="calendar-days" class="size-4 text-brand/60 shrink-0" />
+                            <span class="truncate">{{ $act->formatted_date_range }}</span>
                         </div>
-                        <div class="flex items-center gap-2">
-                            <span><x-icon name="clock-3" class="size-4 align-middle" /></span>
-                            <span><strong>{{ $act->academic_hours }}</strong> horas académicas</span>
+
+                        <div class="flex items-center gap-2.5">
+                            <x-icon name="clock-3" class="size-4 text-brand/60 shrink-0" />
+                            <span><strong class="font-semibold text-slate-800">{{ $act->academic_hours }}</strong> horas académicas</span>
                         </div>
+
                         @if($act->location)
-                            <div class="flex items-center gap-2 truncate">
-                                <span><x-icon name="map-pin" class="size-4 align-middle" /></span>
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <x-icon name="map-pin" class="size-4 text-brand/60 shrink-0" />
                                 <span class="truncate">{{ $act->location }}</span>
+                            </div>
+                        @endif
+
+                        @if($act->resolution_number)
+                            <div class="flex items-center gap-2.5 min-w-0 text-slate-500">
+                                <x-icon name="scroll-text" class="size-4 text-brand/60 shrink-0" />
+                                <span class="truncate font-mono text-[11px]">Res. {{ $act->resolution_number }}</span>
                             </div>
                         @endif
                     </div>
                 </div>
 
-                <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
-                    <div class="text-[11px] text-slate-400">
-                        <strong class="text-slate-800 font-bold">{{ $act->certificates_count }}</strong> certificados
-                    </div>
+                <!-- Pie con Pill de Certificados y CTA que enciende en Dorado -->
+                <div class="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <span class="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                        <x-icon name="award" class="size-4 text-accent shrink-0" />
+                        <span><strong class="font-bold text-brand">{{ $act->certificates_count }}</strong> certificados</span>
+                    </span>
 
-                    <div class="flex items-center gap-2">
-                        <a href="{{ route('activities.show', $act) }}" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-all">
-                            Ver Detalle &rarr;
-                        </a>
-                    </div>
+                    <span class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-brand shadow-2xs transition-all duration-200 group-hover:border-accent group-hover:bg-accent group-hover:text-brand-deep">
+                        <span>Ver Detalle</span>
+                        <span aria-hidden="true" class="transition-transform duration-200 group-hover:translate-x-0.5">&rarr;</span>
+                    </span>
                 </div>
-            </div>
+            </article>
         @empty
-            <div class="col-span-3 ft-panel bg-white rounded-2xl p-12 text-center text-slate-400 border border-slate-200">
+            <div class="col-span-full ft-panel bg-white rounded-2xl p-12 text-center text-slate-400 border border-slate-200/80">
                 No se encontraron actividades registradas.
             </div>
         @endforelse
     </div>
 
     @if($activities->hasPages())
-        <div class="p-4 ft-panel bg-white rounded-2xl shadow-xs border border-slate-200">
+        <div class="p-4 ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80">
             {{ $activities->links() }}
         </div>
     @endif

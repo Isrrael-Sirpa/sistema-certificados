@@ -192,8 +192,8 @@
             <div class="pt-4 px-3 pb-2 text-[10px] font-semibold tracking-wider text-slate-300/80 uppercase">Portal Público</div>
 
             <a href="{{ route('verification.index') }}" target="_blank" rel="noopener" aria-label="Verificador Público QR (se abre en otra pestaña)"
-               class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-200 hover:bg-white/10 hover:text-white transition-all">
-                <x-icon name="external-link" class="w-5 h-5 text-accent" />
+               class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-200 hover:bg-white/10 hover:text-white transition-all">
+                <x-icon name="external-link" class="w-5 h-5 text-accent shrink-0" />
                 <span>Verificador Público QR</span>
             </a>
 
@@ -202,34 +202,34 @@
         <!-- User Profile & Sign Out Footer -->
         <div class="ft-sidebar-profile p-4 border-t border-white/10 flex items-center justify-between shrink-0" title="{{ auth()->user()->name }} - {{ auth()->user()->role->display_name ?? 'Usuario' }}">
             <div class="flex items-center space-x-3 overflow-hidden">
-                <div class="w-9 h-9 rounded-full bg-action text-white font-bold flex items-center justify-center text-sm border border-red-400/40 shadow-sm shrink-0">
+                <div class="w-9 h-9 rounded-full bg-action text-white font-bold flex items-center justify-center text-sm border border-white/20 shadow-sm shrink-0">
                     {{ strtoupper(substr(auth()->user()->name, 0, 2)) }}
                 </div>
                 @if(auth()->user()->organizationalUnit)
-                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-500/40 truncate max-w-[130px]" title="{{ auth()->user()->organizationalUnit->name }}">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-white/10 text-white border border-white/15 truncate max-w-[130px]" title="{{ auth()->user()->organizationalUnit->name }}">
                         {{ auth()->user()->organizationalUnit->code }}
                     </span>
                 @else
-                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-red-500/20 text-red-200 border border-red-500/40">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-white/10 text-accent border border-white/15">
                         ADMIN
                     </span>
                 @endif
             </div>
             
-            <form method="POST" action="{{ route('logout') }}" class="ml-2 shrink-0">
+            <form method="POST" action="{{ route('logout') }}" class="ml-2 shrink-0 flex items-center">
                 @csrf
-                <button type="submit" title="Cerrar sesión" aria-label="Cerrar sesión" class="min-h-11 min-w-11 inline-flex items-center justify-center p-2 text-slate-300 hover:text-red-400 hover:bg-white/10 rounded-lg transition-colors cursor-pointer">
-                    <x-icon name="log-out" class="w-5 h-5" />
+                <button type="submit" title="Cerrar sesión" aria-label="Cerrar sesión"
+                        class="size-11 inline-flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer">
+                    <x-icon name="log-out" class="size-7" />
                 </button>
             </form>
         </div>
     </aside>
-
     <!-- Main Content Container -->
     <div class="ft-content-shell flex-1 flex flex-col min-w-0 bg-background" :inert="sidebarOpen && !isDesktop">
 
         <!-- Topbar Header -->
-        <header class="ft-topbar bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-3 sticky top-0 z-30">
+        <header class="ft-topbar bg-white/95 backdrop-blur-xs shadow-sm ring-1 ring-slate-900/5 px-6 py-4 flex items-center justify-between gap-3 sticky top-0 z-30">
             <div class="flex items-center gap-2 sm:gap-4 min-w-0">
                 <button type="button" x-ref="sidebarToggle" @click="openSidebar()" aria-label="Abrir menú" aria-controls="main-navigation" :aria-expanded="sidebarOpen" class="lg:hidden min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-xl text-slate-600 hover:text-brand hover:bg-brand-soft">
                     <x-icon name="menu" class="w-6 h-6" />
@@ -239,7 +239,7 @@
                         {{ auth()->user()->isUnitScoped() ? (auth()->user()->organizationalUnit->name ?? 'FACULTAD DE TECNOLOGÍA') : 'ADMINISTRACIÓN CENTRAL / TECNOLOGÍA UMSA' }}
                     </p>
                     <p class="ft-topbar-subtitle text-xs sm:text-sm text-slate-700 font-medium flex items-center gap-2 mt-0.5">
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-100 border border-slate-300 text-slate-800 font-bold text-xs">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-800 font-bold text-xs">
                             {{ auth()->user()->role->display_name ?? 'Usuario' }}
                         </span>
                         <span class="truncate font-semibold text-slate-800">- {{ auth()->user()->name }}</span>

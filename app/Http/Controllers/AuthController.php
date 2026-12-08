@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -46,8 +45,6 @@ class AuthController extends Controller
             $user->update(['last_login_at' => now()]);
             $request->session()->regenerate();
 
-            AuditLog::log('login', "Inicio de sesión de {$user->name} ({$user->email})");
-
             return redirect()->intended(route('dashboard'));
         }
 
@@ -60,11 +57,6 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
-        $user = Auth::user();
-        if ($user) {
-            AuditLog::log('logout', "Cierre de sesión de {$user->name}");
-        }
-
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

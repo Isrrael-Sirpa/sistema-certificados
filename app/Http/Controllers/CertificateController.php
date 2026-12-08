@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Activity;
 use App\Models\ActivityParticipant;
-use App\Models\AuditLog;
 use App\Models\Beneficiary;
 use App\Models\Certificate;
 use App\Models\CertificateTemplate;
@@ -262,8 +261,6 @@ class CertificateController extends Controller
     {
         abort_if($certificate->isRevoked(), 410, 'Este certificado fue revocado.');
         $this->authorizeCertificatePdfAccess($request, $certificate);
-
-        AuditLog::log('certificate_download', "Descarga de PDF para {$certificate->certificate_code}", $certificate);
 
         return app(CertificatePdfCacheService::class)->withCertificateLock($certificate, function () use ($certificate): Response {
             $disk = Storage::disk('local');

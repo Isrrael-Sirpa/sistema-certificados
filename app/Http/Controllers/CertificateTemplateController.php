@@ -579,8 +579,18 @@ class CertificateTemplateController extends Controller
             }
 
             $submittedSchema = $this->templateEngine->normalizeSchema($submittedSchema, $orientation, $paperFormat);
+            $submittedSchema['layout_version'] = CertificateLayoutService::VERSION;
             $previewTemplate = clone $template;
             $previewTemplate->setAttribute('configuration', $submittedSchema);
+            $previewTemplate->setAttribute('orientation', $orientation);
+        } else {
+            $configuration = $template->configuration ?? [];
+            $orientation = $template->orientation;
+            $paperFormat = $configuration['page']['paper_format'] ?? 'a4';
+            $configuration = $this->templateEngine->normalizeSchema($configuration, $orientation, $paperFormat);
+            $configuration['layout_version'] = CertificateLayoutService::VERSION;
+            $previewTemplate = clone $template;
+            $previewTemplate->setAttribute('configuration', $configuration);
             $previewTemplate->setAttribute('orientation', $orientation);
         }
 

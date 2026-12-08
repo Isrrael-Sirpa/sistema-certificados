@@ -28,12 +28,12 @@ class CertificateService
      * Emite un nuevo certificado individual con todas las validaciones institucionales,
      * cálculo automático de vigencia (3 años) y congelación inmutable de diseño (Snapshot).
      */
-    public function issueCertificate(array $data, User $generatedBy): Certificate
+    public function issueCertificate(array $data, User $generatedBy, bool $recordAudit = true): Certificate
     {
-        return DB::transaction(fn (): Certificate => $this->createCertificate($data, $generatedBy), attempts: 3);
+        return DB::transaction(fn (): Certificate => $this->createCertificate($data, $generatedBy, $recordAudit), attempts: 3);
     }
 
-    private function createCertificate(array $data, User $generatedBy): Certificate
+    private function createCertificate(array $data, User $generatedBy, bool $recordAudit = true): Certificate
     {
         $issueDate = $data['issue_date'] ?? now()->toDateString();
         $issueCarbon = Carbon::parse($issueDate);
@@ -179,14 +179,15 @@ class CertificateService
             'custom_fields_data' => $customFields,
         ]);
 
-        // Registrar en auditoría
-        AuditLog::log(
-            'certificate_issued',
-            "Certificado {$certificate->certificate_code} emitido para {$beneficiary->full_name} con plantilla '{$template->name}' (v{$template->current_version}.0)",
-            $certificate,
-            null,
-            $certificate->toArray()
-        );
+        if ($recordAudit) {
+            AuditLog::log(
+                'certificate_issued',
+                "Certificado {$certificate->certificate_code} emitido para {$beneficiary->full_name} con plantilla '{$template->name}' (v{$template->current_version}.0)",
+                $certificate,
+                null,
+                $certificate->toArray()
+            );
+        }
 
         return $certificate;
     }

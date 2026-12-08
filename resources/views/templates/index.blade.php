@@ -5,15 +5,15 @@
 
 @section('content')
 <div class="space-y-6" x-data="{ duplicateModalOpen: false, targetTemplateId: null, targetTemplateName: '', newTemplateName: '', viewMode: localStorage.getItem('templateCatalogView') || 'cards', filterTimer: null, submitFilters() { clearTimeout(this.filterTimer); this.filterTimer = setTimeout(() => this.$refs.filters.submit(), 250); }, setView(mode) { this.viewMode = mode; localStorage.setItem('templateCatalogView', mode); } }" @keydown.escape.window="duplicateModalOpen = false">
-    <section class="ft-panel bg-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 border border-border">
+    <section class="ft-hero relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-5 rounded-3xl p-5 sm:p-6 text-white">
         <div class="min-w-0">
-            <p class="ft-eyebrow">Biblioteca de diseño</p>
-            <h2 class="mt-2 text-xl font-bold text-brand">Un diseño para cada logro académico.</h2>
-            <p class="mt-2 max-w-2xl text-sm text-muted">Abre una plantilla para trabajar sus textos, identidad y composición. Duplica un diseño cuando necesites una variante.</p>
+            <p class="ft-eyebrow text-accent">Biblioteca de diseño</p>
+            <h2 class="mt-2 text-xl font-bold text-white">Un diseño para cada logro académico.</h2>
+            <p class="mt-2 max-w-2xl text-sm text-white/80">Abre una plantilla para trabajar sus textos, identidad y composición. Duplica un diseño cuando necesites una variante.</p>
         </div>
         @if(auth()->user()->canManageTemplates())
-        <a href="{{ route('templates.create') }}" class="inline-flex shrink-0 items-center justify-center gap-2 min-h-11 px-5 py-3 bg-action hover:bg-action-hover text-white text-sm font-semibold rounded-xl transition-colors">
-            <span aria-hidden="true"><x-icon name="plus" class="size-4 align-middle" /></span> Nueva plantilla
+        <a href="{{ route('templates.create') }}" class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-medium text-white backdrop-blur-xs transition-all hover:bg-white/20">
+            <span aria-hidden="true"><x-icon name="plus" class="size-4 align-middle text-white/80" /></span> Nueva plantilla
         </a>
         @endif
     </section>
@@ -58,92 +58,41 @@
 
     <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm font-semibold text-brand">{{ $templates->total() }} {{ $templates->total() === 1 ? 'plantilla disponible' : 'plantillas disponibles' }}</p>
-        <div class="flex items-center gap-1 rounded-xl border border-border p-1" role="group" aria-label="Presentación de plantillas"><button type="button" @click="setView('cards')" :aria-pressed="viewMode === 'cards'" class="rounded-lg px-3 py-2 text-xs font-semibold" :class="viewMode === 'cards' ? 'bg-brand text-white' : 'text-muted'">Tarjetas</button><button type="button" @click="setView('list')" :aria-pressed="viewMode === 'list'" class="rounded-lg px-3 py-2 text-xs font-semibold" :class="viewMode === 'list' ? 'bg-brand text-white' : 'text-muted'">Lista</button></div>
+        <div class="flex items-center gap-1 rounded-xl border border-border bg-white p-1" role="group" aria-label="Presentación de plantillas">
+            <button type="button" @click="setView('cards')" :aria-pressed="viewMode === 'cards'" class="rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors" :class="viewMode === 'cards' ? 'bg-brand text-white' : 'text-muted hover:text-brand'">Tarjetas</button>
+            <button type="button" @click="setView('list')" :aria-pressed="viewMode === 'list'" class="rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors" :class="viewMode === 'list' ? 'bg-brand text-white' : 'text-muted'">Lista</button>
+        </div>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6" :class="viewMode === 'list' && '!grid-cols-1 !gap-3'">
+    <!-- VISTA TARJETAS -->
+    <div x-show="viewMode === 'cards'" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         @forelse($templates as $tpl)
             @php
-                $templateHasScoreFields = preg_match('/certificado\.(?:puntaje|calificacion|mencion)\s*\}\}/', json_encode($tpl->configuration ?? [])) === 1;
                 $canManageTemplate = auth()->user()->canManageTemplates() && (auth()->user()->isAdmin() || ($tpl->organizational_unit_id !== null && auth()->user()->canAccessOrganizationalUnit($tpl->organizational_unit_id)));
                 $canDuplicateTemplate = $tpl->canBeDuplicatedBy(auth()->user());
                 $canUseDesigner = $canManageTemplate || (auth()->user()->isOperator() && $tpl->organizational_unit_id !== null && (int) $tpl->organizational_unit_id === (int) auth()->user()->organizational_unit_id);
                 $templateUrl = route($canUseDesigner ? 'templates.designer' : 'templates.preview', $tpl);
             @endphp
-            <article class="ft-panel bg-white border border-border overflow-hidden flex flex-col group" :class="viewMode === 'list' && '!flex-row !items-stretch'">
-                <a href="{{ $templateUrl }}" @if($canUseDesigner) target="_blank" rel="noopener noreferrer" @endif class="ft-template-preview relative flex min-h-64 items-center justify-center p-6 bg-surface-muted focus-visible:outline-offset-[-4px]" :class="viewMode === 'list' && '!min-h-0 !w-28 sm:!w-40 !shrink-0 !p-3'" data-orientation="{{ $tpl->orientation }}" aria-label="{{ $canUseDesigner ? 'Abrir diseñador de' : 'Previsualizar' }} {{ $tpl->name }}">
+            <article class="group ft-panel bg-white rounded-2xl border border-slate-200/90 border-t-[3px] border-t-brand/80 overflow-hidden flex flex-col shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-accent hover:border-t-accent hover:ring-2 hover:ring-accent/30 hover:bg-gradient-to-b hover:from-accent/[0.07] hover:to-white hover:shadow-lg focus-within:border-accent focus-within:border-t-accent focus-within:ring-2 focus-within:ring-accent/30">
+                <a href="{{ $templateUrl }}" @if($canUseDesigner) target="_blank" rel="noopener noreferrer" @endif class="ft-template-preview relative flex min-h-64 items-center justify-center p-6 bg-surface-muted group-hover:bg-accent/[0.06] transition-colors duration-200 focus-visible:outline-offset-[-4px]" data-orientation="{{ $tpl->orientation }}" aria-label="{{ $canUseDesigner ? 'Abrir diseñador de' : 'Previsualizar' }} {{ $tpl->name }}">
                     @include('templates.thumbnail', ['tpl' => $tpl])
                 </a>
-                <div class="p-5 flex flex-1 flex-col gap-4" :class="viewMode === 'list' && '!p-3 sm:!px-5 sm:!py-4 !gap-2'">
-                    <div class="hidden md:flex flex-wrap items-center gap-2 text-[10px] font-bold" x-show="viewMode === 'list'">
-                        @if($tpl->is_default)
-                            <span class="px-2.5 py-1 rounded-md bg-slate-100/80 border border-slate-200 text-slate-700">PREDETERMINADA</span>
-                        @endif
-                        @if($tpl->organizationalUnit)
-                            <span class="px-2.5 py-1 rounded-md bg-slate-100/80 border border-slate-200 text-slate-700">[{{ $tpl->organizationalUnit->code }}]</span>
-                        @else
-                            <span class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200">GLOBAL FACULTAD</span>
-                        @endif
-                        <span class="px-2.5 py-1 rounded-md {{ $tpl->is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600' }}">{{ $tpl->is_active ? 'ACTIVA' : 'INACTIVA' }}</span>
-                        @if($templateHasScoreFields)
-                            <span class="px-2.5 py-1 rounded-md bg-brand-soft text-brand">CON CALIFICACIÓN</span>
-                        @endif
-                        <span class="ml-auto text-muted font-mono">v{{ $tpl->current_version }}.0</span>
-                    </div>
+                <div class="p-5 flex flex-1 flex-col gap-4">
                     <div class="min-w-0">
-                        <h3 class="text-base font-bold text-brand break-words"><a href="{{ $templateUrl }}" @if($canUseDesigner) target="_blank" rel="noopener noreferrer" @endif class="hover:text-action">{{ $tpl->name }}</a></h3>
-                        <p class="mt-2 text-xs leading-relaxed text-muted line-clamp-2" x-show="viewMode === 'list'">{{ $tpl->description ?: 'Diseño institucional listo para personalizar en el editor visual.' }}</p>
-                        @if(str_contains($tpl->slug, 'industrial'))
-                            <p x-show="viewMode === 'list'" class="mt-2 text-[11px] font-medium text-brand">Mecánica · Eléctrica · Civil</p>
-                        @elseif(str_contains($tpl->slug, 'telecom'))
-                            <p x-show="viewMode === 'list'" class="mt-2 text-[11px] font-medium text-brand">Telecomunicaciones · Electrónica</p>
-                        @elseif(str_contains($tpl->slug, 'iiat'))
-                            <p x-show="viewMode === 'list'" class="mt-2 text-[11px] font-medium text-brand">Instituto de Investigaciones (IIAT)</p>
-                        @elseif(str_contains($tpl->slug, 'postgrado'))
-                            <p x-show="viewMode === 'list'" class="mt-2 text-[11px] font-medium text-brand">Unidad de Postgrado</p>
-                        @elseif(str_contains($tpl->slug, 'cpu'))
-                            <p x-show="viewMode === 'list'" class="mt-2 text-[11px] font-medium text-brand">Admisión C.P.U. Facultativo</p>
-                        @endif
+                        <h3 class="text-base font-bold text-brand break-words">
+                            <a href="{{ $templateUrl }}" @if($canUseDesigner) target="_blank" rel="noopener noreferrer" @endif class="group-hover:text-action transition-colors duration-200">{{ $tpl->name }}</a>
+                        </h3>
                     </div>
-                    <div class="hidden flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted" x-show="viewMode === 'list'">
-                        <span>{{ ucfirst($tpl->category) }}</span>
-                        <span>{{ $paperFormats[$tpl->configuration['page']['paper_format'] ?? 'a4']['name'] ?? 'A4' }} {{ $tpl->orientation === 'portrait' ? 'vertical' : 'horizontal' }} · {{ $tpl->configuration['page']['width_mm'] ?? ($tpl->orientation === 'portrait' ? 210 : 297) }} × {{ $tpl->configuration['page']['height_mm'] ?? ($tpl->orientation === 'portrait' ? 297 : 210) }} mm</span>
-                        <span>{{ $tpl->certificates_count }} emitidos</span>
-                    </div>
-                    <div class="mt-auto grid grid-cols-1 sm:grid-cols-2 gap-2" :class="viewMode === 'list' && 'sm:flex sm:flex-wrap sm:justify-end'">
-                        <a href="{{ $templateUrl }}" @if($canUseDesigner) target="_blank" rel="noopener noreferrer" @endif class="inline-flex min-h-11 items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-brand hover:bg-brand-deep text-white text-xs font-semibold transition-colors">{{ $canUseDesigner ? 'Abrir diseñador' : 'Ver PDF' }} <span aria-hidden="true">↗</span></a>
+                    <div class="mt-auto grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <a href="{{ $templateUrl }}" @if($canUseDesigner) target="_blank" rel="noopener noreferrer" @endif class="inline-flex min-h-11 items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-brand text-white text-xs font-semibold transition-all duration-200 group-hover:bg-accent group-hover:text-brand-deep">
+                            {{ $canUseDesigner ? 'Abrir diseñador' : 'Ver PDF' }} <span aria-hidden="true" class="transition-transform duration-200 group-hover:translate-x-0.5">↗</span>
+                        </a>
                         @if($canDuplicateTemplate)
-                            <button type="button" @click="targetTemplateId = {{ $tpl->id }}; targetTemplateName = @js($tpl->name); newTemplateName = 'Copia de ' + targetTemplateName; duplicateModalOpen = true; $nextTick(() => $refs.duplicateName.focus());" class="min-h-11 px-3 py-2.5 rounded-xl border border-border hover:bg-surface-muted text-brand text-xs font-semibold transition-colors">Duplicar plantilla</button>
+                            <button type="button" @click="targetTemplateId = {{ $tpl->id }}; targetTemplateName = @js($tpl->name); newTemplateName = 'Copia de ' + targetTemplateName; duplicateModalOpen = true; $nextTick(() => $refs.duplicateName.focus());" class="min-h-11 px-3 py-2.5 rounded-xl border border-border bg-white hover:bg-surface-muted group-hover:border-accent/40 text-brand text-xs font-semibold transition-colors cursor-pointer">
+                                Duplicar plantilla
+                            </button>
                         @endif
                     </div>
-                    @if($canManageTemplate)
-                    <details class="border-t border-border pt-3">
-                        <summary class="flex min-h-11 items-center justify-between gap-2 text-xs font-semibold text-muted cursor-pointer">Administrar plantilla <span aria-hidden="true"><x-icon name="plus" class="size-4 align-middle" /></span></summary>
-                        <div class="flex flex-wrap items-center gap-2 pt-2">
-                            <form method="POST" action="{{ route('templates.toggle-status', $tpl) }}">
-                                @csrf
-                                <button type="submit" class="min-h-11 px-3 py-2 text-xs font-medium text-ink rounded-lg hover:bg-surface-muted">{{ $tpl->is_active ? 'Desactivar' : 'Activar' }}</button>
-                            </form>
-                            @if(auth()->user()->isAdmin() && !$tpl->is_default)
-                                <form method="POST" action="{{ route('templates.set-default', $tpl) }}">
-                                    @csrf
-                                    <button type="submit" class="min-h-11 px-3 py-2 text-xs font-semibold text-brand rounded-lg hover:bg-brand-soft">Hacer predeterminada</button>
-                                </form>
-                            @endif
-                            @if($tpl->certificates_count == 0)
-                                <form method="POST" action="{{ route('templates.destroy', $tpl) }}" onsubmit="return confirm('¿Seguro que desea eliminar esta plantilla?');">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="min-h-11 px-3 py-2 text-xs font-medium text-action rounded-lg hover:bg-action-soft">Eliminar</button>
-                                </form>
-                            @else
-                                <span class="px-3 py-2 text-[11px] text-muted" title="No se puede eliminar porque tiene certificados emitidos">En uso · eliminación no disponible</span>
-                            @endif
-                        </div>
-                    </details>
-                    @elseif(!$canUseDesigner)
-                        <p class="text-xs text-muted" x-show="viewMode === 'list'">Plantilla institucional. Duplícala para personalizarla en tu carrera.</p>
-                    @endif
                 </div>
             </article>
         @empty
@@ -154,6 +103,150 @@
                 <a href="{{ route('templates.create') }}" class="mt-5 inline-flex min-h-11 items-center px-5 py-3 rounded-xl bg-action hover:bg-action-hover text-white text-sm font-semibold">Crear plantilla</a>
             </div>
         @endforelse
+    </div>
+
+    <!-- VISTA LISTA COMPACTA (TABLA) -->
+    <div x-show="viewMode === 'list'" x-cloak class="ft-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full table-fixed text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-100">
+                    <tr>
+                        <th class="px-4 py-3 w-20">Vista</th>
+                        <th class="px-4 py-3">Plantilla</th>
+                        <th class="px-4 py-3 w-36">Alcance</th>
+                        <th class="px-4 py-3 w-28">Estado</th>
+                        <th class="px-4 py-3 w-64 text-right">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse($templates as $tpl)
+                        @php
+                            $templateHasScoreFields = preg_match('/certificado\.(?:puntaje|calificacion|mencion)\s*\}\}/', json_encode($tpl->configuration ?? [])) === 1;
+                            $canManageTemplate = auth()->user()->canManageTemplates() && (auth()->user()->isAdmin() || ($tpl->organizational_unit_id !== null && auth()->user()->canAccessOrganizationalUnit($tpl->organizational_unit_id)));
+                            $canDuplicateTemplate = $tpl->canBeDuplicatedBy(auth()->user());
+                            $canUseDesigner = $canManageTemplate || (auth()->user()->isOperator() && $tpl->organizational_unit_id !== null && (int) $tpl->organizational_unit_id === (int) auth()->user()->organizational_unit_id);
+                            $templateUrl = route($canUseDesigner ? 'templates.designer' : 'templates.preview', $tpl);
+                        @endphp
+                        <tr class="group hover:bg-accent/[0.06] transition-colors">
+                            <!-- Miniatura centrada -->
+                            <td class="px-4 py-2">
+                                <a href="{{ $templateUrl }}" @if($canUseDesigner) target="_blank" rel="noopener noreferrer" @endif class="ft-template-preview flex items-center justify-center w-14 h-11 mx-auto rounded-lg overflow-hidden border border-slate-200/80 bg-surface-muted p-1" data-orientation="{{ $tpl->orientation }}">
+                                    @include('templates.thumbnail', ['tpl' => $tpl])
+                                </a>
+                            </td>
+
+                            <!-- Título + descripción en 1 línea -->
+                            <td class="px-4 py-2.5 min-w-0">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <a href="{{ $templateUrl }}" @if($canUseDesigner) target="_blank" rel="noopener noreferrer" @endif class="font-bold text-brand group-hover:text-action transition-colors truncate">
+                                        {{ $tpl->name }}
+                                    </a>
+                                    @if($tpl->is_default)
+                                        <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-accent/25 text-brand-deep border border-accent/40">BASE</span>
+                                    @endif
+                                    @if($templateHasScoreFields)
+                                        <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-brand-soft text-brand">NOTA</span>
+                                    @endif
+                                </div>
+                                <p class="text-[11px] text-slate-500 truncate mt-0.5">
+                                    {{ $tpl->description ?: 'Diseño institucional listo para personalizar en el editor visual.' }}
+                                </p>
+                            </td>
+
+                            <!-- Alcance y versión -->
+                            <td class="px-4 py-2.5 whitespace-nowrap">
+                                <div class="flex items-center gap-1.5">
+                                    @if($tpl->organizationalUnit)
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-brand-soft text-brand">
+                                            {{ $tpl->organizationalUnit->code }}
+                                        </span>
+                                    @else
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200/80">
+                                            GLOBAL
+                                        </span>
+                                    @endif
+                                    <span class="text-[11px] font-mono text-slate-400">v{{ $tpl->current_version }}.0</span>
+                                </div>
+                            </td>
+
+                            <!-- Estado -->
+                            <td class="px-4 py-2.5 whitespace-nowrap">
+                                @if($tpl->is_active)
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <span class="size-1.5 rounded-full bg-emerald-500"></span> ACTIVA
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                        INACTIVA
+                                    </span>
+                                @endif
+                            </td>
+
+                            <!-- Acciones perfectamente alineadas -->
+                            <td class="px-4 py-2.5 whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-2">
+                                    <a href="{{ $templateUrl }}" @if($canUseDesigner) target="_blank" rel="noopener noreferrer" @endif
+                                       class="inline-flex items-center justify-center w-24 py-1.5 rounded-lg bg-brand group-hover:bg-accent text-white group-hover:text-brand-deep text-[11px] font-semibold transition-colors">
+                                        {{ $canUseDesigner ? 'Diseñador ↗' : 'Ver PDF ↗' }}
+                                    </a>
+
+                                    <div class="inline-flex items-center justify-start w-28 gap-0.5 border-l border-slate-200/80 pl-2">
+                                        @if($canDuplicateTemplate)
+                                            <button type="button"
+                                                    @click="targetTemplateId = {{ $tpl->id }}; targetTemplateName = @js($tpl->name); newTemplateName = 'Copia de ' + targetTemplateName; duplicateModalOpen = true; $nextTick(() => $refs.duplicateName.focus());"
+                                                    class="p-1.5 rounded-lg text-slate-500 hover:text-brand hover:bg-accent/20 transition-colors cursor-pointer"
+                                                    title="Duplicar plantilla">
+                                                <x-icon name="copy" class="size-4" />
+                                            </button>
+                                        @endif
+
+                                        @if($canManageTemplate)
+                                            <form method="POST" action="{{ route('templates.toggle-status', $tpl) }}" class="inline">
+                                                @csrf
+                                                <button type="submit"
+                                                        class="p-1.5 rounded-lg text-slate-500 hover:text-brand hover:bg-accent/20 transition-colors cursor-pointer"
+                                                        title="{{ $tpl->is_active ? 'Desactivar plantilla' : 'Activar plantilla' }}">
+                                                    <x-icon name="{{ $tpl->is_active ? 'eye-off' : 'eye' }}" class="size-4" />
+                                                </button>
+                                            </form>
+
+                                            @if(auth()->user()->isAdmin() && !$tpl->is_default)
+                                                <form method="POST" action="{{ route('templates.set-default', $tpl) }}" class="inline">
+                                                    @csrf
+                                                    <button type="submit"
+                                                            class="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
+                                                            title="Hacer plantilla predeterminada">
+                                                        <x-icon name="star" class="size-4" />
+                                                    </button>
+                                                </form>
+                                            @endif
+
+                                            @if($tpl->certificates_count == 0)
+                                                <form method="POST" action="{{ route('templates.destroy', $tpl) }}" onsubmit="return confirm('¿Seguro que desea eliminar esta plantilla?');" class="inline">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit"
+                                                            class="p-1.5 rounded-lg text-slate-500 hover:text-action hover:bg-red-50 transition-colors cursor-pointer"
+                                                            title="Eliminar plantilla">
+                                                        <x-icon name="trash-2" class="size-4" />
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        @endif
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="px-5 py-10 text-center text-slate-400">
+                                No encontramos plantillas con los filtros seleccionados.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
     </div>
 
     <div>{{ $templates->links() }}</div>
